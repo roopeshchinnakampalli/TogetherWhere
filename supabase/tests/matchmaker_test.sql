@@ -26,7 +26,8 @@ create function pg_temp.idea(name text, people text[]) returns jsonb language sq
 
 insert into auth.users (id, raw_user_meta_data) select pg_temp.uid(i),
   json_build_object('full_name', (array['Ana','Maya','Dev','Stranger'])[i])::jsonb from generate_series(1, 4) i;
-insert into public.spots (name, region, lat, lon, rank) values ('Testville', 'Testland', 44.5, -68.2, 1);
+insert into public.spots (name, region, lat, lon, rank) values
+  ('Testville', 'Testland', 10, 10, 22), ('Testville', 'Testland', 44.5, -68.2, 80), ('Citystate', '', 1.3, 103.8, 95), ('Nowhere', '', 5, 5, 95);
 set local role authenticated;
 select pg_temp.act(1);
 insert into ids select 'trip', id from public.create_trip('Spring getaway', 'lake', 3);
@@ -72,14 +73,16 @@ reset role; set local role authenticated;
 select pg_temp.act(2); select public.delete_match_answer(pg_temp.id('trip'));
 reset role; set local role service_role;
 select public.finish_match_search((select (v ->> 'search')::uuid from sent),
-  jsonb_build_array(pg_temp.idea('Testville', array['ana', 'maya']), pg_temp.idea('Nowhere', array['maya'])));
+  jsonb_build_array(pg_temp.idea('Testville', array['ana', 'maya']), pg_temp.idea('Nowhere', array['maya']),
+    pg_temp.idea('Citystate', array['ana']) || '{"region": "Citystate"}'));
 select public.finish_match_search((select (v ->> 'search')::uuid from sent), jsonb_build_array(pg_temp.idea('Twice', array['ana'])));
 reset role; set local role authenticated;
 select pg_temp.act(3);
-select pg_temp.ok((select count(*) = 2 from public.place_ideas), 'everyone on the trip sees the suggestions, stored once');
+select pg_temp.ok((select count(*) = 3 from public.place_ideas), 'everyone on the trip sees the suggestions, stored once');
 select pg_temp.ok((select reasons -> 0 -> 'members' = jsonb_build_array(pg_temp.id('ana')) from public.place_ideas where name = 'Testville')
   and (select reasons = '[]' from public.place_ideas where name = 'Nowhere'), 'someone who withdrew is not mentioned');
-select pg_temp.ok((select lat = 44.5 from public.place_ideas where name = 'Testville') and (select lat is null from public.place_ideas where name = 'Nowhere'), 'pins come from our own place list');
+select pg_temp.ok((select lat = 44.5 from public.place_ideas where name = 'Testville') and (select lat is null from public.place_ideas where name = 'Nowhere')
+  and (select lat = 1.3 from public.place_ideas where name = 'Citystate'), 'pins come from the best match in our own place list');
 
 -- Into the vote
 insert into ids select lower(name), id from public.place_ideas;
