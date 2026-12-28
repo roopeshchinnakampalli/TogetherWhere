@@ -78,6 +78,7 @@ data class MapPin(
 )
 
 private const val PINS = "pins"
+var mapTry = ""
 
 /**
  * Our own map of the world. It's drawn from a file inside the app, so it works offline and tells nobody where you look.
@@ -99,7 +100,7 @@ fun WorldMap(pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, 
             .compassEnabled(false).rotateGesturesEnabled(false).tiltGesturesEnabled(false)
             .minZoomPreference(1.0).maxZoomPreference(7.5)
             .foregroundLoadColor(colors.water.toArgb())
-            .textureMode(true)   // so it fades and moves together with the rest of the screen
+            .textureMode(mapTry != "surface")   // so it fades and moves together with the rest of the screen
         MapView(context, options).apply { onCreate(null) }
     }
     FollowLifecycle(view)
@@ -113,6 +114,8 @@ fun WorldMap(pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, 
             hit != null
         }
         map = ready
+        view.addOnDidFinishRenderingFrameListener(MapView.OnDidFinishRenderingFrameListener { full, _, _ -> android.util.Log.i("MapTry", "frame full=$full") })
+        view.addOnStyleImageMissingListener { android.util.Log.i("MapTry", "missing $it") }
     }
     LaunchedEffect(map, colors) {
         val here = map ?: return@LaunchedEffect
@@ -134,6 +137,8 @@ fun WorldMap(pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, 
                 addNumberProperty("order", i)
             }
         }
+        android.util.Log.i("MapTry", "pins ${pins.size} ${pictures.map { "${it.width}x${it.height}" }} loaded ${now.isFullyLoaded} layers ${now.layers.map { it.id }} image ${now.getImage("pin-0")?.width}")
+        if (mapTry == "circle") now.addLayer(org.maplibre.android.style.layers.CircleLayer("c", PINS).withProperties(PropertyFactory.circleRadius(12f)))
         val all = FeatureCollection.fromFeatures(features)
         val source = now.getSourceAs<GeoJsonSource>(PINS)
         if (source != null) {

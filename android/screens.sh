@@ -1,22 +1,14 @@
 #!/bin/sh
-# Takes a picture of each screen on the running emulator, using the sample trip in the debug app.
 set -e
 mkdir -p shots
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-for look in light dark; do
-  night=no; prefix=
-  [ "$look" = dark ] && night=yes && prefix=dark-
-  adb shell cmd uimode night "$night"
-  for screen in welcome first trips create join people trip dates place suggest picked allset costs cost settle square account; do
-    adb shell am force-stop com.roopesh.bunchaway
-    if [ "$screen" = welcome ]; then
-      adb shell am start -W -n com.roopesh.bunchaway/.MainActivity
-    else
-      adb shell am start -W -n com.roopesh.bunchaway/.MainActivity --es demo "$screen"
-    fi
-    sleep 5
-    adb exec-out screencap -p > "shots/$prefix$screen.png"
-  done
+for t in texture surface circle; do
+  adb shell am force-stop com.roopesh.bunchaway
+  adb logcat -c
+  adb shell am start -W -n com.roopesh.bunchaway/.MainActivity --es demo place --es try $t
+  sleep 5; adb exec-out screencap -p > shots/$t-5.png
+  sleep 20; adb exec-out screencap -p > shots/$t-25.png
+  adb shell input swipe 500 700 600 800 600
+  sleep 3; adb exec-out screencap -p > shots/$t-moved.png
+  echo "=== $t"; adb logcat -d | grep -E "MapTry|Mbgl|AndroidRuntime" | cut -c1-300 | uniq -c -f 6 | tail -40
 done
-# Says why if the app or the map failed
-adb logcat -d | grep -iE "AndroidRuntime|maplibre|Mbgl" | tail -40 || true
