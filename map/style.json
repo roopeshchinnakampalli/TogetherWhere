@@ -1,6 +1,6 @@
 {
   "version": 8,
-  "name": "Bunchaway",
+  "name": "Togetherwhere",
   "sources": { "world": { "type": "vector", "url": "{map}", "attribution": "Natural Earth" } },
   "layers": [
     { "id": "water", "type": "background", "paint": { "background-color": "{water}" } },

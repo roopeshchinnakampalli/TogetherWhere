@@ -16,11 +16,11 @@ val localProps = Properties().apply {
 fun setting(key: String): String = "\"${(localProps.getProperty(key) ?: System.getenv(key) ?: "").trim()}\""
 
 android {
-    namespace = "com.roopesh.bunchaway"
+    namespace = "com.roopesh.togetherwhere"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.roopesh.bunchaway"
+        applicationId = "com.roopesh.togetherwhere"
         minSdk = 28
         targetSdk = 36
         versionCode = 1

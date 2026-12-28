@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Bunchaway"
+rootProject.name = "Togetherwhere"
 include(":app")

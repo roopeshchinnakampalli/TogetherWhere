@@ -1,7 +1,9 @@
 *.xcodeproj/
-Bunchaway/Config/Secrets.xcconfig
-Bunchaway/Info.plist
-Bunchaway/Bunchaway.entitlements
+Togetherwhere/Config/Secrets.xcconfig
+# The folder before the rename, so an old copy of the keys never gets committed
+Bunchaway/
+Togetherwhere/Info.plist
+Togetherwhere/Togetherwhere.entitlements
 build/
 DerivedData/
 shots/

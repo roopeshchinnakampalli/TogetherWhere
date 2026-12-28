@@ -1,6 +1,6 @@
-# Bunchaway
+# Togetherwhere
 
-An iPhone and Android app that helps a group of friends plan a trip: invite everyone, agree on dates and a place, and split the costs. Bunchaway keeps track of who owes what. It never moves money.
+An iPhone and Android app that helps a group of friends plan a trip: invite everyone, agree on dates and a place, and split the costs. Togetherwhere keeps track of who owes what. It never moves money.
 
 ## What's here
 
@@ -21,9 +21,9 @@ You need Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 ```sh
 brew install xcodegen
 cd ios
-cp Bunchaway/Config/Secrets.example.xcconfig Bunchaway/Config/Secrets.xcconfig   # then fill it in
+cp Togetherwhere/Config/Secrets.example.xcconfig Togetherwhere/Config/Secrets.xcconfig   # then fill it in
 xcodegen
-open Bunchaway.xcodeproj
+open Togetherwhere.xcodeproj
 ```
 
 Run `xcodegen` again whenever files are added or removed.
@@ -40,13 +40,13 @@ cp local.properties.example local.properties   # then fill it in
 
 In Supabase, under Authentication, then Sign In / Providers:
 
-- **Apple** (iPhone): switch it on and add `com.roopesh.bunchaway` as a client ID.
-- **Google** (Android): switch it on and add the web client ID that is also in `local.properties`. Google needs an Android client too, for `com.roopesh.bunchaway` and each signing certificate.
+- **Apple** (iPhone): switch it on and add `com.roopesh.togetherwhere` as a client ID.
+- **Google** (Android): switch it on and add the web client ID that is also in `local.properties`. Google needs an Android client too, for `com.roopesh.togetherwhere` and each signing certificate.
 - **Anonymous sign-ins**: only while testing with the debug apps' test button. Switch it off before launch.
 
 ## Try the screens without a server
 
-Debug builds can show a made-up trip. On iPhone, add `-demo -screen dates` to the scheme's launch arguments. On Android, run `adb shell am start -n com.roopesh.bunchaway/.MainActivity --es demo dates`.
+Debug builds can show a made-up trip. On iPhone, add `-demo -screen dates` to the scheme's launch arguments. On Android, run `adb shell am start -n com.roopesh.togetherwhere/.MainActivity --es demo dates`.
 
 ## Test the database rules
 
@@ -56,7 +56,7 @@ You need Postgres 16 or later running locally. Pass your `psql` connection optio
 supabase/tests/run_local.sh -h localhost -U postgres
 ```
 
-This drops and recreates a local database called `bunchaway_test`. It never touches the live project.
+This drops and recreates a local database called `togetherwhere_test`. It never touches the live project.
 
 ## Test the matchmaker
 

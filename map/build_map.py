@@ -64,9 +64,9 @@ layers += save("ridges", ridges())
 
 out = work / "world.pmtiles"
 subprocess.run(["tippecanoe", "-q", "-f", "-o", str(out), "-Z0", "-z6", "--no-feature-limit", "--no-tile-size-limit", "-r1",
-                "--simplification=3", "--no-tiny-polygon-reduction", "--full-detail=11", "-n", "Bunchaway map",
+                "--simplification=3", "--no-tiny-polygon-reduction", "--full-detail=11", "-n", "Togetherwhere map",
                 "-A", "Natural Earth", *layers], check=True)
-for app in ("ios/Bunchaway/Map", "android/app/src/main/assets"):
+for app in ("ios/Togetherwhere/Map", "android/app/src/main/assets"):
     (ROOT / app).mkdir(parents=True, exist_ok=True)
     shutil.copy(out, ROOT / app / "world.pmtiles")
     shutil.copy(ROOT / "map/style.json", ROOT / app / "style.json")

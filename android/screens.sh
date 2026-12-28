@@ -10,12 +10,12 @@ for look in light dark; do
   [ "$look" = dark ] && night=yes && prefix=dark-
   adb shell cmd uimode night "$night"
   for screen in welcome first trips create join people trip dates place suggest picked allset answer consent group searching matches vote paused ideas idea costs cost settle square account; do
-    adb shell am force-stop com.roopesh.bunchaway
+    adb shell am force-stop com.roopesh.togetherwhere
     adb shell am force-stop com.google.android.apps.nexuslauncher   # takes its notice away too
     if [ "$screen" = welcome ]; then
-      adb shell am start -W -n com.roopesh.bunchaway/.MainActivity
+      adb shell am start -W -n com.roopesh.togetherwhere/.MainActivity
     else
-      adb shell am start -W -n com.roopesh.bunchaway/.MainActivity --es demo "$screen"
+      adb shell am start -W -n com.roopesh.togetherwhere/.MainActivity --es demo "$screen"
     fi
     sleep 5
     case "$screen" in trips|first|place|suggest|picked|matches|vote|paused|ideas)
