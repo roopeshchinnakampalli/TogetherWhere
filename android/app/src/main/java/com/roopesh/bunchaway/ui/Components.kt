@@ -100,17 +100,17 @@ fun Map<String, Friend>.of(member: Member?): Friend = of(member?.id)
 fun Map<String, Friend>.of(id: String?): Friend = this[id] ?: Friend("", "Former member", "?", NobodyColor, false)
 
 @Composable
-fun Avatar(friend: Friend, size: Dp, modifier: Modifier = Modifier, ring: Color? = null) {
+fun Avatar(friend: Friend, size: Dp, modifier: Modifier = Modifier, ring: Color? = null, faded: Boolean = false) {
     Box(
         modifier
             .size(size)
             .then(if (ring != null) Modifier.border(2.dp, ring, CircleShape).padding(1.dp) else Modifier)
             .clip(CircleShape)
-            .background(friend.color)
+            .background(if (faded) friend.color.copy(alpha = 0.3f) else friend.color)   // not chosen, but the letters stay readable
             .clearAndSetSemantics { contentDescription = friend.name },
         contentAlignment = Alignment.Center,
     ) {
-        Text(friend.letters, fontSize = (size.value * if (friend.letters.length > 2) 0.3f else 0.38f).sp, fontWeight = FontWeight.Bold, color = OnFriend, maxLines = 1)
+        Text(friend.letters, fontSize = (size.value * if (friend.letters.length > 2) 0.3f else 0.38f).sp, fontWeight = FontWeight.Bold, color = if (faded) palette.ink else OnFriend, maxLines = 1)
     }
 }
 

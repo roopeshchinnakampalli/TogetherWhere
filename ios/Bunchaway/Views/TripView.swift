@@ -238,12 +238,14 @@ private struct Trail: View {
                 Text(stop.note).font(.subheadline).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
                 if case .people = stop.extra { Avatars(friends: friends.here, size: 32).padding(.top, 8) }
                 if case .days(let start) = stop.extra {
+                    let days = (0...min(trip.nights, 3)).map { Day.adding($0, to: start) }
+                    // Dates can be set before anyone marks a free day
+                    let marked = trip.people.contains { person in days.contains { person.isFree($0) } }
                     HStack(spacing: 10) {
-                        ForEach(0...min(trip.nights, 3), id: \.self) { offset in
-                            let day = Day.adding(offset, to: start)
+                        ForEach(days, id: \.self) { day in
                             VStack(spacing: 4) {
                                 Text("\(Day.number(day))").font(.headline)
-                                Strap(friends: friends.here, on: { trip.member($0.id)?.isFree(day) == true }, gap: 1).frame(height: 8)
+                                if marked { Strap(friends: friends.here, on: { trip.member($0.id)?.isFree(day) == true }, gap: 1).frame(height: 8) }
                             }
                         }
                     }

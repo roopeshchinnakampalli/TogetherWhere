@@ -274,11 +274,13 @@ private fun StopCard(stop: Stop, trip: Trip, userId: String?, modifier: Modifier
                 Text(stop.note, Modifier.padding(top = 2.dp), style = Small.copy(fontSize = 15.sp))
                 if (stop.extra is Extra.People) Avatars(people, 32.dp, Modifier.padding(top = 10.dp))
                 if (stop.extra is Extra.Days) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (i in 0..minOf(trip.nights, 3)) {
-                        val day = stop.extra.start.plusDays(i.toLong())
+                    val days = (0..minOf(trip.nights, 3)).map { stop.extra.start.plusDays(it.toLong()) }
+                    // Dates can be set before anyone marks a free day
+                    val marked = trip.people.any { person -> days.any(person::isFree) }
+                    for (day in days) {
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("${day.dayOfMonth}", style = RowTitle)
-                            Strap(people, { trip.member(it.id)?.isFree(day) == true }, Modifier.padding(top = 4.dp).fillMaxWidth().height(8.dp), gap = 1.dp)
+                            if (marked) Strap(people, { trip.member(it.id)?.isFree(day) == true }, Modifier.padding(top = 4.dp).fillMaxWidth().height(8.dp), gap = 1.dp)
                         }
                     }
                 }

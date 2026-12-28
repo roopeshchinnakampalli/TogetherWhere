@@ -71,7 +71,7 @@ struct WorldMap: UIViewRepresentable {
             if low.latitude == high.latitude, low.longitude == high.longitude {
                 map.setCenter(low, zoomLevel: zoom, animated: false)
             } else {
-                let room = UIEdgeInsets(top: 88, left: 50, bottom: 24, right: 50)
+                let room = UIEdgeInsets(top: 104, left: 50, bottom: 24, right: 50)
                 map.setVisibleCoordinateBounds(MLNCoordinateBounds(sw: low, ne: high), edgePadding: room, animated: false, completionHandler: nil)
                 if map.zoomLevel > zoom { map.setZoomLevel(zoom, animated: false) }
             }

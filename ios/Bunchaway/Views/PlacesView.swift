@@ -40,7 +40,7 @@ struct PlacesView: View {
                 Spacer(minLength: 0)
                 if iOrganize { SmallButton(title: "Change", look: .tint) { store.setPlace(trip, nil) } }
             }
-            Picture(cover: .of(place.cover ?? trip.cover)).frame(height: 190).clipShape(.rect(cornerRadius: 24))
+            Picture(cover: .of(place.cover ?? trip.cover)).frame(height: 160).clipShape(.rect(cornerRadius: 24))
             HStack(spacing: 12) {
                 if !place.votes.isEmpty { Avatars(friends: voters(place), size: 36, ring: .sheet) }
                 Text(place.votes.isEmpty ? "\(trip.organizerName(friends)) picked the place" : "\(place.votes.count) of \(trip.people.count) voted for it").foregroundStyle(Color.muted)

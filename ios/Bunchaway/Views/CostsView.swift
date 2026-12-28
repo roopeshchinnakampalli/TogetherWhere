@@ -192,7 +192,7 @@ struct AddCostView: View {
                 let chosen = on(friend)
                 Button { tap(friend) } label: {
                     VStack(spacing: 3) {
-                        Avatar(friend: friend, size: 46).saturation(chosen ? 1 : 0.35).opacity(chosen ? 1 : 0.7).padding(6)
+                        Avatar(friend: friend, size: 46, faded: !chosen).padding(6)
                             .overlay { if chosen { Circle().strokeBorder(Color.trail, lineWidth: 3) } }
                         Text(friend.name).font(.footnote.weight(chosen ? .semibold : .regular)).foregroundStyle(chosen ? Color.ink : .muted).lineLimit(1)
                         if let note = note(friend) { Text(note).font(.caption).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.7) }

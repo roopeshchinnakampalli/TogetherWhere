@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -64,9 +65,12 @@ fun TripFlag(modifier: Modifier = Modifier, scale: Float = 1f) {
 
 /** Five friends whose ways meet and lead to one flag. Drawn 390 wide. */
 @Composable
-fun Gathering(width: Dp, modifier: Modifier = Modifier) {
+fun Gathering(width: Dp, free: Dp, modifier: Modifier = Modifier) {
     val colors = palette
     val scale = width.value / 390
+    // On a short screen the ways get shorter, so that the flag stays above the sheet
+    val squeeze = ((free.value / scale - 4 - 72) / (478 - 72)).coerceIn(0.5f, 1f)
+    fun fit(y: Float) = 72 + (y - 72) * squeeze
     val friends = listOf("Y", "Ma", "D", "S", "Mi").mapIndexed { i, letters -> Friend("", "", letters, if (i == 0) Sunny else FriendColors[i - 1], false) }
     val spots = listOf(Offset(44f, 112f), Offset(128f, 74f), Offset(214f, 96f), Offset(300f, 72f), Offset(352f, 150f))
     Box(modifier) {
@@ -76,8 +80,9 @@ fun Gathering(width: Dp, modifier: Modifier = Modifier) {
             60,
         )
         Canvas(Modifier.matchParentSize()) {
-            val ways = spots.map { drawing("M${it.x} ${it.y}C${it.x} ${it.y + 90} ${195 + (it.x - 195) * 0.55f} 236 195 318") }
-            val together = drawing("M195 318C195 372 96 372 104 420C112 462 250 440 292 478")
+            val fit = Matrix().apply { translate(y = 72 * (1 - squeeze)); scale(y = squeeze) }
+            val ways = spots.map { drawing("M${it.x} ${it.y}C${it.x} ${it.y + 90} ${195 + (it.x - 195) * 0.55f} 236 195 318").apply { transform(fit) } }
+            val together = drawing("M195 318C195 372 96 372 104 420C112 462 250 440 292 478").apply { transform(fit) }
             fun round(line: Float) = Stroke(line, cap = StrokeCap.Round)
             scale(size.width / 390, size.width / 390, Offset.Zero) {
                 ways.forEach { drawPath(it, colors.road, style = round(13f)) }
@@ -87,8 +92,8 @@ fun Gathering(width: Dp, modifier: Modifier = Modifier) {
             }
         }
         friends.forEachIndexed { i, friend ->
-            Avatar(friend, (50 * scale).dp, Modifier.offset(((spots[i].x - 25) * scale).dp, ((spots[i].y - 25) * scale).dp), ring = colors.road)
+            Avatar(friend, (50 * scale).dp, Modifier.offset(((spots[i].x - 25) * scale).dp, ((fit(spots[i].y) - 25) * scale).dp), ring = colors.road)
         }
-        TripFlag(Modifier.offset((282 * scale).dp, (430 * scale).dp), scale)
+        TripFlag(Modifier.offset((282 * scale).dp, ((fit(478f) - 48) * scale).dp), scale)
     }
 }

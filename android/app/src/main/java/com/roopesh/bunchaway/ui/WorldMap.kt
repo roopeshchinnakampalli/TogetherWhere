@@ -127,11 +127,11 @@ fun WorldMap(pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, 
         val here = map ?: return@LaunchedEffect
         val height = size.height / density - top.value - bottom.value
         if (height < 60) return@LaunchedEffect
-        val look = frame(pins.map { it.lat to it.lon }, size.width / density - 100, height - 112, zoom)   // room for a whole pin above its place
+        val look = frame(pins.map { it.lat to it.lon }, size.width / density - 100, height - 128, zoom)   // room for a whole pin above its place
         here.moveCamera(
             CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder().target(LatLng(look.lat, look.lon)).zoom(look.zoom)
-                    .padding(0.0, (top.value + 88.0) * density, 0.0, (bottom.value + 24.0) * density).build(),
+                    .padding(0.0, (top.value + 104.0) * density, 0.0, (bottom.value + 24.0) * density).build(),
             ),
         )
         moves++

@@ -59,7 +59,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -89,8 +91,9 @@ fun Welcome(app: AppViewModel) {
     val context = LocalContext.current
     var askForCode by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize().background(palette.land)) {
-        Gathering(maxWidth, Modifier.fillMaxSize())
-        Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), shape = SheetShape, color = palette.sheet, contentColor = palette.ink, shadowElevation = 16.dp) {
+        var sheet by remember { mutableIntStateOf(0) }
+        Gathering(maxWidth, maxHeight - with(LocalDensity.current) { sheet.toDp() }, Modifier.fillMaxSize())
+        Surface(Modifier.align(Alignment.BottomCenter).onSizeChanged { sheet = it.height }.fillMaxWidth(), shape = SheetShape, color = palette.sheet, contentColor = palette.ink, shadowElevation = 16.dp) {
             Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Get everyone on the same trip", style = Display)
                 Text("Agree on dates, pick a place and split the costs with your friends.", Modifier.padding(bottom = 10.dp), style = Body.copy(fontSize = 17.sp, lineHeight = 24.sp))

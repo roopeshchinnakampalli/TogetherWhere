@@ -40,7 +40,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -227,7 +226,7 @@ private fun Picker(people: List<Friend>, on: (Friend) -> Boolean, note: (Friend)
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.size(58.dp).then(if (chosen) Modifier.border(3.dp, palette.trail, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
-                    Avatar(friend, 46.dp, Modifier.alpha(if (chosen) 1f else 0.6f))
+                    Avatar(friend, 46.dp, faded = !chosen)
                 }
                 Text(friend.name, Modifier.padding(top = 4.dp), fontSize = 14.sp, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal, color = if (chosen) palette.ink else palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 note(friend)?.let { Text(it, fontSize = 13.sp, color = palette.muted, maxLines = 1) }

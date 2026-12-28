@@ -70,14 +70,16 @@ struct Avatar: View {
     let friend: Friend
     let size: CGFloat
     var ring: Color?
+    /// Not chosen: a pale circle with letters you can still read
+    var faded = false
 
     var body: some View {
         Circle()
-            .fill(friend.color)
+            .fill(friend.color.opacity(faded ? 0.3 : 1))
             .overlay {
                 Text(friend.letters)
                     .font(.system(size: size * (friend.letters.count > 2 ? 0.3 : 0.38), weight: .bold))
-                    .foregroundStyle(Color.onFriend)
+                    .foregroundStyle(faded ? Color.ink : .onFriend)
             }
             .frame(width: size, height: size)
             .overlay { if let ring { Circle().strokeBorder(ring, lineWidth: 2) } }
@@ -144,7 +146,8 @@ extension View {
 
     /// A raised card on the map
     func card(_ radius: CGFloat = 24) -> some View {
-        background(Color.card, in: .rect(cornerRadius: radius)).shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+        // The shadow belongs to the card alone, or everything on it would cast one too
+        background { RoundedRectangle(cornerRadius: radius).fill(Color.card).shadow(color: .black.opacity(0.12), radius: 12, y: 6) }
     }
 
     /// A flat, tinted card on a sheet

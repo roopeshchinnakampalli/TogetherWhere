@@ -22,13 +22,9 @@ struct DatesView: View {
                     Text("When are you free?").heading()
                     Text("Tap the days that work for you.").foregroundStyle(Color.muted)
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), alignment: .leading)], alignment: .leading, spacing: 6) {
-                    ForEach(friends.here) { friend in
-                        HStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 3).fill(friend.color).frame(width: 12, height: 12)
-                            Text(friend.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                        }
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { names }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), alignment: .leading)], alignment: .leading, spacing: 6) { names }
                 }
                 HStack(spacing: 0) {
                     Text(Day.date(month), format: .dateTime.month(.wide).year()).font(.title3.weight(.semibold))
@@ -52,6 +48,15 @@ struct DatesView: View {
             }
         }
         .sheet(isPresented: $choosing) { ChooseDates(trip: trip, sums: sums) }
+    }
+
+    private var names: some View {
+        ForEach(friends.here) { friend in
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 3).fill(friend.color).frame(width: 12, height: 12)
+                Text(friend.name).font(.subheadline.weight(.medium)).lineLimit(1)
+            }
+        }
     }
 
     private func move(_ months: Int) {
