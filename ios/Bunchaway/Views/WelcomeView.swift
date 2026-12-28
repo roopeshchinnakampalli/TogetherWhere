@@ -3,18 +3,18 @@ import SwiftUI
 
 struct WelcomeView: View {
     @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var scheme
     @State private var nonce = AppleSignIn.makeNonce()
     @State private var askForCode = false
     @State private var code = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Spacer()
             Text("Get everyone on the same trip")
-                .font(.system(size: 44, weight: .bold)).tracking(-1.2)
+                .font(.system(size: 38, weight: .bold)).tracking(-1.1).fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text("Agree on dates, pick a place and split the costs with your friends.")
-                .font(.system(size: 18)).padding(.bottom, 14)
+                .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
             SignInWithAppleButton(.continue) { request in
                 nonce = AppleSignIn.makeNonce()
                 request.requestedScopes = [.fullName]
@@ -26,7 +26,8 @@ struct WelcomeView: View {
                     if (error as? ASAuthorizationError)?.code != .canceled { store.notice = "Apple didn't sign you in. Try again." }
                 }
             }
-            .signInWithAppleButtonStyle(.white)
+            .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
+            .id(scheme)   // the button keeps its first color otherwise
             .frame(height: 54)
             .clipShape(.capsule)
             .disabled(store.busy)
@@ -35,20 +36,22 @@ struct WelcomeView: View {
                 askForCode = true
             } label: {
                 Text(store.pendingCode.map { "Invite code \($0) saved" } ?? "I have an invite code")
-                    .font(.headline).frame(maxWidth: .infinity, minHeight: 40)
+                    .font(.headline).frame(maxWidth: .infinity, minHeight: 54)
             }
-            .buttonStyle(.glass)
+            .pill(.tint)
             #if DEBUG
             Button("Test sign-in (debug builds only)") { store.signInForTesting() }
                 .font(.footnote).frame(maxWidth: .infinity, minHeight: 44)
             #endif
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 20).padding(.bottom, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .foregroundStyle(Color.ink)
+        .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 12)
         .background {
-            ZStack { Picture(name: Cover.mountains.image); Scrim(from: 0.4, strength: 0.8) }.ignoresSafeArea()
+            UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34).fill(Color.sheet)
+                .shadow(color: .black.opacity(0.16), radius: 14, y: -6).ignoresSafeArea(edges: .bottom)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .background(alignment: .top) { Gathering().ignoresSafeArea() }
         .alert("Your invite code", isPresented: $askForCode) {
             TextField("ABC234", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
             Button("Save") {
@@ -59,5 +62,38 @@ struct WelcomeView: View {
         } message: {
             Text("Type the 6 characters your friend sent you. You'll see the trip as soon as you sign in.")
         }
+    }
+}
+
+/// Five friends whose ways meet and lead to one flag
+private struct Gathering: View {
+    private let friends: [(letters: String, color: Color, x: CGFloat, y: CGFloat)] = [
+        ("Y", .sunny, 44, 112), ("Ma", .friends[0], 128, 74), ("D", .friends[1], 214, 96), ("S", .friends[2], 300, 72), ("Mi", .friends[3], 352, 150),
+    ]
+
+    var body: some View {
+        GeometryReader { area in
+            let scale = area.size.width / 390
+            ZStack(alignment: .topLeading) {
+                Terrain(lakes: ["M -10 250 C 60 262 92 300 80 336 C 66 372 20 380 -10 372 Z"],
+                        trees: [(332, 300, 1.1), (354, 322, 0.9), (312, 326, 0.8), (26, 440, 1), (48, 456, 0.8), (360, 430, 1), (120, 284, 0.8), (262, 400, 0.8)], firstHill: 60)
+                Canvas { canvas, _ in
+                    canvas.scaleBy(x: scale, y: scale)
+                    let ways = friends.map { Path(drawing: "M \($0.x) \($0.y) C \($0.x) \($0.y + 90) \(195 + ($0.x - 195) * 0.55) 236 195 318") }
+                    let together = Path(drawing: "M 195 318 C 195 372 96 372 104 420 C 112 462 250 440 292 478")
+                    func round(_ width: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: width, lineCap: .round) }
+                    for way in ways { canvas.stroke(way, with: .color(.road), style: round(13)) }
+                    for (way, friend) in zip(ways, friends) { canvas.stroke(way, with: .color(friend.color), style: round(6)) }
+                    canvas.stroke(together, with: .color(.road), style: round(17))
+                    canvas.stroke(together, with: .color(.trail), style: round(8))
+                }
+                ForEach(friends, id: \.letters) { friend in
+                    Avatar(friend: Friend(id: "", name: "", letters: friend.letters, color: friend.color, isMe: false), size: 50 * scale, ring: .road)
+                        .position(x: friend.x * scale, y: friend.y * scale)
+                }
+                TripFlag().scaleEffect(scale, anchor: .topLeading).offset(x: 282 * scale, y: 430 * scale)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

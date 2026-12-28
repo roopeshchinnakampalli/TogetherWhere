@@ -1,0 +1,20 @@
+{
+  "version": 8,
+  "name": "Bunchaway",
+  "sources": { "world": { "type": "vector", "url": "{map}", "attribution": "Natural Earth" } },
+  "layers": [
+    { "id": "water", "type": "background", "paint": { "background-color": "{water}" } },
+    { "id": "shallows", "type": "line", "source": "world", "source-layer": "coast", "layout": { "line-join": "round", "line-cap": "round" },
+      "paint": { "line-color": "{shallows}", "line-width": ["interpolate", ["linear"], ["zoom"], 1, 3, 4, 12, 7, 20] } },
+    { "id": "land", "type": "fill", "source": "world", "source-layer": "land", "paint": { "fill-color": "{land}", "fill-antialias": false } },
+    { "id": "lakes", "type": "fill", "source": "world", "source-layer": "lakes", "paint": { "fill-color": "{water}" } },
+    { "id": "rivers", "type": "line", "source": "world", "source-layer": "rivers", "minzoom": 3, "layout": { "line-cap": "round" },
+      "paint": { "line-color": "{water}", "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 6, 2] } },
+    { "id": "states", "type": "line", "source": "world", "source-layer": "states", "minzoom": 3, "layout": { "line-join": "round" },
+      "paint": { "line-color": "{line}", "line-width": 1.4 } },
+    { "id": "borders", "type": "line", "source": "world", "source-layer": "borders", "layout": { "line-join": "round" },
+      "paint": { "line-color": "{line}", "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.8, 5, 2.2] } },
+    { "id": "ridges", "type": "symbol", "source": "world", "source-layer": "ridges", "minzoom": 2.5,
+      "layout": { "icon-image": "ridge", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 2.5, 0.6, 5, 1] } }
+  ]
+}

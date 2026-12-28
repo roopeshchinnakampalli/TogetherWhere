@@ -77,8 +77,13 @@ enum API {
         }
     }
 
-    static func addPlace(_ trip: String, _ name: String) async throws {
-        try await client.rpc("add_place", params: ["p_trip": trip, "p_name": name]).execute()
+    static func searchSpots(_ query: String) async throws -> [Spot] {
+        try await client.rpc("search_spots", params: ["p_query": query]).execute().value
+    }
+
+    static func addPlace(_ trip: String, _ name: String, spot: Int?) async throws {
+        let params: [String: AnyJSON] = ["p_trip": .string(trip), "p_name": .string(name), "p_spot": spot.map { .integer($0) } ?? .null]
+        try await client.rpc("add_place", params: params).execute()
     }
 
     static func setVote(_ trip: String, _ place: String, _ member: String, _ on: Bool) async throws {

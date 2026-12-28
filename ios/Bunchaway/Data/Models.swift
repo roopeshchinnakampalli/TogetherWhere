@@ -27,6 +27,25 @@ struct Trip: Codable, Identifiable, Hashable {
     var organizer: Member? { people.first { $0.role == "organizer" } }
     var place: Place? { places.first { $0.id == placeId } }
 
+    /// What's decided: who's coming, the dates, the place and the costs
+    var peopleSet: Bool { people.count > 1 }
+    var datesSet: Bool { startDate != nil }
+    var placeSet: Bool { place != nil }
+    /// Somebody added a cost, and nobody owes anybody
+    var costsSet: Bool {
+        var net: [String: Int] = [:]
+        for cost in costs {
+            net[cost.paidBy, default: 0] += cost.amountCents
+            for share in cost.shares { net[share.memberId, default: 0] -= share.cents }
+        }
+        for payment in payments {
+            net[payment.from, default: 0] += payment.amountCents
+            net[payment.to, default: 0] -= payment.amountCents
+        }
+        return !costs.isEmpty && net.values.allSatisfy { $0 == 0 }
+    }
+    var setCount: Int { [peopleSet, datesSet, placeSet, costsSet].count { $0 } }
+
     func me(_ userId: String?) -> Member? { people.first { $0.userId == userId } }
     func member(_ id: String) -> Member? { everyone.first { $0.id == id } }
 }
@@ -59,12 +78,27 @@ struct Place: Codable, Identifiable, Hashable {
     var suggestedBy: String
     var createdAt: String
     var votes: [Vote]
+    /// Only places picked from the search have these
+    var region: String?
+    var lat: Double?
+    var lon: Double?
+    var cover: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, votes
+        case id, name, votes, region, lat, lon, cover
         case suggestedBy = "suggested_by"
         case createdAt = "created_at"
     }
+}
+
+/// A place from the search
+struct Spot: Codable, Identifiable, Hashable {
+    let id: Int
+    let name: String
+    let region: String
+    let lat: Double
+    let lon: Double
+    let cover: String
 }
 
 struct Vote: Codable, Hashable {

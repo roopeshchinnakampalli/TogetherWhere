@@ -8,8 +8,7 @@ struct BunchawayApp: App {
         WindowGroup {
             RootView()
                 .environment(store)
-                .tint(.lagoon)
-                .preferredColorScheme(.light)
+                .tint(.go)
                 .task { await store.start() }
                 .onOpenURL { url in
                     // bunchaway://join/ABC234
@@ -27,7 +26,7 @@ enum InviteCode {
 }
 
 enum Route: Hashable {
-    case trip(String), people(String), settle(String)
+    case trip(String), people(String), settle(String), account
 }
 
 struct RootView: View {
@@ -36,7 +35,7 @@ struct RootView: View {
     var body: some View {
         ZStack(alignment: .top) {
             switch store.access {
-            case .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.mist)
+            case .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.land)
             case .signedOut: WelcomeView()
             case .signedIn: TripsView()
             }
@@ -56,7 +55,7 @@ private struct NoticeView: View {
                     .font(.headline)
                     .foregroundStyle(Color.ink)
                     .padding(.horizontal, 22).padding(.vertical, 13)
-                    .glassEffect(.regular.tint(.white.opacity(0.7)))
+                    .glassEffect(.regular.tint(Color.card.opacity(0.7)))
                     .padding(.horizontal, 20)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .task(id: notice) {
