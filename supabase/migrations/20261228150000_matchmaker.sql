@@ -305,9 +305,10 @@ begin
       from jsonb_array_elements(p_ideas) with ordinality as y (i, n)
       -- The pin comes from our own list of places, never from Claude. No match means no pin.
       left join lateral (select sp.lat, sp.lon from public.spots sp
-        where lower(sp.name) = lower(i ->> 'name') and (lower(sp.region) = lower(i ->> 'region')
+        where sp.key = private.spot_key((i ->> 'name') || ' ' || (i ->> 'region'))
           -- City-states such as Singapore have no region of their own
-          or (coalesce(sp.region, '') = '' and strpos(lower(i ->> 'region'), lower(sp.name)) > 0))
+          or (sp.region = '' and sp.key = private.spot_key(i ->> 'name')
+            and strpos(private.spot_key(i ->> 'region'), sp.key) > 0)
         order by sp.rank desc limit 1) spot on true;
   else
     insert into public.activities (trip_id, place_id, name, town, duration, price, why, on_dates, website, cover, fits)

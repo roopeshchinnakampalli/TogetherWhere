@@ -7,6 +7,8 @@ An iPhone and Android app that helps a group of friends plan a trip: invite ever
 - `supabase/migrations`: the database, including the rules on who can see and change what
 - `supabase/tests`: checks for those rules
 - `supabase/functions/matchmaker`: asks Claude for places and things to do
+- `supabase/spots`: the places people can search for, and the script that makes the list
+- `map`: the script that makes the world map inside both apps, and the map's style
 - `ios`: the iPhone app (SwiftUI, iOS 26 and later)
 - `android`: the Android app (Kotlin and Jetpack Compose, Android 9 and later)
 
@@ -65,6 +67,16 @@ cd supabase/functions/matchmaker && deno test --allow-env
 ```
 
 The live function needs a Claude API key, saved in Supabase under Edge Functions, then Secrets, as `ANTHROPIC_API_KEY`. Until it is there, the apps say that matching is paused.
+
+## Update the map or the place list
+
+`map/build_map.py` and `supabase/spots/build_spots.py` say what they need at the top. After changing the place list, load it into the `spots` table:
+
+```sql
+\copy public.spots (name, region, lat, lon, rank, cover) from 'supabase/spots/spots.tsv'
+```
+
+The map is made from [Natural Earth](https://www.naturalearthdata.com) (public domain). Place names come from [GeoNames](https://www.geonames.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and Natural Earth. The apps draw the map with [MapLibre](https://maplibre.org).
 
 ## Secrets
 

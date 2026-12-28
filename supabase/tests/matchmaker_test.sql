@@ -26,8 +26,9 @@ create function pg_temp.idea(name text, people text[]) returns jsonb language sq
 
 insert into auth.users (id, raw_user_meta_data) select pg_temp.uid(i),
   json_build_object('full_name', (array['Ana','Maya','Dev','Stranger'])[i])::jsonb from generate_series(1, 4) i;
-insert into public.spots (name, region, lat, lon, rank) values
-  ('Testville', 'Testland', 10, 10, 22), ('Testville', 'Testland', 44.5, -68.2, 80), ('Citystate', '', 1.3, 103.8, 95), ('Nowhere', '', 5, 5, 95);
+insert into public.spots (name, region, lat, lon, rank, cover) values
+  ('Testville', 'Testland', 10, 10, 22, 'lake'), ('Tèstville', 'Testland', 44.5, -68.2, 80, 'lake'),
+  ('Citystate', '', 1.3, 103.8, 95, 'city'), ('Nowhere', '', 5, 5, 95, 'city');
 set local role authenticated;
 select pg_temp.act(1);
 insert into ids select 'trip', id from public.create_trip('Spring getaway', 'lake', 3);

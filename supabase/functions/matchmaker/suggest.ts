@@ -31,8 +31,8 @@ const people = { type: "array", items: { type: "integer" }, description: "Number
 
 const SCHEMAS = {
   places: list({
-    name: text("The town, city, park or area on its own, such as Portland"),
-    region: text("State or region, then country, such as Maine, United States"),
+    name: text("The town, city, park or area by its usual full name, such as Portland or Acadia National Park"),
+    region: text("State or region, then country, such as Maine, United States. For a whole country, its continent"),
     cover,
     cost_each: { type: "integer", description: "Rough total for one person in the trip's currency: travel, stay and food" },
     good_to_know: text("One honest caution for these dates, under 100 characters"),
