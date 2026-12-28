@@ -112,8 +112,8 @@ fun MatchCard(app: AppViewModel, trip: Trip, me: Member, open: (MatchStep) -> Un
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Avatars(answered.map(friends::of), 32.dp, ring = palette.panel)
-                Text(if (answered.isEmpty()) "" else "${answered.size} of ${trip.people.size} in", Modifier.weight(1f), style = Small, fontWeight = FontWeight.SemiBold)
+                Avatars(answered.map(friends::of), 28.dp, most = 4, ring = palette.panel)
+                Text(if (answered.isEmpty()) "" else "${answered.size} of ${trip.people.size} in", Modifier.weight(1f), style = Small, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 when {
                     running -> SmallButton("Watch", { open(MatchStep.Searching) })
                     found -> SmallButton("See them", { open(MatchStep.Matches) })

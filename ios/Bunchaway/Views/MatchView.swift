@@ -37,8 +37,8 @@ struct MatchCard: View {
                 .font(.subheadline).foregroundStyle(Color.muted)
             }
             HStack(spacing: 10) {
-                Avatars(friends: answered.map { friends[$0.id] }, size: 32, ring: .panel)
-                if !answered.isEmpty { Text("\(answered.count) of \(trip.people.count) in").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).fixedSize() }
+                Avatars(friends: answered.map { friends[$0.id] }, size: 28, most: 4, ring: .panel)
+                if !answered.isEmpty { Text("\(answered.count) of \(trip.people.count) in").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.7) }
                 Spacer(minLength: 0)
                 if trip.lastSearch(.places)?.isRunning == true {
                     SmallButton(title: "Watch") { open(.searching) }
