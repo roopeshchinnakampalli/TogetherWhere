@@ -89,6 +89,25 @@ insert into public.payments (trip_id, from_member, to_member, amount_cents, reco
 select pg_temp.ok((select bool_and(net_cents = 0) from public.trip_balances(pg_temp.id('trip')))
   and (select count(*) = 0 from public.trip_settlements(pg_temp.id('trip'))), 'the suggested payments make everyone square');
 
+-- Place search
+reset role;
+insert into public.spots (name, region, lat, lon, rank, cover) values
+  ('São Paulo', 'Brazil', -23.547, -46.636, 77, 'city'), ('The Hamptons', 'New York, United States', 40.91, -72.33, 80, 'beach'),
+  ('Paris', 'Texas, United States', 33.661, -95.556, 48, 'countryside'), ('Paris', 'Île-de-France, France', 48.853, 2.349, 70, 'city'),
+  ('Parish', 'New York, United States', 43.4, -76.1, 60, 'countryside'), ('Singapore', '', 1.29, 103.85, 72, 'city');
+set local role authenticated; select pg_temp.act(1);
+select pg_temp.ok((select name = 'São Paulo' from public.search_spots('sao pau')), 'search ignores accents');
+select pg_temp.ok((select name = 'The Hamptons' from public.search_spots('hampt')), 'search ignores a leading "the"');
+select pg_temp.ok((select array_agg(region) = array['Île-de-France, France', 'Texas, United States', 'New York, United States']
+  from public.search_spots('Paris')), 'search puts the best match first');
+select pg_temp.ok((select region = 'Texas, United States' from public.search_spots('paris, tex')), 'search can include the region');
+select pg_temp.ok((select count(*) = 0 from public.search_spots('p')) and (select count(*) = 0 from public.search_spots('%%')), 'search needs two letters');
+select pg_temp.refused($q$ select * from public.spots $q$, 'the place list is only reached through search');
+select pg_temp.ok((select p.name = 'Singapore' and p.region is null and p.lat = 1.29 and p.cover = 'city' from
+  (select id from public.search_spots('singa')) s, public.add_place(pg_temp.id('trip'), 'ignored', s.id) p), 'a place from the search has a spot on the map');
+select pg_temp.ok((select p.name = 'Grandma''s' and p.lat is null from public.add_place(pg_temp.id('trip'), ' Grandma''s ') p), 'a place typed by hand still works');
+select pg_temp.ok((select p.name = 'Old spot' and p.lat is null from public.add_place(pg_temp.id('trip'), 'Old spot', -1) p), 'a place that left the list keeps its name');
+
 -- Remove, block, report
 insert into public.reports (reported_id, trip_id, reason) values ('00000000-0000-4000-8000-000000000003', pg_temp.id('trip'), 'test');
 select pg_temp.refused($q$ select * from public.reports $q$, 'reports cannot be read back');
@@ -110,5 +129,6 @@ select pg_temp.ok((select count(*) = 0 from public.trips) and (select count(*) =
 select pg_temp.act(0); set local role anon;
 select pg_temp.refused($q$ select * from public.trips $q$, 'signed out: no trips');
 select pg_temp.refused($q$ select * from public.preview_trip('AAAAAA') $q$, 'signed out: no previews');
+select pg_temp.refused($q$ select * from public.search_spots('paris') $q$, 'signed out: no place search');
 select pg_temp.refused($q$ select public.delete_my_account() $q$, 'signed out: no account deletion');
 rollback;

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Makes world.pmtiles, the map inside both apps, from Natural Earth (public domain).
+It also copies style.json, so run it after changing that.
 
     pip install shapely tippecanoe
     python3 map/build_map.py <folder for the downloads>
@@ -68,4 +69,5 @@ subprocess.run(["tippecanoe", "-q", "-f", "-o", str(out), "-Z0", "-z6", "--no-fe
 for app in ("ios/Bunchaway/Map", "android/app/src/main/assets"):
     (ROOT / app).mkdir(parents=True, exist_ok=True)
     shutil.copy(out, ROOT / app / "world.pmtiles")
+    shutil.copy(ROOT / "map/style.json", ROOT / app / "style.json")
 print(f"world.pmtiles: {out.stat().st_size / 1e6:.1f} MB")

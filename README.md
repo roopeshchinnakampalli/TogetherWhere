@@ -6,6 +6,8 @@ An iPhone and Android app that helps a group of friends plan a trip: invite ever
 
 - `supabase/migrations`: the database, including the rules on who can see and change what
 - `supabase/tests`: checks for those rules
+- `supabase/spots`: the places people can search for, and the script that makes the list
+- `map`: the script that makes the world map inside both apps, and the map's style
 - `ios`: the iPhone app (SwiftUI, iOS 26 and later)
 - `android`: the Android app (Kotlin and Jetpack Compose, Android 9 and later)
 
@@ -54,6 +56,16 @@ supabase/tests/run_local.sh -h localhost -U postgres
 ```
 
 This drops and recreates a local database called `bunchaway_test`. It never touches the live project.
+
+## Update the map or the place list
+
+`map/build_map.py` and `supabase/spots/build_spots.py` say what they need at the top. After changing the place list, load it into the `spots` table:
+
+```sql
+\copy public.spots (name, region, lat, lon, rank, cover) from 'supabase/spots/spots.tsv'
+```
+
+The map is made from [Natural Earth](https://www.naturalearthdata.com) (public domain). Place names come from [GeoNames](https://www.geonames.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and Natural Earth. The apps draw the map with [MapLibre](https://maplibre.org).
 
 ## Secrets
 

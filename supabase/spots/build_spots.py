@@ -22,6 +22,7 @@ KNOWN = [
     ("Outer Banks", "North Carolina, " + US, 35.6, -75.47, "beach"), ("Cape Cod", "Massachusetts, " + US, 41.69, -70.29, "beach"),
     ("Martha's Vineyard", "Massachusetts, " + US, 41.39, -70.64, "beach"), ("The Hamptons", "New York, " + US, 40.91, -72.33, "beach"),
     ("Catskills", "New York, " + US, 42.1, -74.35, "mountains"), ("Adirondacks", "New York, " + US, 44.0, -74.3, "lake"),
+    ("Lake Placid", "New York, " + US, 44.28, -73.982, "mountains"),
     ("Finger Lakes", "New York, " + US, 42.72, -76.9, "lake"), ("Hudson Valley", "New York, " + US, 41.75, -73.95, "countryside"),
     ("Poconos", "Pennsylvania, " + US, 41.1, -75.35, "lake"), ("Jersey Shore", "New Jersey, " + US, 39.75, -74.1, "beach"),
     ("Berkshires", "Massachusetts, " + US, 42.4, -73.25, "countryside"), ("White Mountains", "New Hampshire, " + US, 44.1, -71.4, "mountains"),
@@ -73,7 +74,7 @@ for _, p in countries:
     code = p["iso_a2_eh"] if p["iso_a2_eh"] != "-99" else p["iso_a2"]
     country.setdefault(code, p["admin"].replace("United States of America", US).replace("Turkey", "Türkiye"))
     if p["type"] != "Lease" and p["pop_est"] > 0 and p["continent"] != "Antarctica":
-        rows.append((country[code] if code != "-99" else p["admin"], p["continent"], p["label_y"], p["label_x"], 95, None))
+        rows.append((country[code] if code != "-99" else p["admin"], p["continent"].replace("Seven seas (open ocean)", ""), p["label_y"], p["label_x"], 95, None))
 country |= {"BQ": "Caribbean Netherlands", "GF": "French Guiana", "GP": "Guadeloupe", "MQ": "Martinique", "RE": "Réunion", "YT": "Mayotte",
             "SJ": "Svalbard", "CX": "Christmas Island", "CC": "Cocos Islands", "TK": "Tokelau", "XK": "Kosovo", "GI": "Gibraltar", "BV": "Bouvet Island"}
 
@@ -160,9 +161,10 @@ def picture(i):
 
 best = {}
 for i, (name, region, a, b, rank, _) in enumerate(rows):
+    if len(name) > 60 or "(" in name: continue  # city districts and housing estates
     key = (plain(name), region)
     if key not in best or rank > best[key][4]:
-        best[key] = (name[:60], region[:90], f"{a:.3f}".rstrip("0"), f"{b:.3f}".rstrip("0"), rank, picture(i))
+        best[key] = (name, region[:90], f"{a:.3f}".rstrip("0"), f"{b:.3f}".rstrip("0"), rank, picture(i))
 ordered = sorted(best.values(), key=lambda r: (-r[4], r[0], r[1]))
 out = pathlib.Path(__file__).with_name("spots.tsv")
 out.write_text("".join("\t".join(map(str, r)) + "\n" for r in ordered))
