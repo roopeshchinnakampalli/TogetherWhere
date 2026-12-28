@@ -88,7 +88,7 @@ fun matchStatus(app: AppViewModel, trip: Trip): MatchStatus = app.sums[trip.id]?
 
 private fun searches(count: Int) = plural(count, "search", "searches")
 
-/** The matchmaker's card on the Place tab */
+/** The matchmaker's card on the Place page */
 @Composable
 fun MatchCard(app: AppViewModel, trip: Trip, me: Member, open: (MatchStep) -> Unit) {
     val friends = trip.friends(app.userId)

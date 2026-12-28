@@ -9,7 +9,7 @@ for look in light dark; do
   night=no; prefix=
   [ "$look" = dark ] && night=yes && prefix=dark-
   adb shell cmd uimode night "$night"
-  for screen in welcome first trips create join people trip dates place suggest picked allset answer consent group searching matches vote paused ideas idea costs cost settle square account; do
+  for screen in welcome first trips create join people new trip dates place suggest picked allset answer consent group searching matches vote paused things ideas idea costs cost settle square account; do
     adb shell am force-stop com.roopesh.togetherwhere
     adb shell am force-stop com.google.android.apps.nexuslauncher   # takes its notice away too
     if [ "$screen" = welcome ]; then

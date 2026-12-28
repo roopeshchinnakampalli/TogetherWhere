@@ -104,10 +104,15 @@ object Demo {
                 Place("m$i", idea.name, "you", "9", votes.map(::Vote), idea.region, idea.lat, idea.lon, idea.cover, idea.costCents, matched = true)
             },
         )
+        // Only you so far, with two places tied
+        if (screen == "new") spring = spring.copy(
+            everyone = spring.everyone.take(1).map { it.copy(freeDays = emptyList()) },
+            places = spring.places.drop(1).map { it.copy(votes = listOf(Vote("you"))) }, costs = emptyList(), answers = emptyList(),
+        )
         return listOf(spring, if (screen == "picked") lake.copy(activities = emptyList()) else lake)
     }
 
-    fun sumsFor(screen: String): TripSums = sums.copy(match = MatchStatus(paused = screen == "paused", placesLeft = if (screen in listOf("searching", "matches", "vote")) 2 else 3))
+    fun sumsFor(screen: String): TripSums = (if (screen == "new") TripSums() else sums).copy(match = MatchStatus(paused = screen == "paused", placesLeft = if (screen in listOf("searching", "matches", "vote")) 2 else 3))
 
     val spots = listOf(
         Spot(1, "Cape May", "New Jersey, United States", 38.935, -74.906, "beach"),

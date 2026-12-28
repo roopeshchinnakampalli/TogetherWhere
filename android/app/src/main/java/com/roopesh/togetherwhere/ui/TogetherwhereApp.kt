@@ -64,7 +64,12 @@ private fun Screens(app: AppViewModel) {
             null, "trips", "first" -> Unit
             "create", "join", "account" -> nav.navigate(screen)
             "people", "settle", "cost", "suggest" -> nav.navigate("$screen/demo")
-            "allset", "picked", "square", "ideas", "idea" -> nav.navigate("trip/lake")
+            "allset" -> nav.navigate("trip/lake")
+            "picked" -> nav.navigate("place/lake")
+            "square" -> nav.navigate("costs/lake")
+            "ideas", "idea" -> nav.navigate("things/lake")
+            "dates", "place", "things", "costs" -> nav.navigate("$screen/demo")
+            "vote", "paused" -> nav.navigate("place/demo")
             "answer", "consent", "group", "searching", "matches" ->
                 nav.navigate("match/demo/${SearchKind.Places}/${MatchStep.entries.first { it.name.equals(screen, ignoreCase = true) }}")
             else -> nav.navigate("trip/demo")
@@ -78,6 +83,10 @@ private fun Screens(app: AppViewModel) {
         composable("create") { TripFormScreen(app, nav, null) }
         composable("edit/{id}") { WithTrip(app, nav, it) { trip -> TripFormScreen(app, nav, trip) } }
         composable("trip/{id}") { WithTrip(app, nav, it) { trip -> TripScreen(app, nav, trip) } }
+        composable("dates/{id}") { WithTrip(app, nav, it) { trip -> DatesScreen(app, nav, trip) } }
+        composable("place/{id}") { WithTrip(app, nav, it) { trip -> PlaceScreen(app, nav, trip) } }
+        composable("things/{id}") { WithTrip(app, nav, it) { trip -> ThingsScreen(app, nav, trip) } }
+        composable("costs/{id}") { WithTrip(app, nav, it) { trip -> CostsScreen(app, nav, trip) } }
         composable("people/{id}") { WithTrip(app, nav, it) { trip -> PeopleScreen(app, nav, trip) } }
         composable("suggest/{id}") { WithTrip(app, nav, it) { trip -> SuggestScreen(app, nav, trip) } }
         composable("match/{id}/{kind}/{step}?search={search}", listOf(navArgument("search") { nullable = true })) { entry ->

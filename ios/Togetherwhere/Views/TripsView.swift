@@ -22,6 +22,7 @@ struct TripsView: View {
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .trip(let id): WithTrip(id: id, path: $path) { TripView(trip: $0, path: $path) }
+                    case .part(let id, let part): WithTrip(id: id, path: $path) { PartView(trip: $0, part: part, path: $path) }
                     case .people(let id): WithTrip(id: id, path: $path) { PeopleView(trip: $0) }
                     case .settle(let id): WithTrip(id: id, path: $path) { SettleView(trip: $0) }
                     case .account: AccountView()
@@ -46,7 +47,14 @@ struct TripsView: View {
             case "account": path = [.account]
             case "people": path = [.trip("demo"), .people("demo")]
             case "settle": path = [.trip("demo"), .settle("demo")]
-            case "allset", "picked", "square", "ideas", "idea": path = [.trip("lake")]
+            case "allset": path = [.trip("lake")]
+            case "picked": path = [.trip("lake"), .part("lake", .places)]
+            case "square": path = [.trip("lake"), .part("lake", .costs)]
+            case "ideas", "idea": path = [.trip("lake"), .part("lake", .things)]
+            case "things": path = [.trip("demo"), .part("demo", .things)]
+            case "dates": path = [.trip("demo"), .part("demo", .dates)]
+            case "costs", "cost": path = [.trip("demo"), .part("demo", .costs)]
+            case "places", "suggest", "vote", "paused", "answer", "consent", "group", "searching", "matches": path = [.trip("demo"), .part("demo", .places)]
             default: path = [.trip("demo")]
             }
         }

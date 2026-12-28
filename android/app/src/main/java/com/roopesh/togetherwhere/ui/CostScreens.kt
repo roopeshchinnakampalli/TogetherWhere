@@ -284,7 +284,7 @@ fun SettleScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
                 }
             }
         }
-        TopButtons { RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back to costs", { nav.popBackStack() }) }
+        TopButtons { RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { nav.popBackStack() }) }
     }
 }
 

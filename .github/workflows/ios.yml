@@ -59,7 +59,7 @@ jobs:
           mkdir -p shots
           for look in light dark; do
           xcrun simctl ui "$SIM" appearance "$look"
-          for screen in welcome first trips create join people trip dates places suggest picked allset answer consent group searching matches vote paused ideas idea costs cost settle square account; do
+          for screen in welcome first trips create join people new trip dates places suggest picked allset answer consent group searching matches vote paused things ideas idea costs cost settle square account; do
             demo=-demo; [ "$screen" = welcome ] && demo=
             xcrun simctl launch --terminate-running-process "$SIM" com.roopesh.togetherwhere $demo -screen "$screen"
             sleep 5

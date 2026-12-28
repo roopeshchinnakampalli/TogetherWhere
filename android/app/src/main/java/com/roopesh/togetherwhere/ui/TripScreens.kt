@@ -1,67 +1,57 @@
 package com.roopesh.togetherwhere.ui
 
-import androidx.compose.foundation.BorderStroke
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ConfirmationNumber
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Place as PlaceIcon
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
@@ -75,53 +65,65 @@ import com.roopesh.togetherwhere.data.dateRange
 import com.roopesh.togetherwhere.data.money
 import com.roopesh.togetherwhere.data.plural
 import com.roopesh.togetherwhere.visibleThings
-import java.time.LocalDate
 
-private enum class Tab(val label: String, val icon: ImageVector) {
-    Trip("Trip", Icons.Rounded.Luggage),
-    Dates("Dates", Icons.Rounded.CalendarMonth),
-    Place("Place", Icons.Rounded.PlaceIcon),
-    Costs("Costs", Icons.AutoMirrored.Rounded.ReceiptLong),
+/** The trip at a glance: every stop on one straight trail, with the next one opened up. Tapping a stop opens its page. */
+@Composable
+fun TripScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
+    val me = trip.me(app.userId) ?: return
+    val stops = stops(app, nav, trip, app.sums[trip.id] ?: TripSums(), me)
+    val done = stops.count { it.done }
+    Box(Modifier.fillMaxSize()) {
+        PanelPage {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(trip.name, style = Heading)
+                Text(
+                    "${plural(trip.nights, "night")}, " + when (done) {
+                        0 -> "${stops.size} stops to go"
+                        stops.size -> "every stop done"
+                        else -> "$done of ${stops.size} stops done"
+                    },
+                    style = Body,
+                )
+            }
+            Trail(stops)
+        }
+        TopButtons {
+            RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Your trips", { nav.popBackStack() })
+            Gap()
+            RoundButton(Icons.Rounded.PersonAdd, "Invite friends", { nav.navigate("people/${trip.id}") })
+            TripMenu(app, nav, trip, me)
+        }
+    }
 }
 
-private fun tabFor(demo: String?) = when (demo) {
-    "picked", "vote", "paused", "ideas", "idea" -> Tab.Place
-    "square" -> Tab.Costs
-    else -> Tab.entries.firstOrNull { it.name.equals(demo, ignoreCase = true) } ?: Tab.Trip
+/** The pages that a trip's stops open */
+@Composable
+fun DatesScreen(app: AppViewModel, nav: NavHostController, trip: Trip) = PartScreen(app, nav, trip, { sums, me -> DatesView(app, trip, sums, me) }) {
+    RoundButton(Icons.Rounded.PersonAdd, "Invite friends", { nav.navigate("people/${trip.id}") })
 }
 
 @Composable
-fun TripScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
-    var tab by rememberSaveable { mutableStateOf(tabFor(app.demoScreen)) }
+fun PlaceScreen(app: AppViewModel, nav: NavHostController, trip: Trip) = PartScreen(app, nav, trip, { _, me -> PlacesView(app, nav, trip, me) }) {
+    if (trip.place == null) RoundButton(Icons.Rounded.Add, "Suggest a place", { nav.navigate("suggest/${trip.id}") })
+}
+
+@Composable
+fun ThingsScreen(app: AppViewModel, nav: NavHostController, trip: Trip) = PartScreen(app, nav, trip, { _, me -> ThingsView(app, nav, trip, me) }) {}
+
+@Composable
+fun CostsScreen(app: AppViewModel, nav: NavHostController, trip: Trip) = PartScreen(app, nav, trip, { sums, me -> CostsView(app, nav, trip, sums, me) }) {
+    RoundButton(Icons.Rounded.Add, "Add a cost", { nav.navigate("cost/${trip.id}") }, main = true)
+}
+
+@Composable
+private fun PartScreen(app: AppViewModel, nav: NavHostController, trip: Trip, content: @Composable (TripSums, Member) -> Unit, buttons: @Composable RowScope.() -> Unit) {
     val me = trip.me(app.userId) ?: return
-    val sums = app.sums[trip.id] ?: TripSums()
-    Column(Modifier.fillMaxSize().background(palette.sheet)) {
-        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-            when (tab) {
-                Tab.Trip -> Overview(app, trip, sums, me) { if (it == null) nav.navigate("people/${trip.id}") else tab = it }
-                Tab.Dates -> DatesView(app, trip, sums, me)
-                Tab.Place -> PlacesView(app, nav, trip, me)
-                Tab.Costs -> CostsView(app, nav, trip, sums, me)
-            }
-            TopButtons {
-                RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Your trips", { nav.popBackStack() })
-                Gap()
-                if (tab == Tab.Trip || tab == Tab.Dates) RoundButton(Icons.Rounded.PersonAdd, "Invite friends", { nav.navigate("people/${trip.id}") })
-                if (tab == Tab.Trip) TripMenu(app, nav, trip, me)
-                if (tab == Tab.Place && trip.place == null) RoundButton(Icons.Rounded.Add, "Suggest a place", { nav.navigate("suggest/${trip.id}") })
-                if (tab == Tab.Costs) RoundButton(Icons.Rounded.Add, "Add a cost", { nav.navigate("cost/${trip.id}") }, main = true)
-            }
-        }
-        NavigationBar(containerColor = if (palette.isDark) palette.card else palette.panel) {
-            Tab.entries.forEach {
-                NavigationBarItem(
-                    tab == it, { tab = it }, { Icon(it.icon, contentDescription = null) }, label = { Text(it.label) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color.White, indicatorColor = palette.chosen, selectedTextColor = palette.ink,
-                        unselectedIconColor = palette.muted, unselectedTextColor = palette.muted,
-                    ),
-                )
-            }
+    Box(Modifier.fillMaxSize()) {
+        content(app.sums[trip.id] ?: TripSums(), me)
+        TopButtons {
+            RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { nav.popBackStack() })
+            Gap()
+            buttons()
         }
     }
 }
@@ -153,152 +155,173 @@ private fun TripMenu(app: AppViewModel, nav: NavHostController, trip: Trip, me: 
     if (deleting) Confirm("Delete ${trip.name}?", "The trip and its costs are deleted for everyone. This can't be undone.", "Delete", { deleting = false }) { app.deleteTrip(trip, back) }
 }
 
-// Overview
+// Stops
 
-private sealed interface Extra {
-    data object None : Extra
-    data object People : Extra
-    data class Days(val start: LocalDate) : Extra
-    data class Photo(val cover: Cover) : Extra
+/** One stop on the trail. [button] and [act] are for when it's next. */
+private class Stop(
+    val icon: ImageVector, val done: Boolean, val title: String, val note: String,
+    val people: List<Friend> = emptyList(), val covers: List<Cover> = emptyList(),
+    val button: String = "", val buttonIcon: ImageVector? = null, val act: () -> Unit = {}, val open: () -> Unit,
+)
+
+fun shareInvite(context: Context, trip: Trip) {
+    val text = "Join my trip \"${trip.name}\" on Togetherwhere. Get the app, tap \"I have an invite code\" and enter ${trip.inviteCode}."
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
 }
 
-/** One stop on the trail */
-private class Stop(val icon: ImageVector, val done: Boolean, val title: String, val note: String, val extra: Extra, val open: () -> Unit)
-
-/** [open] shows a tab, or the people on the trip when it's null. */
 @Composable
-private fun Overview(app: AppViewModel, trip: Trip, sums: TripSums, me: Member, open: (Tab?) -> Unit) {
-    val stops = stops(app, trip, sums, me, open)
-    val left = stops.count { !it.done }
-    Box(Modifier.fillMaxSize()) {
-        Terrain(Modifier.fillMaxSize())
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 68.dp, bottom = 24.dp)) {
-            Text(trip.name, style = Display)
-            Text("${plural(trip.nights, "night")}, ${if (left == 0) "every stop done" else "${plural(left, "stop")} to go"}", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = palette.ink)
-            Trail(stops, trip, app.userId, Modifier.padding(top = 34.dp))
-        }
-    }
-}
-
-private fun stops(app: AppViewModel, trip: Trip, sums: TripSums, me: Member, open: (Tab?) -> Unit): List<Stop> {
-    val people = trip.people.size
-    val start = trip.start ?: sums.bestDates.firstOrNull()?.start
-    val ranked = visiblePlaces(app, trip).sortedByDescending { it.votes.size }
-    val top = trip.place ?: ranked.firstOrNull()
-    val tied = trip.place == null && ranked.size > 1 && ranked[0].votes.size == ranked[1].votes.size
-    val mine = sums.balances.firstOrNull { it.memberId == me.id }?.cents ?: 0
-    val count = sums.settlements.size
-    val things = app.visibleThings(trip)
-    val wanted = things.count { it.votes.isNotEmpty() }
+private fun stops(app: AppViewModel, nav: NavHostController, trip: Trip, sums: TripSums, me: Member): List<Stop> {
+    val context = LocalContext.current
+    val friends = trip.friends(app.userId)
+    val go = { page: String -> { nav.navigate("$page/${trip.id}") } }
     return listOf(
-        Stop(
-            Icons.Rounded.Group, trip.peopleSet, if (people == 1) "Just you so far" else "$people people in",
-            if (people == 1) "Invite your friends" else "Invite more anytime", Extra.People,
-        ) { open(null) },
-        Stop(
-            Icons.Rounded.CalendarMonth, trip.datesSet, start?.let { dateRange(it, trip.nights) } ?: "No dates yet",
-            if (trip.datesSet) "Dates are set" else datesNote(trip, sums, app.userId), start?.let(Extra::Days) ?: Extra.None,
-        ) { open(Tab.Dates) },
-        Stop(
-            Icons.Rounded.PlaceIcon, trip.placeSet, if (top == null) "No place yet" else if (tied) "Tied vote" else top.name,
-            if (trip.placeSet) "You're going" else if (top == null) "Suggest the first one" else if (tied) "Break the tie" else "Ahead with ${plural(top.votes.size, "vote")}",
-            if (top == null) Extra.None else Extra.Photo(Cover.of(top.cover ?: trip.cover)),
-        ) { open(Tab.Place) },
-        Stop(
-            Icons.Rounded.ConfirmationNumber, trip.todoSet, "Things to do",
-            if (!trip.placeSet) "After you pick a place" else if (wanted > 0) "${plural(wanted, "idea")} with someone in" else if (things.isEmpty()) "Find some for your dates" else "Tap the ones you'd join",
-            Extra.None,
-        ) { open(Tab.Place) },
-        Stop(
-            Icons.AutoMirrored.Rounded.ReceiptLong, trip.costsSet,
-            if (trip.costs.isEmpty()) "No costs yet" else if (trip.costsSet) "All settled up" else if (mine == 0L) "You're all square" else "${balanceWords(trip, mine)} ${money(mine.absolute(), trip.currency)}",
-            if (trip.costs.isEmpty()) "Add the first one" else if (trip.costsSet || count == 0) "Nobody owes anybody" else "${plural(count, "payment")} ${if (count == 1) "settles" else "settle"} it all",
-            Extra.None,
-        ) { open(Tab.Costs) },
+        if (trip.peopleSet) Stop(Icons.Rounded.Group, true, "${trip.people.size} people in", "", people = trip.people.map(friends::of), open = go("people"))
+        else Stop(
+            Icons.Rounded.Group, false, "Invite your friends", "It's just you so far. Send them the code and plan it together.",
+            button = "Share invite", buttonIcon = Icons.Rounded.Share, act = { shareInvite(context, trip) }, open = go("people"),
+        ),
+        datesStop(app, trip, sums, go("dates")),
+        placeStop(app, trip, go("place")),
+        thingsStop(app, trip, go("things")),
+        costsStop(trip, sums, me, go),
     )
 }
 
-/** The stops, with a trail that winds from one to the next and ends at a flag. It takes any number of stops. */
-@Composable
-private fun Trail(stops: List<Stop>, trip: Trip, userId: String?, modifier: Modifier = Modifier) {
-    val colors = palette
-    val allDone = stops.all { it.done }
-    val firstLeft = stops.indexOfFirst { !it.done }
-    // How many points of the trail are behind you
-    val walked = if (firstLeft < 0) stops.size + 2 else firstLeft + 1
-    val marks = remember { mutableStateMapOf<Int, Offset>() }
-    var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    fun Modifier.mark(i: Int, x: Float = 0.5f, y: Float = 0.5f) = onGloballyPositioned { spot ->
-        area?.takeIf { it.isAttached }?.let { marks[i] = it.localPositionOf(spot, Offset(spot.size.width * x, spot.size.height * y)) }
-    }
-    Column(
-        modifier.fillMaxWidth().onPlaced { area = it }.drawBehind {
-            val points = listOf(Offset(size.width / 2, (-24).dp.toPx())) + (0..stops.size).mapNotNull { marks[it] }
-            fun line(count: Int) = Path().apply {
-                points.take(count).forEachIndexed { i, point ->
-                    if (i == 0) return@forEachIndexed moveTo(point.x, point.y)
-                    val before = points[i - 1]
-                    val half = (point.y - before.y) / 2
-                    cubicTo(before.x, before.y + half, point.x, point.y - half, point.x, point.y)
-                }
-            }
-            val dots = PathEffect.dashPathEffect(floatArrayOf(0.5.dp.toPx(), 14.dp.toPx()))
-            drawPath(line(points.size), colors.road, style = Stroke(15.dp.toPx(), cap = StrokeCap.Round))
-            drawPath(line(points.size), colors.trail, style = Stroke(7.dp.toPx(), cap = StrokeCap.Round, pathEffect = dots))
-            if (walked > 1) drawPath(line(walked), colors.trail, style = Stroke(7.dp.toPx(), cap = StrokeCap.Round))
+private fun datesStop(app: AppViewModel, trip: Trip, sums: TripSums, open: () -> Unit): Stop {
+    trip.start?.let { return Stop(Icons.Rounded.CalendarMonth, true, dateRange(it, trip.nights), "Dates are set", open = open) }
+    val best = sums.bestDates.firstOrNull()?.start
+    return Stop(
+        Icons.Rounded.CalendarMonth, false, "Pick dates",
+        if (best == null) "Mark the days that work for you." else "Best so far: ${dateRange(best, trip.nights)}. ${datesNote(trip, sums, app.userId)}.",
+        button = if (best == null) "Mark your days" else "See the calendar", act = open, open = open,
+    )
+}
+
+private fun placeStop(app: AppViewModel, trip: Trip, open: () -> Unit): Stop {
+    trip.place?.let { return Stop(Icons.Rounded.PlaceIcon, true, it.name, "You're going", covers = listOf(Cover.of(it.cover ?: trip.cover)), open = open) }
+    val ranked = visiblePlaces(app, trip).sortedByDescending { it.votes.size }
+    val most = ranked.firstOrNull()?.votes?.size ?: 0
+    val ahead = ranked.filter { it.votes.size == most }
+    val tied = most > 0 && ahead.size > 1
+    return Stop(
+        Icons.Rounded.PlaceIcon, false, if (tied) "Break the tie" else "Pick a place",
+        when {
+            ranked.isEmpty() -> "Suggest the first one."
+            most == 0 -> "${plural(ranked.size, "idea")} so far. Vote for the ones you like."
+            !tied -> "${ahead[0].name} is ahead with ${plural(most, "vote")}."
+            ahead.size == 2 -> "${ahead[0].name} and ${ahead[1].name} have ${plural(most, "vote")} each."
+            else -> "${ahead.size} places have ${plural(most, "vote")} each."
         },
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+        covers = (if (tied) ahead else ranked).take(2).map { Cover.of(it.cover ?: trip.cover) },
+        button = if (ranked.isEmpty()) "Find a place" else if (most == 0 || tied) "Vote" else "See the places", act = open, open = open,
+    )
+}
+
+private fun thingsStop(app: AppViewModel, trip: Trip, open: () -> Unit): Stop {
+    val things = app.visibleThings(trip)
+    val wanted = things.count { it.votes.isNotEmpty() }
+    return Stop(
+        Icons.Rounded.ConfirmationNumber, trip.todoSet, "Things to do",
+        when {
+            !trip.placeSet -> "After you pick a place"
+            wanted > 0 -> "${plural(wanted, "idea")} with someone in"
+            things.isEmpty() -> "Find some for your dates."
+            else -> "${plural(things.size, "idea")} for your dates. Tap the ones you'd join."
+        },
+        button = if (things.isEmpty()) "Find things to do" else "See the ideas", act = open, open = open,
+    )
+}
+
+private fun costsStop(trip: Trip, sums: TripSums, me: Member, go: (String) -> () -> Unit): Stop {
+    val icon = Icons.AutoMirrored.Rounded.ReceiptLong
+    if (trip.costs.isEmpty()) return Stop(icon, false, "Add costs", "Nothing to split yet", button = "Add a cost", act = go("cost"), open = go("costs"))
+    val mine = sums.balances.firstOrNull { it.memberId == me.id }?.cents ?: 0
+    val count = sums.settlements.size
+    return Stop(
+        icon, trip.costsSet,
+        if (trip.costsSet) "All settled up" else if (mine == 0L) "You're all square" else "${balanceWords(trip, mine)} ${money(mine.absolute(), trip.currency)}",
+        if (trip.costsSet || count == 0) "Nobody owes anybody" else "${plural(count, "payment")} ${if (count == 1) "settles" else "settle"} it all",
+        button = "Settle up", act = go("settle"), open = go("costs"),
+    )
+}
+
+// Trail
+
+private val MarkColumn = 46.dp
+
+/** The stops in order on a straight line that ends at a flag. The first one left to do is opened up. It takes any number of stops. */
+@Composable
+private fun Trail(stops: List<Stop>) {
+    val next = stops.indexOfFirst { !it.done }
+    Column {
         stops.forEachIndexed { i, stop ->
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                if (i % 2 == 1) Mark(stop, Modifier.mark(i))
-                StopCard(stop, trip, userId, Modifier.weight(1f, fill = false).widthIn(max = 270.dp))
-                if (i % 2 == 0) Mark(stop, Modifier.mark(i))
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(14.dp)) {
+                Mark(stop, isNext = i == next, before = if (i == 0) Color.Transparent else if (stops[i - 1].done) palette.trail else palette.track)
+                Box(Modifier.weight(1f).padding(vertical = 10.dp)) { if (i == next) NextStop(stop) else StopRow(stop) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            TripFlag(Modifier.mark(stops.size, 0.22f, 0.96f))
-            if (allDone) Text("Ready to go", style = RowTitle)
+        val ready = next < 0
+        Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Box(Modifier.width(MarkColumn), Alignment.Center) { Icon(Icons.Rounded.Flag, null, Modifier.size(28.dp), palette.trail) }
+            Text("Ready to go", style = RowTitle, color = if (ready) palette.ink else palette.muted)
         }
     }
 }
 
+/** The mark, with the line from the stop before and to the one after. It is orange once a stop is behind you. */
 @Composable
-private fun Mark(stop: Stop, modifier: Modifier) {
-    val (fill, line, words) = if (stop.done) Triple(palette.trail, palette.card, palette.onTrail) else Triple(palette.card, palette.trail, palette.ink)
-    Surface(modifier.size(52.dp), shape = CircleShape, color = fill, contentColor = words, border = BorderStroke(4.dp, line), shadowElevation = 4.dp) {
-        Box(contentAlignment = Alignment.Center) { Icon(if (stop.done) Icons.Rounded.Check else stop.icon, if (stop.done) "Done" else null, Modifier.size(24.dp)) }
+private fun Mark(stop: Stop, isNext: Boolean, before: Color) {
+    val (fill, words) = if (stop.done) palette.trail to palette.onTrail else if (isNext) palette.go to palette.onGo else palette.panel to palette.muted
+    Column(Modifier.width(MarkColumn).fillMaxHeight(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+        Bar(before, if (isNext) Modifier.height(18.dp) else Modifier.weight(1f))
+        Box(Modifier.size(if (isNext) MarkColumn else 38.dp).clip(CircleShape).background(fill), Alignment.Center) {
+            Icon(if (stop.done) Icons.Rounded.Check else stop.icon, null, Modifier.size(if (isNext) 23.dp else 20.dp), words)
+        }
+        Bar(if (stop.done) palette.trail else palette.track, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun StopCard(stop: Stop, trip: Trip, userId: String?, modifier: Modifier) {
-    val friends = trip.friends(userId)
-    val people = trip.people.map(friends::of)
-    Surface(stop.open, modifier, shape = RoundedCornerShape(24.dp), color = palette.card, contentColor = palette.ink, shadowElevation = 6.dp) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (stop.extra is Extra.Photo) Thumb(stop.extra.cover, 76.dp)
-            Column(Modifier.weight(1f)) {
+private fun Bar(color: Color, modifier: Modifier) = Spacer(modifier.width(4.dp).background(color))
+
+@Composable
+private fun StopRow(stop: Stop) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = stop.open).heightIn(min = 48.dp).semantics { if (stop.done) stateDescription = "Done" },
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stop.title, style = RowTitle)
+            if (stop.note.isNotEmpty()) Text(stop.note, style = Small.copy(fontSize = 15.sp))
+        }
+        StopExtra(stop)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = palette.muted)
+    }
+}
+
+@Composable
+private fun NextStop(stop: Stop) = Panel {
+    Column(Modifier.padding(16.dp), Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = stop.open), Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                 Text(stop.title, style = Title)
-                Text(stop.note, Modifier.padding(top = 2.dp), style = Small.copy(fontSize = 15.sp))
-                if (stop.extra is Extra.People) Avatars(people, 32.dp, Modifier.padding(top = 10.dp))
-                if (stop.extra is Extra.Days) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val days = (0..minOf(trip.nights, 3)).map { stop.extra.start.plusDays(it.toLong()) }
-                    // Dates can be set before anyone marks a free day
-                    val marked = trip.people.any { person -> days.any(person::isFree) }
-                    for (day in days) {
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${day.dayOfMonth}", style = RowTitle)
-                            if (marked) Strap(people, { trip.member(it.id)?.isFree(day) == true }, Modifier.padding(top = 4.dp).fillMaxWidth().height(8.dp), gap = 1.dp)
-                        }
-                    }
-                }
+                Text(stop.note, style = Small.copy(fontSize = 15.sp))
             }
+            StopExtra(stop)
         }
+        BigButton(stop.button, stop.act, icon = stop.buttonIcon)
     }
 }
 
-// Wording and choices the tabs share
+@Composable
+private fun StopExtra(stop: Stop) {
+    if (stop.people.isNotEmpty()) Avatars(stop.people, 32.dp, most = 5, ring = palette.sheet)
+    if (stop.covers.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy((-14).dp)) {
+        stop.covers.forEach { Box(Modifier.clip(RoundedCornerShape(14.dp)).background(palette.sheet).padding(2.dp)) { Thumb(it, 44.dp) } }
+    }
+}
+
+// Wording and choices the pages share
 
 fun organizerName(trip: Trip, userId: String?) = trip.organizer?.let { if (it.userId == userId) "You" else it.name } ?: "The organizer"
 

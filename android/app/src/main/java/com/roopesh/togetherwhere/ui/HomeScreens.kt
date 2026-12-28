@@ -1,6 +1,5 @@
 package com.roopesh.togetherwhere.ui
 
-import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -365,10 +364,7 @@ fun PeopleScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
                 Text("Send this code for ${trip.name}.", style = Body)
             }
             CodeBoxes(trip.inviteCode, Modifier.clearAndSetSemantics { contentDescription = "Invite code " + trip.inviteCode.toList().joinToString(" ") })
-            BigButton("Share invite", {
-                val text = "Join my trip \"${trip.name}\" on Togetherwhere. Get the app, tap \"I have an invite code\" and enter ${trip.inviteCode}."
-                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-            }, icon = Icons.Rounded.Share)
+            BigButton("Share invite", { shareInvite(context, trip) }, icon = Icons.Rounded.Share)
             Column(Modifier.padding(top = 8.dp)) {
                 Text(if (people.size == 1) "Just you so far" else "${people.size} people", style = Title)
                 people.forEach { member ->

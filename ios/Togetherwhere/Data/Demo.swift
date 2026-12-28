@@ -24,6 +24,13 @@ enum Demo {
         }
         if screen == "paused" { sums["demo"]?.match.paused = true }
         if screen == "picked" { lake.activities = [] }
+        if screen == "new" {
+            // Only you so far, with two places tied
+            trip.everyone = trip.everyone.filter { $0.id == "you" }.map { var me = $0; me.freeDays = []; return me }
+            trip.places = trip.places.suffix(2).map { var place = $0; place.votes = [Vote(memberId: "you")]; return place }
+            (trip.costs, trip.answers) = ([], [])
+            sums["demo"] = TripSums()
+        }
         trips = [trip, lake]
         return (user, name, trips, sums)
     }

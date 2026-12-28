@@ -26,7 +26,7 @@ enum InviteCode {
 }
 
 enum Route: Hashable {
-    case trip(String), people(String), settle(String), account
+    case trip(String), part(String, Part), people(String), settle(String), account
 }
 
 struct RootView: View {
