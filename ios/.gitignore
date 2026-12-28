@@ -1,7 +1,7 @@
 *.xcodeproj/
 Togetherwhere/Config/Secrets.xcconfig
-# The folder before the rename, so an old copy of the keys never gets committed
-Bunchaway/
+# Keys stay out whatever the folder is called
+**/Secrets.xcconfig
 Togetherwhere/Info.plist
 Togetherwhere/Togetherwhere.entitlements
 build/
