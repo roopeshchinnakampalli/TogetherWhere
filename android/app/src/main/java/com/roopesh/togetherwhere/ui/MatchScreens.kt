@@ -59,6 +59,7 @@ import com.roopesh.togetherwhere.data.Member
 import com.roopesh.togetherwhere.data.MyAnswer
 import com.roopesh.togetherwhere.data.PlaceIdea
 import com.roopesh.togetherwhere.data.SearchKind
+import com.roopesh.togetherwhere.data.SearchProgress
 import com.roopesh.togetherwhere.data.Trip
 import com.roopesh.togetherwhere.data.answer
 import com.roopesh.togetherwhere.data.answered
@@ -67,6 +68,7 @@ import com.roopesh.togetherwhere.data.lastSearch
 import com.roopesh.togetherwhere.data.nameList
 import com.roopesh.togetherwhere.data.newestIdeas
 import com.roopesh.togetherwhere.data.plural
+import com.roopesh.togetherwhere.data.progress
 import com.roopesh.togetherwhere.data.roughMoney
 import com.roopesh.togetherwhere.deleteAnswer
 import com.roopesh.togetherwhere.myAnswer
@@ -79,7 +81,8 @@ import kotlinx.coroutines.delay
 /** Where to begin when the matchmaker opens */
 enum class MatchStep { Answer, Consent, Group, Searching, Matches }
 
-fun NavHostController.openMatch(trip: Trip, kind: SearchKind, step: MatchStep) = navigate("match/${trip.id}/$kind/$step")
+fun NavHostController.openMatch(trip: Trip, kind: SearchKind, step: MatchStep, search: String? = null) =
+    navigate("match/${trip.id}/$kind/$step" + search?.let { "?search=$it" }.orEmpty())
 
 fun matchStatus(app: AppViewModel, trip: Trip): MatchStatus = app.sums[trip.id]?.match ?: MatchStatus()
 
@@ -128,16 +131,17 @@ fun MatchCard(app: AppViewModel, trip: Trip, me: Member, open: (MatchStep) -> Un
 
 /** Your answer, your permission, who else is in, the search and what it found. */
 @Composable
-fun MatchScreen(app: AppViewModel, nav: NavHostController, trip: Trip, kind: SearchKind, start: MatchStep) {
+fun MatchScreen(app: AppViewModel, nav: NavHostController, trip: Trip, kind: SearchKind, start: MatchStep, started: String? = null) {
     val me = trip.me(app.userId) ?: return
     var step by rememberSaveable { mutableStateOf(start) }
+    var watching by rememberSaveable { mutableStateOf(started ?: trip.lastSearch(kind)?.id) }
     var moods by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var from by rememberSaveable { mutableStateOf("") }
     var avoid by rememberSaveable { mutableStateOf("") }
     var loaded by rememberSaveable { mutableStateOf(false) }
     val agreed = trip.answer(me.id) != null
     val close = { nav.popBackStack(); Unit }
-    val search = { app.startSearch(trip, kind) { step = MatchStep.Searching } }
+    val search = { app.startSearch(trip, kind) { watching = it; step = MatchStep.Searching } }
 
     LaunchedEffect(Unit) {
         if (loaded) return@LaunchedEffect
@@ -166,7 +170,7 @@ fun MatchScreen(app: AppViewModel, nav: NavHostController, trip: Trip, kind: Sea
                 app.saveAnswer(trip, MyAnswer(moods, from.trim(), avoid.trim())) { if (kind == SearchKind.Places) step = MatchStep.Group else search() }
             }
             MatchStep.Group -> GroupPage(app, trip, { step = MatchStep.Answer }, search)
-            MatchStep.Searching -> SearchingPage(app, trip, kind) { worked ->
+            MatchStep.Searching -> SearchingPage(app, trip, kind, watching) { worked ->
                 if (!worked) app.notice = "That search didn't work, and it didn't count. Try again."
                 if (kind == SearchKind.Places) step = if (worked) MatchStep.Matches else MatchStep.Group else close()
             }
@@ -331,12 +335,11 @@ private fun GroupPage(app: AppViewModel, trip: Trip, edit: () -> Unit, search: (
 }
 
 @Composable
-private fun SearchingPage(app: AppViewModel, trip: Trip, kind: SearchKind, over: (Boolean) -> Unit) {
+private fun SearchingPage(app: AppViewModel, trip: Trip, kind: SearchKind, search: String?, over: (Boolean) -> Unit) {
     val friends = trip.friends(app.userId)
-    val last = trip.lastSearch(kind)
-    val running = last?.isRunning() == true
-    LaunchedEffect(running) {
-        if (!running) return@LaunchedEffect over(last?.status == "done")
+    val progress = trip.progress(search)
+    LaunchedEffect(progress) {
+        if (progress != SearchProgress.Looking) return@LaunchedEffect over(progress == SearchProgress.Worked)
         // Faster than the usual 15 seconds, because someone is watching
         while (true) {
             delay(4_000)

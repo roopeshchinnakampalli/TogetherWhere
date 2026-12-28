@@ -43,6 +43,8 @@ struct MatchSearch: Codable, Identifiable, Hashable {
     }
 }
 
+enum SearchProgress { case looking, worked, failed }
+
 struct PlaceIdea: Codable, Identifiable, Hashable {
     struct Reason: Codable, Hashable { let text: String; let members: [String] }
 
@@ -118,6 +120,12 @@ extension Trip {
         searches.filter { $0.kind == kind && (kind == .places || $0.placeId == placeId) }.max { $0.createdAt < $1.createdAt }
     }
 
+    /// How one search is going. A search this trip doesn't list yet has only just started, so it is never taken for a failed one.
+    func progress(_ searchId: String?) -> SearchProgress {
+        guard let search = searches.first(where: { $0.id == searchId }), !search.isRunning else { return .looking }
+        return search.status == "done" ? .worked : .failed
+    }
+
     /// The three places from the newest search that worked
     var newestIdeas: [PlaceIdea] {
         let done = searches.filter { $0.kind == .places && $0.status == "done" }.max { $0.createdAt < $1.createdAt }
@@ -170,9 +178,13 @@ extension API {
 
     static func deleteAnswer(_ trip: String) async throws { try await client.rpc("delete_match_answer", params: ["p_trip": trip]).execute() }
 
-    static func startSearch(_ trip: String, _ kind: MatchSearch.Kind) async throws {
+    private struct Started: Decodable { let search: String }
+
+    /// The new search's id
+    static func startSearch(_ trip: String, _ kind: MatchSearch.Kind) async throws -> String {
         do {
-            try await client.functions.invoke("matchmaker", options: FunctionInvokeOptions(body: ["trip": trip, "kind": kind.rawValue]))
+            let started: Started = try await client.functions.invoke("matchmaker", options: FunctionInvokeOptions(body: ["trip": trip, "kind": kind.rawValue]))
+            return started.search
         } catch let FunctionsError.httpError(_, data) {
             throw (try? JSONDecoder().decode(Refusal.self, from: data)) ?? Refusal(error: "failed")
         }
@@ -211,11 +223,12 @@ extension Store {
         work { try await API.deleteAnswer(trip.id); await self.refresh(trip.id); done(); self.notice = "Your answer was deleted" }
     }
 
-    func startSearch(_ trip: Trip, _ kind: MatchSearch.Kind, done: @escaping () -> Void) {
+    func startSearch(_ trip: Trip, _ kind: MatchSearch.Kind, done: @escaping (String) -> Void) {
         work {
-            do { try await API.startSearch(trip.id, kind) } catch { await self.refresh(trip.id); throw error }
+            let search: String
+            do { search = try await API.startSearch(trip.id, kind) } catch { await self.refresh(trip.id); throw error }
             await self.refresh(trip.id)
-            done()
+            done(search)
         }
     }
 

@@ -87,7 +87,7 @@ fun ThingsToDo(app: AppViewModel, nav: NavHostController, trip: Trip, me: Member
         when {
             running -> nav.openMatch(trip, SearchKind.Activities, MatchStep.Searching)
             trip.answer(me.id) == null -> nav.openMatch(trip, SearchKind.Activities, MatchStep.Answer)
-            else -> app.startSearch(trip, SearchKind.Activities) { nav.openMatch(trip, SearchKind.Activities, MatchStep.Searching) }
+            else -> app.startSearch(trip, SearchKind.Activities) { nav.openMatch(trip, SearchKind.Activities, MatchStep.Searching, it) }
         }
     }
 

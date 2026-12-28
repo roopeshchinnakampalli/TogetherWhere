@@ -5,6 +5,7 @@ import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import io.ktor.client.call.body
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.async
@@ -14,6 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
@@ -136,13 +138,13 @@ object Api {
         db.rpc("delete_match_answer", buildJsonObject { put("p_trip", tripId) })
     }
 
-    suspend fun startSearch(tripId: String, kind: SearchKind) {
+    /** The new search's id */
+    suspend fun startSearch(tripId: String, kind: SearchKind): String =
         Backend.client.functions.invoke(
             "matchmaker",
             body = buildJsonObject { put("trip", tripId); put("kind", kind.key) },
             headers = Headers.build { append(HttpHeaders.ContentType, "application/json") },
-        )
-    }
+        ).body<JsonObject>().getValue("search").jsonPrimitive.content
 
     suspend fun addIdea(ideaId: String) {
         db.rpc("add_place_idea", buildJsonObject { put("p_idea", ideaId) })

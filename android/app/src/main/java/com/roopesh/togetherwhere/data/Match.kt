@@ -94,6 +94,18 @@ fun Trip.answer(memberId: String): MatchAnswer? = answers.firstOrNull { it.membe
 fun Trip.lastSearch(kind: SearchKind): MatchSearch? =
     searches.filter { it.kind == kind && (kind == SearchKind.Places || it.placeId == placeId) }.maxByOrNull { it.createdAt }
 
+enum class SearchProgress { Looking, Worked, Failed }
+
+/** How one search is going. A search this trip doesn't list yet has only just started, so it is never taken for a failed one. */
+fun Trip.progress(searchId: String?): SearchProgress {
+    val search = searches.firstOrNull { it.id == searchId }
+    return when {
+        search == null || search.isRunning() -> SearchProgress.Looking
+        search.status == "done" -> SearchProgress.Worked
+        else -> SearchProgress.Failed
+    }
+}
+
 /** The three places from the newest search that worked */
 val Trip.newestIdeas: List<PlaceIdea> get() {
     val done = searches.filter { it.kind == SearchKind.Places && it.status == "done" }.maxByOrNull { it.createdAt }

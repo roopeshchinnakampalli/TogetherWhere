@@ -21,7 +21,7 @@ struct PlacesView: View {
     let friends: Friends
     let me: Member
     let suggest: () -> Void
-    let match: (MatchSearch.Kind, MatchStep) -> Void
+    let match: (MatchSearch.Kind, MatchStep, String?) -> Void
 
     private var iOrganize: Bool { me.role == "organizer" }
 
@@ -52,11 +52,11 @@ struct PlacesView: View {
 
     private func findThings() {
         if trip.lastSearch(.activities)?.isRunning == true {
-            match(.activities, .searching)
+            match(.activities, .searching, nil)
         } else if trip.answer(me.id) == nil {
-            match(.activities, .answer)
+            match(.activities, .answer, nil)
         } else {
-            store.startSearch(trip, .activities) { match(.activities, .searching) }
+            store.startSearch(trip, .activities) { match(.activities, .searching, $0) }
         }
     }
 
@@ -88,7 +88,7 @@ struct PlacesView: View {
                 Spacer(minLength: 0)
                 if iOrganize, let lead { SmallButton(title: lead.name.count > 12 ? "Pick this" : "Pick \(lead.name)") { store.setPlace(trip, lead) } }
             }
-            MatchCard(trip: trip, friends: friends, me: me, status: store.sums[trip.id]?.match ?? MatchStatus()) { match(.places, $0) }
+            MatchCard(trip: trip, friends: friends, me: me, status: store.sums[trip.id]?.match ?? MatchStatus()) { match(.places, $0, nil) }
             ForEach(ranked) { row($0) }
             if places.isEmpty { BigButton(title: "Suggest a place", action: suggest) }
         }

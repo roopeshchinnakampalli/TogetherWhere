@@ -23,7 +23,7 @@ struct TripView: View {
                     Overview(trip: trip, sums: sums, friends: friends, me: me, part: $part) { path.append(.people(trip.id)) }
                 }
                 Tab("Dates", systemImage: "calendar", value: Part.dates) { DatesView(trip: trip, sums: sums, friends: friends, me: me) }
-                Tab("Place", systemImage: "mappin.and.ellipse", value: Part.places) { PlacesView(trip: trip, friends: friends, me: me, suggest: { suggesting = true }, match: { matching = Matching(kind: $0, start: $1) }) }
+                Tab("Place", systemImage: "mappin.and.ellipse", value: Part.places) { PlacesView(trip: trip, friends: friends, me: me, suggest: { suggesting = true }, match: { matching = Matching(kind: $0, start: $1, search: $2) }) }
                 Tab("Costs", systemImage: "receipt.fill", value: Part.costs) {
                     CostsView(trip: trip, sums: sums, friends: friends, me: me, add: { adding = true }, settle: { path.append(.settle(trip.id)) })
                 }
@@ -55,7 +55,7 @@ struct TripView: View {
             .fullScreenCover(isPresented: $editing) { TripForm(trip: trip) }
             .fullScreenCover(isPresented: $adding) { AddCostView(trip: trip, friends: friends, me: me) }
             .fullScreenCover(isPresented: $suggesting) { SuggestView(trip: trip) }
-            .fullScreenCover(item: $matching) { MatchView(trip: trip, friends: friends, me: me, kind: $0.kind, start: $0.start) }
+            .fullScreenCover(item: $matching) { MatchView(trip: trip, friends: friends, me: me, kind: $0.kind, start: $0.start, search: $0.search) }
             .alert("Leave \(trip.name)?", isPresented: $leaving) {
                 Button("Leave", role: .destructive) { store.leave(trip) { path = [] } }
                 Button("Cancel", role: .cancel) {}
@@ -71,7 +71,7 @@ struct TripView: View {
                 if screen == "cost" { part = .costs; adding = true }
                 if screen == "suggest" { part = .places; suggesting = true }
                 if ["picked", "vote", "paused", "ideas", "idea"].contains(screen) { part = .places }
-                if let step = MatchStep(rawValue: screen) { part = .places; matching = Matching(kind: .places, start: step) }
+                if let step = MatchStep(rawValue: screen) { part = .places; matching = Matching(kind: .places, start: step, search: nil) }
                 if screen == "square" { part = .costs }
             }
             #endif
@@ -81,6 +81,7 @@ struct TripView: View {
     private struct Matching: Identifiable {
         let kind: MatchSearch.Kind
         let start: MatchStep
+        let search: String?
         var id: String { kind.rawValue + start.rawValue }
     }
 

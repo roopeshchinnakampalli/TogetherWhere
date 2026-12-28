@@ -34,13 +34,13 @@ fun AppViewModel.deleteAnswer(trip: Trip, done: () -> Unit) = work {
     notice = "Your answer was deleted"
 }
 
-fun AppViewModel.startSearch(trip: Trip, kind: SearchKind, done: () -> Unit) = work {
-    try {
+fun AppViewModel.startSearch(trip: Trip, kind: SearchKind, done: (String) -> Unit) = work {
+    val search = try {
         Api.startSearch(trip.id, kind)
     } finally {
         refresh(trip.id)   // a refusal can mean that a friend was faster
     }
-    done()
+    done(search)
 }
 
 fun AppViewModel.addIdeas(trip: Trip, ideas: List<PlaceIdea>) = change(trip.id) { ideas.forEach { Api.addIdea(it.id) } }

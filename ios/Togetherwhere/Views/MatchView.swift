@@ -62,14 +62,17 @@ struct MatchView: View {
     let me: Member
     let kind: MatchSearch.Kind
     @State private var step: MatchStep
+    /// The search being watched
+    @State private var search: String?
     @State private var answer = MyAnswer()
     @State private var loaded = false
     @State private var problem: String?
     @State private var forgetting = false
 
-    init(trip: Trip, friends: Friends, me: Member, kind: MatchSearch.Kind, start: MatchStep) {
+    init(trip: Trip, friends: Friends, me: Member, kind: MatchSearch.Kind, start: MatchStep, search: String? = nil) {
         (self.trip, self.friends, self.me, self.kind) = (trip, friends, me, kind)
         _step = State(initialValue: start)
+        _search = State(initialValue: search ?? trip.lastSearch(kind)?.id)
     }
 
     private var status: MatchStatus { store.sums[trip.id]?.match ?? MatchStatus() }
@@ -182,7 +185,7 @@ struct MatchView: View {
         }
         .footer {
             BigButton(title: "Agree and share", busy: store.busy) {
-                store.saveAnswer(trip, answer) { if kind == .places { step = .group } else { search() } }
+                store.saveAnswer(trip, answer) { if kind == .places { step = .group } else { find() } }
             }
             BigButton(title: "Don't share", look: .tint) { dismiss(); store.notice = "Nothing was shared" }.disabled(store.busy)
         }
@@ -249,7 +252,7 @@ struct MatchView: View {
         }
         .footer {
             if status.placesLeft > 0, !status.paused {
-                BigButton(title: waiting.isEmpty ? "Find 3 places" : waiting.count == 1 ? "Find places without \(friends[waiting[0].id].name)" : "Find places without them", busy: store.busy, action: search)
+                BigButton(title: waiting.isEmpty ? "Find 3 places" : waiting.count == 1 ? "Find places without \(friends[waiting[0].id].name)" : "Find places without them", busy: store.busy, action: find)
             }
             Text(status.paused ? "Matching is taking a break. Try again tomorrow." : "\(plural(status.placesLeft, "search", "searches")) left for this trip")
                 .font(.footnote).foregroundStyle(Color.muted)
@@ -264,7 +267,7 @@ struct MatchView: View {
 
     // MARK: Looking
 
-    private func search() { store.startSearch(trip, kind) { step = .searching } }
+    private func find() { store.startSearch(trip, kind) { search = $0; step = .searching } }
 
     private var searchingPage: some View {
         let place = trip.place?.name ?? "your place"
@@ -290,11 +293,12 @@ struct MatchView: View {
                 await store.refresh(trip.id)
             }
         }
-        .onChange(of: trip.lastSearch(kind)?.isRunning != true, initial: true) { _, over in
-            guard over else { return }
-            if trip.lastSearch(kind)?.status == "done" {
+        .onChange(of: trip.progress(search), initial: true) { _, progress in
+            switch progress {
+            case .looking: break
+            case .worked:
                 if kind == .places { step = .matches } else { dismiss() }
-            } else {
+            case .failed:
                 store.notice = "That search didn't work, and it didn't count. Try again."
                 if kind == .places { step = .group } else { dismiss() }
             }

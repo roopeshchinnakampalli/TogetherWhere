@@ -66,13 +66,28 @@ final class ModelsTests: XCTestCase {
         XCTAssertFalse(lake.costsSet, "no costs yet")
     }
 
-    func testSearches() {
+    func testSearches() throws {
         func search(_ status: String, _ secondsAgo: Double) -> MatchSearch {
             MatchSearch(id: "s", kind: .places, status: status, createdAt: Date(timeIntervalSinceNow: -secondsAgo).ISO8601Format().replacingOccurrences(of: "Z", with: ".278231+00:00"))
         }
         XCTAssertTrue(search("running", 60).isRunning)
         XCTAssertFalse(search("running", 400).isRunning, "the server gave up")
         XCTAssertFalse(search("done", 1).isRunning)
+
+        // Right after a search starts, the trip on screen can be older than the search
+        var trip = try XCTUnwrap(Demo.everything.2?.first)
+        trip.searches = []
+        XCTAssertEqual(trip.progress("s"), .looking, "a search we haven't loaded yet didn't fail")
+        trip.searches = [MatchSearch(id: "older", kind: .places, status: "done", createdAt: "2026-12-01T10:00:00+00:00")]
+        XCTAssertEqual(trip.progress("s"), .looking, "an older search isn't the answer")
+        trip.searches = [search("running", 5)]
+        XCTAssertEqual(trip.progress("s"), .looking)
+        trip.searches = [search("done", 5)]
+        XCTAssertEqual(trip.progress("s"), .worked)
+        trip.searches = [search("failed", 5)]
+        XCTAssertEqual(trip.progress("s"), .failed)
+        trip.searches = [search("running", 400)]
+        XCTAssertEqual(trip.progress("s"), .failed, "the server gave up")
     }
 
     func testWording() {

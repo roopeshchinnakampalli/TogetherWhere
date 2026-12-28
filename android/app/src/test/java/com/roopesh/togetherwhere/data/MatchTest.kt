@@ -36,6 +36,20 @@ class MatchTest {
         assertFalse(search.copy(status = "done").isRunning(Instant.parse("2026-12-28T16:24:00Z")))
     }
 
+    /** Right after a search starts, the trip on screen can be older than the search */
+    @Test
+    fun `a search we have not loaded yet did not fail`() {
+        val now = Instant.now()
+        fun trip(vararg searches: MatchSearch) = Trip(id = "t", name = "Test", cover = "lake", nights = 2, inviteCode = "CMXTPS", searches = searches.toList())
+        fun search(status: String, secondsAgo: Long, id: String = "s") = MatchSearch(id, SearchKind.Places, null, status, now.minusSeconds(secondsAgo).toString())
+        assertEquals(SearchProgress.Looking, trip().progress("s"))
+        assertEquals(SearchProgress.Looking, trip(search("done", 900, "older")).progress("s"))
+        assertEquals(SearchProgress.Looking, trip(search("running", 5)).progress("s"))
+        assertEquals(SearchProgress.Worked, trip(search("done", 5)).progress("s"))
+        assertEquals(SearchProgress.Failed, trip(search("failed", 5)).progress("s"))
+        assertEquals(SearchProgress.Failed, trip(search("running", 400)).progress("s"))
+    }
+
     @Test
     fun `names are listed as people say them`() {
         assertEquals("you", nameList(listOf("You")))

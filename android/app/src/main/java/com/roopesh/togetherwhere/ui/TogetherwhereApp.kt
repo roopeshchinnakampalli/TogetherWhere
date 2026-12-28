@@ -32,6 +32,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.roopesh.togetherwhere.Access
 import com.roopesh.togetherwhere.AppViewModel
 import com.roopesh.togetherwhere.data.SearchKind
@@ -79,10 +80,10 @@ private fun Screens(app: AppViewModel) {
         composable("trip/{id}") { WithTrip(app, nav, it) { trip -> TripScreen(app, nav, trip) } }
         composable("people/{id}") { WithTrip(app, nav, it) { trip -> PeopleScreen(app, nav, trip) } }
         composable("suggest/{id}") { WithTrip(app, nav, it) { trip -> SuggestScreen(app, nav, trip) } }
-        composable("match/{id}/{kind}/{step}") { entry ->
+        composable("match/{id}/{kind}/{step}?search={search}", listOf(navArgument("search") { nullable = true })) { entry ->
             val kind = SearchKind.valueOf(entry.arguments?.getString("kind").orEmpty())
             val step = MatchStep.valueOf(entry.arguments?.getString("step").orEmpty())
-            WithTrip(app, nav, entry) { trip -> MatchScreen(app, nav, trip, kind, step) }
+            WithTrip(app, nav, entry) { trip -> MatchScreen(app, nav, trip, kind, step, entry.arguments?.getString("search")) }
         }
         composable("cost/{id}") { WithTrip(app, nav, it) { trip -> AddCostScreen(app, nav, trip) } }
         composable("settle/{id}") { WithTrip(app, nav, it) { trip -> SettleScreen(app, nav, trip) } }
