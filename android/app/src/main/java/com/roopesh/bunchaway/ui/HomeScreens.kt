@@ -198,7 +198,7 @@ private fun TripRow(trip: Trip, onClick: () -> Unit) {
             Text(note, style = Small.copy(fontSize = 15.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 repeat(4) { Box(Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(4.dp)).background(if (it < trip.setCount) palette.trail else palette.notYet)) }
-                Text("${trip.setCount} of 4 set", Modifier.padding(start = 6.dp), style = Small, fontWeight = FontWeight.SemiBold)
+                Text("${trip.setCount} of 4 set", Modifier.padding(start = 6.dp, end = 2.dp), style = Small, fontWeight = FontWeight.SemiBold)
             }
         }
     }
