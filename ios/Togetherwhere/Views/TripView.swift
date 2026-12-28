@@ -206,7 +206,7 @@ private struct Trail: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(stop.title).font(.headline)
-                if !stop.note.isEmpty { Text(stop.note).font(.subheadline).foregroundStyle(Color.muted) }
+                if !stop.note.isEmpty { Text(stop.note.hasSuffix(".") ? String(stop.note.dropLast()) : stop.note).font(.subheadline).foregroundStyle(Color.muted) }
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)

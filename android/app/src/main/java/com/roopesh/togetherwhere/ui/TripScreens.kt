@@ -287,12 +287,12 @@ private fun Bar(color: Color, modifier: Modifier) = Spacer(modifier.width(4.dp).
 @Composable
 private fun StopRow(stop: Stop) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = stop.open).heightIn(min = 48.dp).semantics { if (stop.done) stateDescription = "Done" },
+        Modifier.fillMaxWidth().clickable(onClick = stop.open).heightIn(min = 48.dp).semantics { if (stop.done) stateDescription = "Done" },
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(stop.title, style = RowTitle)
-            if (stop.note.isNotEmpty()) Text(stop.note, style = Small.copy(fontSize = 15.sp))
+            if (stop.note.isNotEmpty()) Text(stop.note.removeSuffix("."), style = Small.copy(fontSize = 15.sp))
         }
         StopExtra(stop)
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = palette.muted)
@@ -302,7 +302,7 @@ private fun StopRow(stop: Stop) {
 @Composable
 private fun NextStop(stop: Stop) = Panel {
     Column(Modifier.padding(16.dp), Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = stop.open), Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = stop.open), Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                 Text(stop.title, style = Title)
                 Text(stop.note, style = Small.copy(fontSize = 15.sp))
