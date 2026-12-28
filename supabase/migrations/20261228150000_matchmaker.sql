@@ -12,7 +12,7 @@ alter table public.places
   add column matched boolean not null default false;                         -- came from the matchmaker
 
 create table public.match_answers (
-  trip_id      uuid not null,
+  trip_id      uuid not null references public.trips (id) on delete cascade,
   member_id    uuid primary key,
   moods        text[] not null check (cardinality(moods) between 1 and 3 and moods <@ array
                  ['Beach','Hiking','Good food','City','Slow days','Nightlife','Nature','Adventure']),

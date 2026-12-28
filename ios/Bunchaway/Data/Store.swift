@@ -24,7 +24,7 @@ final class Store {
     // A reload that started before a change was made would undo it on screen, so it's dropped.
     @ObservationIgnored private var changes = 0
     @ObservationIgnored private var saving = 0
-    @ObservationIgnored private var isDemo = false
+    @ObservationIgnored private(set) var isDemo = false
 
     func start() async {
         #if DEBUG
@@ -235,7 +235,7 @@ final class Store {
     // MARK: Plumbing
 
     /// One thing at a time, with the button waiting for it.
-    private func work(_ block: @escaping () async throws -> Void) {
+    func work(_ block: @escaping () async throws -> Void) {
         guard !busy, !isDemo else { return }
         busy = true
         Task {
@@ -245,7 +245,7 @@ final class Store {
     }
 
     /// Shows the change at once, saves in the background, then loads what the server has.
-    private func change(_ trip: Trip, preview: (inout Trip) -> Void, save: @escaping () async throws -> Void) {
+    func change(_ trip: Trip, preview: (inout Trip) -> Void, save: @escaping () async throws -> Void) {
         if let i = trips?.firstIndex(where: { $0.id == trip.id }) { preview(&trips![i]) }
         guard !isDemo else { return }
         changes += 1
@@ -263,6 +263,13 @@ final class Store {
         if text.contains("invalid_code") { return "That code doesn't match a trip. Check it with your friend." }
         if text.contains("trip_full") { return "That trip is full. Trips hold up to 50 people." }
         if text.contains("too_many_places") { return "This trip already has 50 places. Remove one first." }
+        if text.contains("answer_first") { return "Say what you're in the mood for first." }
+        if text.contains("matchmaker_paused") { return "Matching is taking a break. Try again tomorrow." }
+        if text.contains("already_searching") { return "Someone else just started a search. It's on its way." }
+        if text.contains("no_searches_left") { return "This trip has used all its searches." }
+        if text.contains("too_many_today") { return "That's a lot of searches for one day. Try again tomorrow." }
+        if text.contains("no_place") { return "Pick a place first." }
+        if text.contains("too_many_activities") { return "This trip already has 100 things to do. Remove one first." }
         if text.contains("not_in_trip") { return "Someone in that split just left the trip. Check who's in and try again." }
         if text.contains("not_a_member") || text.contains("not_allowed") { return "You can't do that on this trip anymore." }
         if error is URLError { return "You're offline. Check your connection and try again." }

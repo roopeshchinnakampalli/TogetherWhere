@@ -33,10 +33,14 @@ final class ModelsTests: XCTestCase {
         let json = #"""
         [{"id":"t","name":"Test","cover":"lake","nights":2,"currency":"USD","invite_code":"AUGKFU","start_date":"2030-04-10","place_id":"p","created_at":"2026-12-25T11:44:29+00:00",
           "members":[{"id":"a","name":"Ana","role":"organizer","left_at":null,"removed":false,"trip_id":"t","user_id":"u","free_days":[{"day":"2030-04-10"}],"joined_at":"2026-12-25T11:44:29+00:00"}],
-          "places":[{"id":"p","name":"Acadia","votes":[{"member_id":"a"}],"trip_id":"t","created_at":"2026-12-25T11:44:29+00:00","suggested_by":"a","region":"Maine, United States","lat":44.359,"lon":-68.24,"cover":"lake"},
-                    {"id":"q","name":"Grandma's","votes":[],"trip_id":"t","created_at":"2026-12-25T11:44:29+00:00","suggested_by":"a","region":null,"lat":null,"lon":null,"cover":null}],
+          "places":[{"id":"p","name":"Acadia","votes":[{"member_id":"a"}],"trip_id":"t","created_at":"2026-12-25T11:44:29+00:00","suggested_by":"a","region":"Maine, United States","lat":44.359,"lon":-68.24,"cover":"lake","matched":true,"cost_cents":41000},
+                    {"id":"q","name":"Grandma's","votes":[],"trip_id":"t","created_at":"2026-12-25T11:44:29+00:00","suggested_by":"a","region":null,"lat":null,"lon":null,"cover":null,"matched":false,"cost_cents":null}],
           "costs":[{"id":"c","what":"Van","shares":[{"member_id":"a","share_cents":1001}],"paid_by":"a","trip_id":"t","added_by":"a","created_at":"2026-12-25T11:44:29+00:00","amount_cents":1001}],
-          "payments":[]}]
+          "payments":[],
+          "answers":[{"moods":["Hiking"],"member_id":"a"}],
+          "searches":[{"id":"s","kind":"places","status":"done","place_id":null,"created_at":"2026-12-28T16:22:26.278231+00:00"}],
+          "ideas":[{"id":"i","lat":43.9,"lon":-69.8,"know":"Cold.","name":"Bath","cover":"lake","region":"Maine, United States","reasons":[{"text":"Trails","members":["a"]}],"trip_id":"t","place_id":null,"position":1,"search_id":"s","cost_cents":41000}],
+          "activities":[{"id":"k","why":"","fits":[],"name":"Kayak","town":"","cover":"camping","price":"","votes":[{"member_id":"a"}],"trip_id":"t","website":null,"added_by":"a","duration":"","on_dates":"","place_id":"p","created_at":"2026-12-28T16:22:26.284223+00:00"}]}]
         """#
         let trip = try XCTUnwrap(JSONDecoder().decode([Trip].self, from: Data(json.utf8)).first)
         XCTAssertEqual(trip.place?.name, "Acadia")
@@ -45,17 +49,37 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(trip.organizer?.name, "Ana")
         XCTAssertTrue(trip.people[0].isFree("2030-04-10"))
         XCTAssertEqual(trip.costs[0].shares[0].cents, 1001)
+        XCTAssertEqual(trip.newestIdeas.map(\.name), ["Bath"])
+        XCTAssertEqual(trip.newestIdeas[0].reasons[0].members, ["a"])
+        XCTAssertEqual(trip.answered.map(\.name), ["Ana"])
+        XCTAssertTrue(trip.todoSet)
     }
 
     func testATripCountsWhatIsSet() throws {
         let trips = try XCTUnwrap(Demo.everything.2)
-        XCTAssertEqual(trips.map(\.setCount), [1, 4])
+        XCTAssertEqual(trips.map(\.setCount), [1, 5])
         var lake = trips[1]
         lake.payments.removeLast()
         XCTAssertFalse(lake.costsSet, "someone still owes")
         lake.costs = []
         lake.payments = []
         XCTAssertFalse(lake.costsSet, "no costs yet")
+    }
+
+    func testSearches() {
+        func search(_ status: String, _ secondsAgo: Double) -> MatchSearch {
+            MatchSearch(id: "s", kind: .places, status: status, createdAt: Date(timeIntervalSinceNow: -secondsAgo).ISO8601Format().replacingOccurrences(of: "Z", with: ".278231+00:00"))
+        }
+        XCTAssertTrue(search("running", 60).isRunning)
+        XCTAssertFalse(search("running", 400).isRunning, "the server gave up")
+        XCTAssertFalse(search("done", 1).isRunning)
+    }
+
+    func testWording() {
+        XCTAssertEqual(nameList(["You"]), "you")
+        XCTAssertEqual(nameList(["Maya", "Dev", "You"]), "Maya, Dev and you")
+        XCTAssertEqual(plural(1, "search", "searches"), "1 search")
+        XCTAssertEqual(plural(2, "search", "searches"), "2 searches")
     }
 
     /// The map needs both files, and every color filled in

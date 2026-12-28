@@ -21,6 +21,7 @@ struct PlacesView: View {
     let friends: Friends
     let me: Member
     let suggest: () -> Void
+    let match: (MatchSearch.Kind, MatchStep) -> Void
 
     private var iOrganize: Bool { me.role == "organizer" }
 
@@ -40,12 +41,22 @@ struct PlacesView: View {
                 Spacer(minLength: 0)
                 if iOrganize { SmallButton(title: "Change", look: .tint) { store.setPlace(trip, nil) } }
             }
-            Picture(cover: .of(place.cover ?? trip.cover)).frame(height: 160).clipShape(.rect(cornerRadius: 24))
             HStack(spacing: 12) {
                 if !place.votes.isEmpty { Avatars(friends: voters(place), size: 36, ring: .sheet) }
                 Text(place.votes.isEmpty ? "\(trip.organizerName(friends)) picked the place" : "\(place.votes.count) of \(trip.people.count) voted for it").foregroundStyle(Color.muted)
             }
-            BigButton(title: "Open in Apple Maps", icon: "arrow.up.forward.square") { openURL(place.mapsLink) }
+            ThingsToDo(trip: trip, friends: friends, me: me, find: findThings)
+            BigButton(title: "Open in Apple Maps", icon: "arrow.up.forward.square", look: .tint) { openURL(place.mapsLink) }
+        }
+    }
+
+    private func findThings() {
+        if trip.lastSearch(.activities)?.isRunning == true {
+            match(.activities, .searching)
+        } else if trip.answer(me.id) == nil {
+            match(.activities, .answer)
+        } else {
+            store.startSearch(trip, .activities) { match(.activities, .searching) }
         }
     }
 
@@ -77,12 +88,18 @@ struct PlacesView: View {
                 Spacer(minLength: 0)
                 if iOrganize, let lead { SmallButton(title: lead.name.count > 12 ? "Pick this" : "Pick \(lead.name)") { store.setPlace(trip, lead) } }
             }
+            MatchCard(trip: trip, friends: friends, me: me, status: store.sums[trip.id]?.match ?? MatchStatus()) { match(.places, $0) }
             ForEach(ranked) { row($0) }
             if places.isEmpty { BigButton(title: "Suggest a place", action: suggest) }
         }
     }
 
     private func voters(_ place: Place) -> [Friend] { place.votes.map { friends[$0.memberId] } }
+
+    private func source(_ place: Place, _ by: Friend) -> String {
+        if place.matched { return place.costCents.map { "Matched, about \(roughMoney($0, trip.currency)) each" } ?? "From the matchmaker" }
+        return by.isMe ? "Your suggestion" : "\(by.name)'s suggestion"
+    }
 
     private func row(_ place: Place) -> some View {
         let voted = place.votes.contains { $0.memberId == me.id }
@@ -99,7 +116,7 @@ struct PlacesView: View {
                         Text(place.name).font(.headline).lineLimit(2)
                         HStack(spacing: 8) {
                             if !place.votes.isEmpty { Avatars(friends: voters(place), size: 24, most: 4, ring: .sheet) }
-                            Text(place.votes.isEmpty ? (by.isMe ? "Your suggestion" : "\(by.name)'s suggestion") : plural(place.votes.count, "vote")).font(.footnote).foregroundStyle(Color.muted)
+                            Text(place.votes.isEmpty ? source(place, by) : plural(place.votes.count, "vote")).font(.footnote).foregroundStyle(Color.muted)
                         }
                     }
                     Spacer(minLength: 0)

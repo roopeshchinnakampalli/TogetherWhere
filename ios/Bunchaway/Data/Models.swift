@@ -13,9 +13,13 @@ struct Trip: Codable, Identifiable, Hashable {
     var places: [Place]
     var costs: [Cost]
     var payments: [Payment]
+    var answers: [MatchAnswer] = []
+    var searches: [MatchSearch] = []
+    var ideas: [PlaceIdea] = []
+    var activities: [Activity] = []
 
     enum CodingKeys: String, CodingKey {
-        case id, name, cover, nights, currency, places, costs, payments
+        case id, name, cover, nights, currency, places, costs, payments, answers, searches, ideas, activities
         case inviteCode = "invite_code"
         case startDate = "start_date"
         case placeId = "place_id"
@@ -27,7 +31,7 @@ struct Trip: Codable, Identifiable, Hashable {
     var organizer: Member? { people.first { $0.role == "organizer" } }
     var place: Place? { places.first { $0.id == placeId } }
 
-    /// What's decided: who's coming, the dates, the place and the costs
+    /// What's decided: who's coming, the dates, the place, what to do there and the costs
     var peopleSet: Bool { people.count > 1 }
     var datesSet: Bool { startDate != nil }
     var placeSet: Bool { place != nil }
@@ -44,7 +48,8 @@ struct Trip: Codable, Identifiable, Hashable {
         }
         return !costs.isEmpty && net.values.allSatisfy { $0 == 0 }
     }
-    var setCount: Int { [peopleSet, datesSet, placeSet, costsSet].count { $0 } }
+    var setCount: Int { [peopleSet, datesSet, placeSet, todoSet, costsSet].count { $0 } }
+    static let stops = 5
 
     func me(_ userId: String?) -> Member? { people.first { $0.userId == userId } }
     func member(_ id: String) -> Member? { everyone.first { $0.id == id } }
@@ -83,9 +88,13 @@ struct Place: Codable, Identifiable, Hashable {
     var lat: Double?
     var lon: Double?
     var cover: String?
+    /// From the matchmaker, with a rough price for each person
+    var costCents: Int?
+    var matched = false
 
     enum CodingKeys: String, CodingKey {
-        case id, name, votes, region, lat, lon, cover
+        case id, name, votes, region, lat, lon, cover, matched
+        case costCents = "cost_cents"
         case suggestedBy = "suggested_by"
         case createdAt = "created_at"
     }
@@ -200,6 +209,7 @@ struct TripSums {
     var balances: [Balance] = []
     var settlements: [Settlement] = []
     var bestDates: [DateOption] = []
+    var match = MatchStatus()
 }
 
 /// Calendar days, kept as "2027-04-15" so that time zones can't move them.
@@ -239,7 +249,7 @@ enum Day {
 
 // Wording and sums shared by the screens
 
-func plural(_ count: Int, _ word: String) -> String { "\(count) \(word)\(count == 1 ? "" : "s")" }
+func plural(_ count: Int, _ word: String, _ many: String? = nil) -> String { "\(count) \(count == 1 ? word : many ?? word + "s")" }
 
 func money(_ cents: Int, _ currency: String) -> String {
     (Decimal(cents) / 100).formatted(.currency(code: currency))

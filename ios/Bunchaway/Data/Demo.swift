@@ -3,7 +3,41 @@ import Foundation
 
 /// A made-up trip for checking the screens without a server. Debug builds only: launch with "-demo".
 enum Demo {
+    /// The sample trips, changed to suit the screen being looked at
     static var everything: (String?, String, [Trip]?, [String: TripSums]) {
+        var (user, name, trips, sums) = basics
+        guard var trip = trips?[0], var lake = trips?[1] else { return basics }
+        let screen = UserDefaults.standard.string(forKey: "screen") ?? ""
+        if ["group", "searching", "matches", "vote", "paused"].contains(screen) { trip.answers.append(MatchAnswer(memberId: "you", moods: ["Good food", "Nature"])) }
+        if ["searching", "matches", "vote"].contains(screen) {
+            trip.answers.append(MatchAnswer(memberId: "mia", moods: ["Nature", "Slow days"]))
+            trip.searches = [MatchSearch(id: "s", kind: .places, status: screen == "searching" ? "running" : "done", createdAt: Date.now.ISO8601Format())]
+            sums["demo"]?.match.placesLeft = 2
+        }
+        if ["matches", "vote"].contains(screen) { trip.ideas = matches }
+        if screen == "vote" {
+            for (i, votes) in [["dev"], ["you", "maya", "sofia", "dev"], ["sofia"]].enumerated() {
+                let idea = matches[i]
+                trip.places.append(Place(id: "m\(i)", name: idea.name, suggestedBy: "you", createdAt: "9", votes: votes.map(Vote.init), region: idea.region, lat: idea.lat, lon: idea.lon, cover: idea.cover, costCents: idea.costCents, matched: true))
+                trip.ideas[i].placeId = "m\(i)"
+            }
+        }
+        if screen == "paused" { sums["demo"]?.match.paused = true }
+        if screen == "picked" { lake.activities = [] }
+        trips = [trip, lake]
+        return (user, name, trips, sums)
+    }
+
+    private static let matches = [
+        PlaceIdea(id: "i1", searchId: "s", name: "Cape May", region: "New Jersey, United States", cover: "beach", costCents: 41000, know: "The sea is still cold in April.",
+                  reasons: [.init(text: "A long, walkable beach", members: ["dev"]), .init(text: "Seafood by the harbor", members: ["you", "maya", "sofia"]), .init(text: "Birdwatching at the point", members: ["you", "mia"])], lat: 38.935, lon: -74.906, position: 1),
+        PlaceIdea(id: "i2", searchId: "s", name: "Hudson Valley", region: "New York, United States", cover: "countryside", costCents: 43000, know: "Popular trails fill up on weekends.",
+                  reasons: [.init(text: "Ridge trails above the river", members: ["maya"]), .init(text: "Small towns and quiet inns", members: ["dev", "mia"]), .init(text: "Farm restaurants", members: ["you", "maya", "sofia"])], lat: 41.75, lon: -73.95, position: 2),
+        PlaceIdea(id: "i3", searchId: "s", name: "Portland", region: "Maine, United States", cover: "city", costCents: 52000, know: "April nights are cold, so pack layers.",
+                  reasons: [.init(text: "Oysters and bakeries", members: ["you", "maya", "sofia"]), .init(text: "Lighthouses and island ferries", members: ["you", "mia"]), .init(text: "Beaches a short drive away", members: ["dev"])], lat: 43.657, lon: -70.259, position: 3),
+    ]
+
+    private static var basics: (String?, String, [Trip]?, [String: TripSums]) {
         func days(_ month: Int, _ days: [Int]) -> [FreeDay] { days.map { FreeDay(day: String(format: "2027-%02d-%02d", month, $0)) } }
         func member(_ id: String, _ name: String, _ order: Int, _ free: [Int]) -> Member {
             Member(id: id, userId: "u-\(id)", name: name, role: order == 1 ? "organizer" : "member", joinedAt: "\(order)", leftAt: nil, freeDays: days(4, free))
@@ -36,14 +70,23 @@ enum Demo {
                 cost("2", "Planning dinner", 14000, "you", all),
                 cost("3", "Park passes", 6000, "dev", ["you", "dev", "sofia", "mia"]),
             ],
-            payments: []
+            payments: [],
+            answers: [MatchAnswer(memberId: "maya", moods: ["Hiking", "Good food"]), MatchAnswer(memberId: "dev", moods: ["Beach", "Slow days"]), MatchAnswer(memberId: "sofia", moods: ["Good food", "City"])]
         )
         let lake = Trip(
             id: "lake", name: "Lake weekend", cover: "camping", nights: 2, currency: "USD", inviteCode: "LAKE24",
             startDate: "2027-06-11", placeId: "4", everyone: trip.everyone,
             places: [place("4", "Lake Placid", "dev", ["you", "maya", "dev", "sofia"], "New York", 44.28, -73.98, "camping")],
             costs: [cost("4", "Cabin", 50000, "you", all)],
-            payments: ["maya", "dev", "sofia", "mia"].map { Payment(id: "p-\($0)", from: $0, to: "you", amountCents: 10000, recordedBy: $0, createdAt: "1") }
+            payments: ["maya", "dev", "sofia", "mia"].map { Payment(id: "p-\($0)", from: $0, to: "you", amountCents: 10000, recordedBy: $0, createdAt: "1") },
+            answers: [MatchAnswer(memberId: "you", moods: ["Nature", "Good food"]), MatchAnswer(memberId: "maya", moods: ["Hiking"]), MatchAnswer(memberId: "dev", moods: ["Slow days"])],
+            activities: [
+                Activity(id: "a1", placeId: "4", name: "Walk around Mirror Lake", town: "Lake Placid", duration: "1 to 2 hours", price: "Free", why: "A flat path around the lake in the middle of the village, with places to stop for coffee.",
+                         onDates: "Open every day of your trip.", cover: "lake", fits: ["you", "dev"], createdAt: "1", votes: ["you", "dev", "sofia"].map(Vote.init)),
+                Activity(id: "a2", placeId: "4", name: "Hike a High Peak", town: "Keene", duration: "Most of a day", price: "Free", why: "Rocky trails with wide views from the top. Pick an easier one if it's your first.",
+                         onDates: "Trailhead parking fills early on weekends, so start before 7.", cover: "mountains", fits: ["you", "maya"], createdAt: "2", votes: [Vote(memberId: "maya")]),
+                Activity(id: "a3", placeId: "4", addedBy: "mia", name: "Campfire and s'mores", createdAt: "3", votes: [Vote(memberId: "mia")]),
+            ]
         )
         let sums = TripSums(
             balances: [("you", 4700), ("maya", 17200), ("dev", -3300), ("sofia", -9300), ("mia", -9300)].map { Balance(memberId: $0.0, name: $0.0, cents: $0.1) },

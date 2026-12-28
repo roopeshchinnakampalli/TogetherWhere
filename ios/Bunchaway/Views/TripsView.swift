@@ -46,7 +46,7 @@ struct TripsView: View {
             case "account": path = [.account]
             case "people": path = [.trip("demo"), .people("demo")]
             case "settle": path = [.trip("demo"), .settle("demo")]
-            case "allset", "picked", "square": path = [.trip("lake")]
+            case "allset", "picked", "square", "ideas", "idea": path = [.trip("lake")]
             default: path = [.trip("demo")]
             }
         }
@@ -110,8 +110,8 @@ private struct TripRow: View {
                 Text(trip.name).font(.title3.bold()).lineLimit(2)
                 Text(note).font(.subheadline).foregroundStyle(Color.muted).lineLimit(2)
                 HStack(spacing: 4) {
-                    ForEach(0..<4, id: \.self) { Capsule().fill($0 < trip.setCount ? Color.trail : .notYet).frame(height: 7) }
-                    Text("\(trip.setCount) of 4 set").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).fixedSize().padding(.leading, 6)
+                    ForEach(0..<Trip.stops, id: \.self) { Capsule().fill($0 < trip.setCount ? Color.trail : .notYet).frame(height: 7) }
+                    Text("\(trip.setCount) of \(Trip.stops) set").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).fixedSize().padding(.leading, 6)
                 }
                 .padding(.top, 8)
             }

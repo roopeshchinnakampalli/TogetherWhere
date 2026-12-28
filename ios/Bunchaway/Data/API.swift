@@ -15,7 +15,8 @@ enum API {
     static var userId: String? { client.auth.currentUser?.id.uuidString.lowercased() }
 
     // "places" needs its link named, because a trip also points at the place that was picked.
-    private static let tripColumns = "*,members:trip_members(*,free_days(day)),places!places_trip_id_fkey(*,votes:place_votes(member_id)),costs(*,shares:cost_shares(member_id,share_cents)),payments(*)"
+    private static let tripColumns = "*,members:trip_members(*,free_days(day)),places!places_trip_id_fkey(*,votes:place_votes(member_id)),costs(*,shares:cost_shares(member_id,share_cents)),payments(*),"
+        + "answers:match_answers(member_id,moods),searches:match_searches(id,kind,place_id,status,created_at),ideas:place_ideas(*),activities(*,votes:activity_votes(member_id))"
 
     static func trips() async throws -> [Trip] {
         try await client.from("trips").select(tripColumns).order("created_at", ascending: true).execute().value
@@ -25,7 +26,8 @@ enum API {
         async let balances: [Balance] = client.rpc("trip_balances", params: ["p_trip": tripId]).execute().value
         async let settlements: [Settlement] = client.rpc("trip_settlements", params: ["p_trip": tripId]).execute().value
         async let dates: [DateOption] = client.rpc("trip_best_dates", params: ["p_trip": tripId]).execute().value
-        return try await TripSums(balances: balances, settlements: settlements, bestDates: dates)
+        async let match = matchStatus(tripId)
+        return try await TripSums(balances: balances, settlements: settlements, bestDates: dates, match: match)
     }
 
     // MARK: Trips

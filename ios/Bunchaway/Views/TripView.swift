@@ -10,6 +10,7 @@ struct TripView: View {
     @State private var editing = false
     @State private var adding = false
     @State private var suggesting = false
+    @State private var matching: Matching?
     @State private var leaving = false
     @State private var deleting = false
 
@@ -22,7 +23,7 @@ struct TripView: View {
                     Overview(trip: trip, sums: sums, friends: friends, me: me, part: $part) { path.append(.people(trip.id)) }
                 }
                 Tab("Dates", systemImage: "calendar", value: Part.dates) { DatesView(trip: trip, sums: sums, friends: friends, me: me) }
-                Tab("Place", systemImage: "mappin.and.ellipse", value: Part.places) { PlacesView(trip: trip, friends: friends, me: me) { suggesting = true } }
+                Tab("Place", systemImage: "mappin.and.ellipse", value: Part.places) { PlacesView(trip: trip, friends: friends, me: me, suggest: { suggesting = true }, match: { matching = Matching(kind: $0, start: $1) }) }
                 Tab("Costs", systemImage: "receipt.fill", value: Part.costs) {
                     CostsView(trip: trip, sums: sums, friends: friends, me: me, add: { adding = true }, settle: { path.append(.settle(trip.id)) })
                 }
@@ -54,6 +55,7 @@ struct TripView: View {
             .fullScreenCover(isPresented: $editing) { TripForm(trip: trip) }
             .fullScreenCover(isPresented: $adding) { AddCostView(trip: trip, friends: friends, me: me) }
             .fullScreenCover(isPresented: $suggesting) { SuggestView(trip: trip) }
+            .fullScreenCover(item: $matching) { MatchView(trip: trip, friends: friends, me: me, kind: $0.kind, start: $0.start) }
             .alert("Leave \(trip.name)?", isPresented: $leaving) {
                 Button("Leave", role: .destructive) { store.leave(trip) { path = [] } }
                 Button("Cancel", role: .cancel) {}
@@ -68,11 +70,18 @@ struct TripView: View {
                 if let wanted = Part(rawValue: screen) { part = wanted }
                 if screen == "cost" { part = .costs; adding = true }
                 if screen == "suggest" { part = .places; suggesting = true }
-                if screen == "picked" { part = .places }
+                if ["picked", "vote", "paused", "ideas", "idea"].contains(screen) { part = .places }
+                if let step = MatchStep(rawValue: screen) { part = .places; matching = Matching(kind: .places, start: step) }
                 if screen == "square" { part = .costs }
             }
             #endif
         }
+    }
+
+    private struct Matching: Identifiable {
+        let kind: MatchSearch.Kind
+        let start: MatchStep
+        var id: String { kind.rawValue + start.rawValue }
     }
 
     private func leaveNote(_ me: Member) -> String {
@@ -106,13 +115,14 @@ extension Trip {
 struct Stop: Identifiable {
     enum Extra { case none, people, days(String), picture(Cover) }
 
-    let id: Part
+    /// Different for every stop
     let icon: String
     let done: Bool
     let title: String
     let note: String
     var extra = Extra.none
     let open: () -> Void
+    var id: String { icon }
 }
 
 private struct Overview: View {
@@ -145,18 +155,21 @@ private struct Overview: View {
         let tied = trip.place == nil && ranked.count > 1 && ranked[0].votes.count == ranked[1].votes.count
         let mine = sums.balances.first { $0.memberId == me.id }?.cents ?? 0
         let count = sums.settlements.count
+        let things = store.visibleThings(trip), wanted = things.count { !$0.votes.isEmpty }
         return [
-            Stop(id: .trip, icon: "person.2.fill", done: trip.peopleSet,
+            Stop(icon: "person.2.fill", done: trip.peopleSet,
                  title: friends.here.count == 1 ? "Just you so far" : "\(friends.here.count) people in",
                  note: friends.here.count == 1 ? "Invite your friends" : "Invite more anytime", extra: .people, open: openPeople),
-            Stop(id: .dates, icon: "calendar", done: trip.datesSet,
+            Stop(icon: "calendar", done: trip.datesSet,
                  title: start.map { Day.range($0, nights: trip.nights) } ?? "No dates yet",
                  note: trip.datesSet ? "Dates are set" : trip.datesNote(sums, friends), extra: start.map { .days($0) } ?? .none) { part = .dates },
-            Stop(id: .places, icon: "mappin.and.ellipse", done: trip.placeSet,
+            Stop(icon: "mappin.and.ellipse", done: trip.placeSet,
                  title: top == nil ? "No place yet" : tied ? "Tied vote" : top?.name ?? "",
                  note: trip.placeSet ? "You're going" : top == nil ? "Suggest the first one" : tied ? "Break the tie" : "Ahead with \(plural(top?.votes.count ?? 0, "vote"))",
                  extra: top.map { .picture(.of($0.cover ?? trip.cover)) } ?? .none) { part = .places },
-            Stop(id: .costs, icon: "receipt", done: trip.costsSet,
+            Stop(icon: "ticket", done: trip.todoSet, title: "Things to do",
+                 note: !trip.placeSet ? "After you pick a place" : wanted > 0 ? "\(plural(wanted, "idea")) with someone in" : things.isEmpty ? "Find some for your dates" : "Tap the ones you'd join") { part = .places },
+            Stop(icon: "receipt", done: trip.costsSet,
                  title: trip.costs.isEmpty ? "No costs yet" : trip.costsSet ? "All settled up" : mine == 0 ? "You're all square" : "\(trip.balanceWords(mine)) \(money(abs(mine), trip.currency))",
                  note: trip.costs.isEmpty ? "Add the first one" : trip.costsSet || count == 0 ? "Nobody owes anybody" : "\(plural(count, "payment")) \(count == 1 ? "settles" : "settle") it all") { part = .costs },
         ]
