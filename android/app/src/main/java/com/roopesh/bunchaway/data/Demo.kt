@@ -13,6 +13,9 @@ object Demo {
     private fun cost(id: String, what: String, cents: Long, by: String, split: List<String>) =
         Cost(id, what, cents, by, by, id, split.zip(evenShares(cents, split.size)) { who, share -> Share(who, share) })
 
+    private fun place(id: String, name: String, by: String, votes: List<String>, region: String, lat: Double, lon: Double, cover: String) =
+        Place(id, name, by, id, votes.map(::Vote), "$region, United States", lat, lon, cover)
+
     val trip = Trip(
         id = "demo", name = "Spring getaway", cover = "countryside", nights = 3, inviteCode = "SPRNG7",
         everyone = listOf(
@@ -23,9 +26,9 @@ object Demo {
             member("mia", "Mia", 5, (10..18) + listOf(24, 25)),
         ),
         places = listOf(
-            Place("1", "Acadia", "maya", "1", listOf("maya", "sofia", "mia").map(::Vote)),
-            Place("2", "Outer Banks", "dev", "2", listOf("dev", "mia").map(::Vote)),
-            Place("3", "Shenandoah", "you", "3", listOf("you", "maya").map(::Vote)),
+            place("1", "Acadia", "maya", listOf("maya", "sofia", "mia"), "Maine", 44.36, -68.24, "lake"),
+            place("2", "Outer Banks", "dev", listOf("dev", "mia"), "North Carolina", 35.6, -75.47, "beach"),
+            place("3", "Shenandoah", "you", listOf("you"), "Virginia", 38.5, -78.52, "mountains"),
         ),
         costs = listOf(
             cost("1", "Van deposit", 25000, "maya", all),
@@ -41,5 +44,22 @@ object Demo {
             Settlement("dev", "you", 3300), Settlement("sofia", "you", 1400),
         ),
         bestDates = listOf(DateOption("2027-04-15", "2027-04-18", listOf("maya", "dev", "sofia", "mia"))),
+    )
+
+    /** A trip where everything is decided */
+    val lake = Trip(
+        id = "lake", name = "Lake weekend", cover = "camping", nights = 2, inviteCode = "LAKE24",
+        startDate = "2027-06-11", placeId = "4", everyone = trip.everyone,
+        places = listOf(place("4", "Lake Placid", "dev", listOf("you", "maya", "dev", "sofia"), "New York", 44.28, -73.98, "camping")),
+        costs = listOf(cost("4", "Cabin", 50000, "you", all)),
+        payments = (all - "you").map { Payment("p-$it", it, "you", 10000, it, "1") },
+    )
+
+    val square = TripSums(balances = all.map { Balance(it, it, 0) })
+
+    val spots = listOf(
+        Spot(1, "Cape May", "New Jersey, United States", 38.935, -74.906, "beach"),
+        Spot(2, "Cape Mendocino", "California, United States", 40.44, -124.41, "beach"),
+        Spot(3, "Cape Meares", "Oregon, United States", 45.49, -123.96, "beach"),
     )
 }

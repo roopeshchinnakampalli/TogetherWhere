@@ -17,6 +17,7 @@ import com.roopesh.bunchaway.data.FriendlyException
 import com.roopesh.bunchaway.data.Member
 import com.roopesh.bunchaway.data.Place
 import com.roopesh.bunchaway.data.Settlement
+import com.roopesh.bunchaway.data.Spot
 import com.roopesh.bunchaway.data.Trip
 import com.roopesh.bunchaway.data.TripPreview
 import com.roopesh.bunchaway.data.TripSums
@@ -90,7 +91,7 @@ class AppViewModel : ViewModel() {
         }
     }
 
-    /** Shows the sample trip, opened on [screen]. Debug builds only. */
+    /** Shows the sample trips, opened on [screen]. Debug builds only. */
     var demoScreen by mutableStateOf<String?>(null)
         private set
 
@@ -98,8 +99,9 @@ class AppViewModel : ViewModel() {
         isDemo = true
         userId = Demo.USER
         name = "Ana"
-        trips = listOf(Demo.trip)
+        trips = if (screen == "first") emptyList() else listOf(Demo.trip, Demo.lake)
         sums[Demo.trip.id] = Demo.sums
+        sums[Demo.lake.id] = Demo.square
         demoScreen = screen
         access = Access.SignedIn
     }
@@ -202,7 +204,10 @@ class AppViewModel : ViewModel() {
 
     // Places
 
-    fun addPlace(trip: Trip, name: String) = change(trip.id) { Api.addPlace(trip.id, name) }
+    suspend fun searchSpots(query: String): List<Spot> =
+        if (isDemo) Demo.spots.filter { it.name.startsWith(query, ignoreCase = true) } else Api.searchSpots(query)
+
+    fun addPlace(trip: Trip, name: String, spot: Spot? = null) = change(trip.id) { Api.addPlace(trip.id, name, spot?.id) }
 
     fun deletePlace(trip: Trip, place: Place) =
         change(trip.id, { t -> t.copy(places = t.places - place, placeId = t.placeId.takeIf { it != place.id }) }) { Api.deletePlace(place.id) }
@@ -304,7 +309,7 @@ class AppViewModel : ViewModel() {
         }
     }
 
-    private fun explain(e: Exception): String {
+    fun explain(e: Exception): String {
         val text = e.message.orEmpty()
         return when {
             e is FriendlyException -> text

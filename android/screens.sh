@@ -3,13 +3,20 @@
 set -e
 mkdir -p shots
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-for screen in welcome trips create join people trip dates place costs cost settle account; do
-  adb shell am force-stop com.roopesh.bunchaway
-  if [ "$screen" = welcome ]; then
-    adb shell am start -W -n com.roopesh.bunchaway/.MainActivity
-  else
-    adb shell am start -W -n com.roopesh.bunchaway/.MainActivity --es demo "$screen"
-  fi
-  sleep 4
-  adb exec-out screencap -p > "shots/$screen.png"
+for look in light dark; do
+  night=no; prefix=
+  [ "$look" = dark ] && night=yes && prefix=dark-
+  adb shell cmd uimode night "$night"
+  for screen in welcome first trips create join people trip dates place suggest picked allset costs cost settle square account; do
+    adb shell am force-stop com.roopesh.bunchaway
+    if [ "$screen" = welcome ]; then
+      adb shell am start -W -n com.roopesh.bunchaway/.MainActivity
+    else
+      adb shell am start -W -n com.roopesh.bunchaway/.MainActivity --es demo "$screen"
+    fi
+    sleep 5
+    adb exec-out screencap -p > "shots/$prefix$screen.png"
+  done
 done
+# Says why if the app or the map failed
+adb logcat -d | grep -iE "AndroidRuntime|maplibre|Mbgl" | tail -40 || true

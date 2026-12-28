@@ -3,6 +3,7 @@ package com.roopesh.bunchaway.data
 import java.time.LocalDate
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -33,5 +34,12 @@ class ModelsTest {
     fun `date ranges name the second month only when it changes`() {
         assertEquals("Apr 15 to 18", dateRange(LocalDate.of(2027, 4, 15), 3, Locale.US))
         assertEquals("Apr 29 to May 2", dateRange(LocalDate.of(2027, 4, 29), 3, Locale.US))
+    }
+
+    @Test
+    fun `a trip counts what is set`() {
+        assertEquals(listOf(1, 4), listOf(Demo.trip, Demo.lake).map { it.setCount })
+        assertFalse("someone still owes", Demo.lake.copy(payments = Demo.lake.payments.drop(1)).costsSet)
+        assertFalse("no costs yet", Demo.lake.copy(costs = emptyList(), payments = emptyList()).costsSet)
     }
 }

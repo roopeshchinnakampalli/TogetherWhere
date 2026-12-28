@@ -91,8 +91,11 @@ object Api {
 
     // Places
 
-    suspend fun addPlace(tripId: String, name: String) {
-        db.rpc("add_place", buildJsonObject { put("p_trip", tripId); put("p_name", name) })
+    suspend fun searchSpots(query: String): List<Spot> =
+        db.rpc("search_spots", buildJsonObject { put("p_query", query) }).decodeList()
+
+    suspend fun addPlace(tripId: String, name: String, spotId: Long?) {
+        db.rpc("add_place", buildJsonObject { put("p_trip", tripId); put("p_name", name); put("p_spot", spotId) })
     }
 
     suspend fun deletePlace(placeId: String) = delete("places", placeId)
