@@ -29,7 +29,7 @@ done
 # The name under the icon, in the app list and then dragged onto the home screen
 spot() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb exec-out cat /sdcard/ui.xml | tr '>' '\n' | grep 'text="Together' | head -1 |
+  adb exec-out cat /sdcard/ui.xml | tr '>' '\n' | grep 'text="TGWhere' | head -1 |
     sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/'
 }
 adb shell cmd uimode night no
