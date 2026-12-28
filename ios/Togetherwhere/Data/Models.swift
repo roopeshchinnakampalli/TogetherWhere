@@ -17,9 +17,15 @@ struct Trip: Codable, Identifiable, Hashable {
     var searches: [MatchSearch] = []
     var ideas: [PlaceIdea] = []
     var activities: [Activity] = []
+    /// Where the group chats, once someone has added it
+    var chatUrl: String?
+    var photos: [PhotoLink] = []
+    var bookings: [Booking] = []
+    var packing: [PackingItem] = []
 
     enum CodingKeys: String, CodingKey {
-        case id, name, cover, nights, currency, places, costs, payments, answers, searches, ideas, activities
+        case id, name, cover, nights, currency, places, costs, payments, answers, searches, ideas, activities, photos, bookings, packing
+        case chatUrl = "chat_url"
         case inviteCode = "invite_code"
         case startDate = "start_date"
         case placeId = "place_id"
@@ -63,9 +69,11 @@ struct Member: Codable, Identifiable, Hashable {
     var joinedAt: String
     var leftAt: String?
     var freeDays: [FreeDay]
+    /// Empty for people who have left
+    var pay: PayNames?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, role
+        case id, name, role, pay
         case userId = "user_id"
         case joinedAt = "joined_at"
         case leftAt = "left_at"

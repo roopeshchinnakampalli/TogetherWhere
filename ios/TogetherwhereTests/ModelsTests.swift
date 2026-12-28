@@ -32,7 +32,7 @@ final class ModelsTests: XCTestCase {
     func testReadsATripFromTheServer() throws {
         let json = #"""
         [{"id":"t","name":"Test","cover":"lake","nights":2,"currency":"USD","invite_code":"AUGKFU","start_date":"2030-04-10","place_id":"p","created_at":"2026-12-25T11:44:29+00:00",
-          "members":[{"id":"a","name":"Ana","role":"organizer","left_at":null,"removed":false,"trip_id":"t","user_id":"u","free_days":[{"day":"2030-04-10"}],"joined_at":"2026-12-25T11:44:29+00:00"}],
+          "members":[{"id":"a","name":"Ana","role":"organizer","left_at":null,"removed":false,"trip_id":"t","user_id":"u","free_days":[{"day":"2030-04-10"}],"pay":{"venmo":"ana-1","paypal":null,"upi":"ana@okaxis"},"joined_at":"2026-12-25T11:44:29+00:00"}],
           "places":[{"id":"p","name":"Acadia","votes":[{"member_id":"a"}],"trip_id":"t","created_at":"2026-12-25T11:44:29+00:00","suggested_by":"a","region":"Maine, United States","lat":44.359,"lon":-68.24,"cover":"lake","matched":true,"cost_cents":41000},
                     {"id":"q","name":"Grandma's","votes":[],"trip_id":"t","created_at":"2026-12-25T11:44:29+00:00","suggested_by":"a","region":null,"lat":null,"lon":null,"cover":null,"matched":false,"cost_cents":null}],
           "costs":[{"id":"c","what":"Van","shares":[{"member_id":"a","share_cents":1001}],"paid_by":"a","trip_id":"t","added_by":"a","created_at":"2026-12-25T11:44:29+00:00","amount_cents":1001}],
@@ -40,7 +40,11 @@ final class ModelsTests: XCTestCase {
           "answers":[{"moods":["Hiking"],"member_id":"a"}],
           "searches":[{"id":"s","kind":"places","status":"done","place_id":null,"created_at":"2026-12-28T16:22:26.278231+00:00"}],
           "ideas":[{"id":"i","lat":43.9,"lon":-69.8,"know":"Cold.","name":"Bath","cover":"lake","region":"Maine, United States","reasons":[{"text":"Trails","members":["a"]}],"trip_id":"t","place_id":null,"position":1,"search_id":"s","cost_cents":41000}],
-          "activities":[{"id":"k","why":"","fits":[],"name":"Kayak","town":"","cover":"camping","price":"","votes":[{"member_id":"a"}],"trip_id":"t","website":null,"added_by":"a","duration":"","on_dates":"","place_id":"p","created_at":"2026-12-28T16:22:26.284223+00:00"}]}]
+          "activities":[{"id":"k","why":"","fits":[],"name":"Kayak","town":"","cover":"camping","price":"","votes":[{"member_id":"a"}],"trip_id":"t","website":null,"added_by":"a","duration":"","on_dates":"","place_id":"p","created_at":"2026-12-28T16:22:26.284223+00:00"}],
+          "chat_url":"https://t.me/+x",
+          "photos":[{"id":"h","url":"https://photos.app.goo.gl/x","name":"Beach","trip_id":"t","added_by":"a","created_at":"2026-12-29T01:00:00+00:00"}],
+          "bookings":[{"id":"b","kind":"flight","name":"Flight","trip_id":"t","added_by":"a","everyone":false,"end_day":null,"start_day":"2030-04-10","start_time":"08:05:00","confirmation":"","created_at":"2026-12-29T01:00:00+00:00"}],
+          "packing":[{"id":"g","name":"Cooler","trip_id":"t","added_by":"a","brought_by":null,"created_at":"2026-12-29T01:00:00+00:00"}]}]
         """#
         let trip = try XCTUnwrap(JSONDecoder().decode([Trip].self, from: Data(json.utf8)).first)
         XCTAssertEqual(trip.place?.name, "Acadia")
@@ -53,6 +57,47 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(trip.newestIdeas[0].reasons[0].members, ["a"])
         XCTAssertEqual(trip.answered.map(\.name), ["Ana"])
         XCTAssertTrue(trip.todoSet)
+        XCTAssertEqual(trip.people[0].pay, PayNames(venmo: "ana-1", upi: "ana@okaxis"))
+        XCTAssertEqual(trip.chatUrl, "https://t.me/+x")
+        XCTAssertEqual(trip.photos[0].name, "Beach")
+        XCTAssertEqual(trip.bookings[0].kind, .flight)
+        XCTAssertEqual(Booking.time(trip.bookings[0].start), "08:05:00")
+        XCTAssertNil(trip.packing[0].broughtBy)
+    }
+
+    func testFindsLinks() {
+        XCTAssertEqual(WebLink.find(in: "Open this link to join my WhatsApp Group: https://chat.whatsapp.com/Abc"), "https://chat.whatsapp.com/Abc")
+        XCTAssertEqual(WebLink.find(in: "See photos.Then go: https://t.me/+x"), "https://t.me/+x")
+        XCTAssertEqual(WebLink.find(in: " photos.app.goo.gl/b3 "), "https://photos.app.goo.gl/b3")
+        XCTAssertEqual(WebLink.find(in: "HTTP://a.example/x"), "https://a.example/x")
+        for bad in ["", "hello", "javascript:alert(1)", "whatsapp://send", "https://", "https://localhost"] { XCTAssertNil(WebLink.find(in: bad), bad) }
+        XCTAssertEqual(WebLink.service("https://chat.whatsapp.com/Abc"), "WhatsApp")
+        XCTAssertEqual(WebLink.service("https://www.example.com/x"), "example.com")
+        XCTAssertEqual(WebLink.service("https://noticloud.com/x"), "noticloud.com")
+    }
+
+    func testPaying() {
+        XCTAssertEqual(PayNames.clean(" @maya-r "), "maya-r")
+        XCTAssertEqual(PayNames.clean("https://paypal.me/mayar?x=1"), "mayar")
+        XCTAssertNil(PayNames.clean(" @ "))
+        let maya = PayNames(venmo: "maya-r", paypal: "mayar", upi: "98765@okaxis")
+        XCTAssertNil(maya.problem)
+        XCTAssertNotNil(PayNames(venmo: "maya r").problem)
+        XCTAssertNotNil(PayNames(upi: "maya").problem)
+        XCTAssertEqual(maya.venmoLink(1805, note: "Beach & sun")?.absoluteString, "https://venmo.com/maya-r?txn=pay&amount=18.05&note=Beach%20%26%20sun")
+        XCTAssertEqual(maya.paypalLink(1805)?.absoluteString, "https://paypal.me/mayar/18.05USD")
+        XCTAssertFalse(PayNames(venmo: "maya-r").works(for: "INR"))
+        XCTAssertTrue(maya.works(for: "INR"))
+    }
+
+    func testRemindsOnlyFriendsWithoutDays() throws {
+        var trip = try XCTUnwrap(Demo.everything.2?.first)
+        let me = trip.people[0]
+        XCTAssertEqual(trip.waitingFor(me), [])
+        for i in trip.everyone.indices { trip.everyone[i].freeDays = [] }
+        XCTAssertEqual(trip.waitingFor(me).map(\.name), ["Maya", "Dev", "Sofia", "Mia"])
+        trip.startDate = "2027-04-15"
+        XCTAssertEqual(trip.waitingFor(me), [], "the dates are set")
     }
 
     func testATripCountsWhatIsSet() throws {

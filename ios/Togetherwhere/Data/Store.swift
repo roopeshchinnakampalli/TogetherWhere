@@ -9,6 +9,8 @@ final class Store {
     private(set) var access = Access.loading
     private(set) var userId: String?
     private(set) var name = ""
+    /// How friends pay you
+    private(set) var pay = PayNames()
     /// Nil until the first load.
     private(set) var trips: [Trip]?
     private(set) var sums: [String: TripSums] = [:]
@@ -41,6 +43,7 @@ final class Store {
             let id = session?.user.id.uuidString.lowercased()
             if id != userId {
                 (userId, name, trips, sums, blocked, loadFailed) = (id, "", nil, [:], [], false)
+                pay = PayNames()
             }
             access = id == nil ? .signedOut : .signedIn
             if id != nil, trips == nil { await refresh() }
@@ -74,8 +77,9 @@ final class Store {
             if let openTrip, loaded.contains(where: { $0.id == openTrip }) { worked = try await API.sums(openTrip) }
             if name.isEmpty {
                 await AppleSignIn.saveName(for: userId)
-                name = try await API.myName(userId)
+                let me = try await API.profile(userId)
                 blocked = try await API.blocked()
+                (name, pay) = (me.name, me.pay)
             }
             if before == changes, saving == 0, userId == self.userId {
                 trips = loaded
@@ -97,17 +101,17 @@ final class Store {
 
     // MARK: Trips
 
-    func createTrip(name: String, cover: String, nights: Int, done: @escaping (String) -> Void) {
+    func createTrip(name: String, cover: String, nights: Int, currency: Currency, done: @escaping (String) -> Void) {
         work {
-            let id = try await API.createTrip(name: name, cover: cover, nights: nights)
+            let id = try await API.createTrip(name: name, cover: cover, nights: nights, currency: currency)
             await self.refresh(id)
             done(id)
         }
     }
 
-    func editTrip(_ trip: Trip, name: String, cover: String, nights: Int, done: @escaping () -> Void) {
+    func editTrip(_ trip: Trip, name: String, cover: String, nights: Int, currency: Currency, done: @escaping () -> Void) {
         work {
-            try await API.editTrip(trip.id, name: name, cover: cover, nights: nights)
+            try await API.editTrip(trip.id, name: name, cover: cover, nights: nights, currency: currency)
             await self.refresh(trip.id)
             done()
         }
@@ -203,13 +207,13 @@ final class Store {
 
     // MARK: People
 
-    func rename(_ newName: String) {
+    func saveAccount(name newName: String, pay newPay: PayNames) {
         guard let userId else { return }
         work {
-            try await API.rename(userId, newName)
-            self.name = newName
+            try await API.saveProfile(userId, name: newName, pay: newPay)
+            (self.name, self.pay) = (newName, newPay)
             await self.refresh()
-            self.notice = "Name saved"
+            self.notice = "Saved"
         }
     }
 
@@ -270,6 +274,8 @@ final class Store {
         if text.contains("too_many_today") { return "That's a lot of searches for one day. Try again tomorrow." }
         if text.contains("no_place") { return "Pick a place first." }
         if text.contains("too_many_activities") { return "This trip already has 100 things to do. Remove one first." }
+        if text.contains("too_many_items") { return "This list is full at 100. Remove something first." }
+        if text.contains("has_costs") { return "This trip already has costs, so its currency can't change." }
         if text.contains("not_in_trip") { return "Someone in that split just left the trip. Check who's in and try again." }
         if text.contains("not_a_member") || text.contains("not_allowed") { return "You can't do that on this trip anymore." }
         if error is URLError { return "You're offline. Check your connection and try again." }

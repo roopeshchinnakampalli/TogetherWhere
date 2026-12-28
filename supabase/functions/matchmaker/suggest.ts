@@ -136,7 +136,7 @@ export function check(kind: Kind, ideas: any[], search: Search, pages: Set<strin
       name: short(idea.name, 60),
       region: short(idea.region, 60),
       cover: idea.cover,
-      cost_cents: idea.cost_each > 0 && idea.cost_each <= 100_000 ? idea.cost_each * 100 : null,
+      cost_cents: idea.cost_each > 0 && idea.cost_each <= 1_000_000 ? idea.cost_each * 100 : null,
       know: short(idea.good_to_know, 200),
       // deno-lint-ignore no-explicit-any
       reasons: idea.reasons.slice(0, 3).map((r: any) => ({ text: short(r.reason, 80), members: members(r.people) })),

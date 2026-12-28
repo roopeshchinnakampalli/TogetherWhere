@@ -207,23 +207,32 @@ struct AddCostView: View {
 
 struct SettleView: View {
     @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
     let trip: Trip
+    /// Opens Your account, to say how friends pay you
+    let account: () -> Void
 
     var body: some View {
         let friends = Friends(trip, me: store.userId)
         let sums = store.sums[trip.id] ?? TripSums()
         if let me = trip.me(store.userId) {
+            // Yours first
+            let settlements = sums.settlements.filter { $0.from == me.id } + sums.settlements.filter { $0.from != me.id }
             PanelPage {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(sums.settlements.isEmpty ? "All settled up" : "Settle up").heading()
-                    Text(sums.settlements.isEmpty ? "Nobody owes anybody anything." : "Pay each other however you like, then mark it paid here. Togetherwhere never moves money.").foregroundStyle(Color.muted)
+                    Text(settlements.isEmpty ? "All settled up" : "Settle up").heading()
+                    Text(settlements.isEmpty ? "Nobody owes anybody anything." : "Pay each other however you like, then mark it paid here.").foregroundStyle(Color.muted)
                 }
-                if sums.settlements.isEmpty {
+                if settlements.isEmpty {
                     Picture(cover: .of(trip.cover)).frame(height: 220).clipShape(.rect(cornerRadius: 24))
                 } else {
                     VStack(spacing: 12) {
-                        ForEach(sums.settlements, id: \.self) { payment in row(payment, friends[payment.from], friends[payment.to], me) }
+                        ForEach(settlements, id: \.self) { payment in row(payment, friends[payment.from], friends[payment.to], me) }
                     }
+                    if settlements.contains(where: { $0.to == me.id }), !store.pay.works(for: trip.currency) {
+                        BigButton(title: isRupees ? "Add your UPI ID" : "Add your Venmo or PayPal", look: .tint, action: account)
+                    }
+                    Text(note(settlements, me)).font(.footnote).foregroundStyle(Color.muted)
                 }
                 if !trip.payments.isEmpty { paid(friends, me) }
             }
@@ -231,22 +240,59 @@ struct SettleView: View {
         }
     }
 
+    private var isRupees: Bool { trip.currency == Currency.rupees.rawValue }
+
+    private func note(_ settlements: [Settlement], _ me: Member) -> String {
+        let canPay = settlements.contains { $0.from == me.id && trip.member($0.to)?.pay?.works(for: trip.currency) == true }
+        let how = !canPay ? "" : isRupees ? "Paste the UPI ID in Google Pay, PhonePe or any other UPI app, and check the name before you pay. "
+            : "Venmo or PayPal opens with the amount filled in. You check it and send it there. "
+        return how + "Togetherwhere never moves money."
+    }
+
     private func row(_ payment: Settlement, _ from: Friend, _ to: Friend, _ me: Member) -> some View {
-        HStack(spacing: 14) {
-            HStack(spacing: 0) {
-                Avatar(friend: from, size: 44)
-                Path(drawing: "M 5 4 L 21 4").stroke(Color.trail, style: StrokeStyle(lineWidth: 5, lineCap: .round, dash: [0.5, 8])).frame(width: 24, height: 8)
-                Avatar(friend: to, size: 44)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                HStack(spacing: 0) {
+                    Avatar(friend: from, size: 44)
+                    Path(drawing: "M 5 4 L 21 4").stroke(Color.trail, style: StrokeStyle(lineWidth: 5, lineCap: .round, dash: [0.5, 8])).frame(width: 24, height: 8)
+                    Avatar(friend: to, size: 44)
+                }
+                .accessibilityHidden(true)
+                VStack(alignment: .leading) {
+                    Text(money(payment.amountCents, trip.currency)).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(from.isMe ? "You pay \(to.name)" : "\(from.name) pays \(to.isMe ? "you" : to.name)").font(.subheadline).foregroundStyle(Color.muted)
+                }
+                Spacer(minLength: 0)
+                if !from.isMe, to.isMe || me.role == "organizer" {
+                    SmallButton(title: "Paid", look: .tint) { store.markPaid(trip, payment, me) }.accessibilityLabel("Mark \(from.name) to \(to.name) as paid")
+                }
             }
-            .accessibilityHidden(true)
-            VStack(alignment: .leading) {
-                Text(money(payment.amountCents, trip.currency)).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                Text(from.isMe ? "You pay \(to.name)" : "\(from.name) pays \(to.isMe ? "you" : to.name)").font(.subheadline).foregroundStyle(Color.muted)
+            if from.isMe {
+                ways(payment, trip.member(payment.to)?.pay ?? PayNames())
+                BigButton(title: "I've paid", icon: "checkmark", look: .tint) { store.markPaid(trip, payment, me) }.accessibilityLabel("I've paid \(to.name)")
             }
-            Spacer(minLength: 0)
-            SmallButton(title: "Paid") { store.markPaid(trip, payment, me) }.accessibilityLabel("Mark \(from.name) to \(to.name) as paid")
         }
         .padding(16).panel()
+    }
+
+    /// Venmo and PayPal open with the amount filled in. UPI apps turn down links that pay a person, so a UPI ID is there to copy.
+    @ViewBuilder private func ways(_ payment: Settlement, _ pay: PayNames) -> some View {
+        if isRupees {
+            if let upi = pay.upi {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(upi).font(.headline).textSelection(.enabled).accessibilityLabel("UPI ID \(upi)")
+                    BigButton(title: "Copy UPI ID", icon: "doc.on.doc") { UIPasteboard.general.string = upi; store.notice = "UPI ID copied" }
+                }
+            }
+        } else {
+            let venmo = pay.venmoLink(payment.amountCents, note: trip.name), paypal = pay.paypalLink(payment.amountCents)
+            if venmo != nil || paypal != nil {
+                HStack(spacing: 10) {
+                    if let venmo { BigButton(title: "Venmo", icon: "arrow.up.right.square") { openURL(venmo) } }
+                    if let paypal { BigButton(title: "PayPal", icon: "arrow.up.right.square") { openURL(paypal) } }
+                }
+            }
+        }
     }
 
     private func paid(_ friends: Friends, _ me: Member) -> some View {

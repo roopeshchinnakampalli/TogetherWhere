@@ -21,6 +21,7 @@ struct TripView: View {
                     Text("\(plural(trip.nights, "night")), \(done == 0 ? "\(stops.count) stops to go" : done == stops.count ? "every stop done" : "\(done) of \(stops.count) stops done")")
                         .foregroundStyle(Color.muted)
                 }
+                ToolTiles(trip: trip) { path.append(.tool(trip.id, $0)) }
                 Trail(stops: stops, friends: friends, invite: trip.invite)
             }
             .toolbar {
@@ -28,6 +29,7 @@ struct TripView: View {
                     Button("Invite friends", systemImage: "person.badge.plus") { path.append(.people(trip.id)) }
                     Menu("More", systemImage: "ellipsis") {
                         if me.role == "organizer" { Button("Edit trip", systemImage: "pencil") { editing = true } }
+                        if trip.chatUrl != nil { Button("Change chat link", systemImage: "ellipsis.bubble") { path.append(.tool(trip.id, .chat)) } }
                         Button("Leave trip", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { leaving = true }
                         if me.role == "organizer" { Button("Delete trip", systemImage: "trash", role: .destructive) { deleting = true } }
                     }
@@ -43,15 +45,15 @@ struct TripView: View {
             .alert("Delete \(trip.name)?", isPresented: $deleting) {
                 Button("Delete", role: .destructive) { store.deleteTrip(trip) { path = [] } }
                 Button("Cancel", role: .cancel) {}
-            } message: { Text("The trip and its costs are deleted for everyone. This can't be undone.") }
+            } message: { Text("The trip and everything in it are deleted for everyone. This can't be undone.") }
         }
     }
 
     private func leaveNote(_ me: Member) -> String {
         guard let next = trip.people.first(where: { $0.id != me.id }) else { return "You're the only one here, so the trip is deleted." }
         return me.role == "organizer"
-            ? "\(next.name) becomes the organizer. Your votes and free days are deleted, and costs you're part of stay."
-            : "Your votes and free days are deleted. Costs you're part of stay, so everyone's sums still add up."
+            ? "\(next.name) becomes the organizer. Your votes, free days and private bookings are deleted. Costs you're part of and things you shared stay."
+            : "Your votes, free days and private bookings are deleted. Costs you're part of and things you shared stay, so everyone's sums still add up."
     }
 
     // MARK: Stops

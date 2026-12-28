@@ -28,8 +28,18 @@ enum Demo {
             // Only you so far, with two places tied
             trip.everyone = trip.everyone.filter { $0.id == "you" }.map { var me = $0; me.freeDays = []; return me }
             trip.places = trip.places.suffix(2).map { var place = $0; place.votes = [Vote(memberId: "you")]; return place }
-            (trip.costs, trip.answers) = ([], [])
+            (trip.costs, trip.answers, trip.packing) = ([], [], [])
             sums["demo"] = TripSums()
+        }
+        if screen == "nophotos" { trip.photos = [] }
+        if screen == "remind" {
+            for i in trip.everyone.indices where ["sofia", "mia"].contains(trip.everyone[i].id) { trip.everyone[i].freeDays = [] }
+            sums["demo"]?.bestDates = [DateOption(start: "2027-04-15", end: "2027-04-18", freeMembers: ["maya", "dev"])]
+        }
+        if ["pay", "upi"].contains(screen) {
+            let scale = screen == "upi" ? 100 : 1
+            sums["demo"]?.settlements = [Settlement(from: "you", to: "maya", amountCents: 1800 * scale), Settlement(from: "dev", to: "you", amountCents: 950 * scale), Settlement(from: "mia", to: "sofia", amountCents: 420 * scale)]
+            if screen == "upi" { trip.currency = "INR" }
         }
         trips = [trip, lake]
         return (user, name, trips, sums)
@@ -57,7 +67,7 @@ enum Demo {
                  shares: zip(split, evenShares(cents, split.count)).map { Share(memberId: $0, cents: $1) })
         }
         let all = ["you", "maya", "dev", "sofia", "mia"]
-        let trip = Trip(
+        var trip = Trip(
             id: "demo", name: "Spring getaway", cover: "countryside", nights: 3, currency: "USD", inviteCode: "SPRNG7",
             startDate: nil, placeId: nil,
             everyone: [
@@ -80,6 +90,19 @@ enum Demo {
             payments: [],
             answers: [MatchAnswer(memberId: "maya", moods: ["Hiking", "Good food"]), MatchAnswer(memberId: "dev", moods: ["Beach", "Slow days"]), MatchAnswer(memberId: "sofia", moods: ["Good food", "City"])]
         )
+        trip.everyone[1].pay = PayNames(venmo: "maya-r", paypal: "mayar", upi: "maya.r@okhdfcbank")
+        trip.photos = [
+            PhotoLink(id: "1", addedBy: "maya", name: "Beach day", url: "https://photos.app.goo.gl/x", createdAt: "1"),
+            PhotoLink(id: "2", addedBy: "you", name: "Planning dinner", url: "https://share.icloud.com/photos/x", createdAt: "2"),
+            PhotoLink(id: "3", addedBy: "dev", name: "Wild horses", url: "https://www.dropbox.com/x", createdAt: "3"),
+        ]
+        trip.bookings = [
+            Booking(id: "1", addedBy: "maya", kind: .stay, name: "Nags Head house", startDay: "2027-04-15", endDay: "2027-04-18", confirmation: "HMQ4TX", everyone: true),
+            Booking(id: "2", addedBy: "dev", kind: .car, name: "Van from Norfolk airport", startDay: "2027-04-15", startTime: "11:30:00", confirmation: "7730182", everyone: true),
+            Booking(id: "3", addedBy: "you", kind: .flight, name: "Flight to Norfolk", startDay: "2027-04-15", startTime: "08:05:00", everyone: false),
+        ]
+        trip.packing = [("Cooler", nil), ("Beach umbrella", nil), ("Speaker", nil), ("Coffee and filters", "you"), ("Sunscreen", "maya"), ("Board games", "dev"), ("First aid kit", "sofia")]
+            .enumerated().map { PackingItem(id: "\($0)", addedBy: "maya", name: $1.0, broughtBy: $1.1, createdAt: "\($0)") }
         let lake = Trip(
             id: "lake", name: "Lake weekend", cover: "camping", nights: 2, currency: "USD", inviteCode: "LAKE24",
             startDate: "2027-06-11", placeId: "4", everyone: trip.everyone,
