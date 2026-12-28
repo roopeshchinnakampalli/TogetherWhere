@@ -15,32 +15,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavHostController
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.roopesh.bunchaway.Access
 import com.roopesh.bunchaway.AppViewModel
-import com.roopesh.bunchaway.data.Trip
 import kotlinx.coroutines.delay
 
 @Composable
 fun BunchawayApp(app: AppViewModel) {
-    Box(Modifier.fillMaxSize().background(Mist)) {
+    Box(Modifier.fillMaxSize().background(palette.land)) {
         when (app.access) {
             Access.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             Access.SignedOut -> Welcome(app)
@@ -60,9 +49,10 @@ private fun Screens(app: AppViewModel) {
     // For checking one screen at a time with the sample trip
     LaunchedEffect(app.demoScreen) {
         when (val screen = app.demoScreen) {
-            null, "trips" -> Unit
+            null, "trips", "first" -> Unit
             "create", "join", "account" -> nav.navigate(screen)
-            "people", "settle", "cost" -> nav.navigate("$screen/demo")
+            "people", "settle", "cost", "suggest" -> nav.navigate("$screen/demo")
+            "allset", "picked", "square" -> nav.navigate("trip/lake")
             else -> nav.navigate("trip/demo")
         }
     }
@@ -75,6 +65,7 @@ private fun Screens(app: AppViewModel) {
         composable("edit/{id}") { WithTrip(app, nav, it) { trip -> TripFormScreen(app, nav, trip) } }
         composable("trip/{id}") { WithTrip(app, nav, it) { trip -> TripScreen(app, nav, trip) } }
         composable("people/{id}") { WithTrip(app, nav, it) { trip -> PeopleScreen(app, nav, trip) } }
+        composable("suggest/{id}") { WithTrip(app, nav, it) { trip -> SuggestScreen(app, nav, trip) } }
         composable("cost/{id}") { WithTrip(app, nav, it) { trip -> AddCostScreen(app, nav, trip) } }
         composable("settle/{id}") { WithTrip(app, nav, it) { trip -> SettleScreen(app, nav, trip) } }
     }
@@ -110,9 +101,9 @@ fun KeepFresh(app: AppViewModel, tripId: String? = null) {
 }
 
 @Composable
-fun Loading(app: AppViewModel, color: Color = Lagoon) {
+fun Loading(app: AppViewModel) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (app.loadFailed) SmallButton("Couldn't load your trips. Try again", app::retry) else CircularProgressIndicator(color = color)
+        if (app.loadFailed) SmallButton("Couldn't load your trips. Try again", app::retry) else CircularProgressIndicator()
     }
 }
 
@@ -127,7 +118,7 @@ private fun Notice(app: AppViewModel) {
     }
     Box(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(app.notice != null, enter = fadeIn(), exit = fadeOut()) {
-            Surface(shape = RoundedCornerShape(24.dp), color = Color.White, shadowElevation = 8.dp) {
+            Surface(shape = RoundedCornerShape(24.dp), color = palette.card, shadowElevation = 8.dp) {
                 Text(shown, Modifier.padding(horizontal = 22.dp, vertical = 13.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = RowTitle)
             }
         }
