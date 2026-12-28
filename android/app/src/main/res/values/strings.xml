@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Togetherwhere</string>
+    <!-- Under the icon, where Android phones cut the full name off -->
+    <string name="launcher_name">Together</string>
 </resources>

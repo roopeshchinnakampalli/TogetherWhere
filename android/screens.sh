@@ -26,5 +26,29 @@ for look in light dark; do
     adb exec-out screencap -p > "shots/$prefix$screen.png"
   done
 done
+# The name under the icon, in the app list and then dragged onto the home screen
+spot() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb exec-out cat /sdcard/ui.xml | tr '>' '\n' | grep 'text="Together' | head -1 |
+    sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/'
+}
+adb shell cmd uimode night no
+adb shell input keyevent HOME; sleep 8
+adb shell input swipe 540 1900 540 500 300; sleep 5
+at=$(spot)
+for i in 1 2 3; do
+  [ -n "$at" ] && break
+  adb shell input swipe 540 1800 540 900 600; sleep 3
+  at=$(spot)
+done
+adb exec-out screencap -p > shots/launcher-apps.png
+if [ -n "$at" ]; then
+  set -- $at
+  adb shell input draganddrop $((($1 + $3) / 2)) $((($2 + $4) / 2)) 540 1000 2500; sleep 4
+  adb shell input keyevent HOME; sleep 3
+  adb exec-out screencap -p > shots/launcher-home.png
+else
+  echo "The app's icon wasn't found in the app list"
+fi
 # Says why if the app or the map failed
 adb logcat -d | grep -iE "AndroidRuntime|maplibre|Mbgl" | tail -40 || true
