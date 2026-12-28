@@ -18,6 +18,11 @@ for look in light dark; do
       adb shell am start -W -n com.roopesh.bunchaway/.MainActivity --es demo "$screen"
     fi
     sleep 5
+    case "$screen" in trips|first|place|suggest|picked)
+      # The map takes a while to draw without a graphics chip
+      adb exec-out screencap -p > "shots/early-$prefix$screen.png"
+      sleep 10;;
+    esac
     adb exec-out screencap -p > "shots/$prefix$screen.png"
   done
 done
