@@ -1,6 +1,7 @@
 # Makes Togetherwhere.xcodeproj:  brew install xcodegen && xcodegen
 name: Togetherwhere
 options:
+  minimumXcodeGenVersion: 2.45.1   # older ones leave out AppIcon.icon
   bundleIdPrefix: com.roopesh
   deploymentTarget:
     iOS: "26.0"

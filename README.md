@@ -16,7 +16,7 @@ Every push builds and tests both apps on GitHub, and takes a picture of each scr
 
 ## Build the iPhone app
 
-You need Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+You need Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.45.1 or later.
 
 ```sh
 brew install xcodegen
