@@ -1,13 +1,52 @@
-# Bunchaway
+# Togetherwhere
 
-An iPhone and Android app that helps a group of friends plan a trip: invite everyone, agree on dates and a place, and split the costs. Bunchaway keeps track of who owes what. It never moves money.
+An iPhone and Android app that helps a group of friends plan a trip: invite everyone, agree on dates and a place, and split the costs. Togetherwhere keeps track of who owes what. It never moves money.
 
 ## What's here
 
 - `supabase/migrations`: the database, including the rules on who can see and change what
 - `supabase/tests`: checks for those rules
+- `supabase/functions/matchmaker`: asks Claude for places and things to do
+- `supabase/spots`: the places people can search for, and the script that makes the list
+- `map`: the script that makes the world map inside both apps, and the map's style
+- `ios`: the iPhone app (SwiftUI, iOS 26 and later)
+- `android`: the Android app (Kotlin and Jetpack Compose, Android 9 and later)
 
-The iPhone (SwiftUI) and Android (Kotlin, Jetpack Compose) apps will share this database.
+Every push builds and tests both apps on GitHub, and takes a picture of each screen with a made-up trip. The newest pictures are on the `iphone-screens` and `android-screens` branches.
+
+## Build the iPhone app
+
+You need Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.45.1 or later.
+
+```sh
+brew install xcodegen
+cd ios
+cp Togetherwhere/Config/Secrets.example.xcconfig Togetherwhere/Config/Secrets.xcconfig   # then fill it in
+xcodegen
+open Togetherwhere.xcodeproj
+```
+
+Run `xcodegen` again whenever files are added or removed.
+
+## Build the Android app
+
+```sh
+cd android
+cp local.properties.example local.properties   # then fill it in
+./gradlew installDebug
+```
+
+## Set up sign-in
+
+In Supabase, under Authentication, then Sign In / Providers:
+
+- **Apple** (iPhone): switch it on and add `com.roopesh.togetherwhere` as a client ID.
+- **Google** (Android): switch it on and add the web client ID that is also in `local.properties`. Google needs an Android client too, for `com.roopesh.togetherwhere` and each signing certificate.
+- **Anonymous sign-ins**: only while testing with the debug apps' test button. Switch it off before launch.
+
+## Try the screens without a server
+
+Debug builds can show a made-up trip. On iPhone, add `-demo -screen dates` to the scheme's launch arguments. On Android, run `adb shell am start -n com.roopesh.togetherwhere/.MainActivity --es demo dates`.
 
 ## Test the database rules
 
@@ -17,7 +56,27 @@ You need Postgres 16 or later running locally. Pass your `psql` connection optio
 supabase/tests/run_local.sh -h localhost -U postgres
 ```
 
-This drops and recreates a local database called `bunchaway_test`. It never touches the live project.
+This drops and recreates a local database called `togetherwhere_test`. It never touches the live project.
+
+## Test the matchmaker
+
+You need [Deno](https://deno.com). The tests use a stand-in for Claude, so they cost nothing.
+
+```sh
+cd supabase/functions/matchmaker && deno test --allow-env
+```
+
+The live function needs a Claude API key, saved in Supabase under Edge Functions, then Secrets, as `ANTHROPIC_API_KEY`. Until it is there, the apps say that matching is paused.
+
+## Update the map or the place list
+
+`map/build_map.py` and `supabase/spots/build_spots.py` say what they need at the top. After changing the place list, load it into the `spots` table:
+
+```sql
+\copy public.spots (name, region, lat, lon, rank, cover) from 'supabase/spots/spots.tsv'
+```
+
+The map is made from [Natural Earth](https://www.naturalearthdata.com) (public domain). Place names come from [GeoNames](https://www.geonames.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and Natural Earth. The apps draw the map with [MapLibre](https://maplibre.org).
 
 ## Secrets
 

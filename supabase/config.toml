@@ -1,0 +1,3 @@
+# The function checks the caller's sign-in itself, which the platform's own check doesn't fully do.
+[functions.matchmaker]
+verify_jwt = false

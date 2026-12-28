@@ -1,0 +1,9 @@
+*.xcodeproj/
+Togetherwhere/Config/Secrets.xcconfig
+# Keys stay out whatever the folder is called
+**/Secrets.xcconfig
+Togetherwhere/Info.plist
+Togetherwhere/Togetherwhere.entitlements
+build/
+DerivedData/
+shots/

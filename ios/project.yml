@@ -1,0 +1,77 @@
+# Makes Togetherwhere.xcodeproj:  brew install xcodegen && xcodegen
+name: Togetherwhere
+options:
+  minimumXcodeGenVersion: 2.45.1   # older ones leave out AppIcon.icon
+  bundleIdPrefix: com.roopesh
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  Supabase:
+    url: https://github.com/supabase/supabase-swift
+    from: 2.55.8
+  MapLibre:
+    url: https://github.com/maplibre/maplibre-gl-native-distribution
+    from: 7.1.0
+targets:
+  Togetherwhere:
+    type: application
+    platform: iOS
+    sources:
+      - path: Togetherwhere
+        excludes:
+          - "Config/*.xcconfig"
+    configFiles:
+      Debug: Togetherwhere/Config/App.xcconfig
+      Release: Togetherwhere/Config/App.xcconfig
+    dependencies:
+      - package: Supabase
+      - package: MapLibre
+    entitlements:
+      path: Togetherwhere/Togetherwhere.entitlements
+      properties:
+        com.apple.developer.applesignin: [Default]
+    info:
+      path: Togetherwhere/Info.plist
+      properties:
+        CFBundleDisplayName: Togetherwhere
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        SupabaseHost: $(SUPABASE_HOST)
+        SupabaseKey: $(SUPABASE_KEY)
+        CFBundleURLTypes:
+          - CFBundleURLName: com.roopesh.togetherwhere
+            CFBundleURLSchemes: [togetherwhere]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.roopesh.togetherwhere
+        CODE_SIGN_STYLE: Automatic
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  TogetherwhereTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [TogetherwhereTests]
+    dependencies:
+      - target: Togetherwhere
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+schemes:
+  Togetherwhere:
+    build:
+      targets:
+        Togetherwhere: all
+        TogetherwhereTests: [test]
+    run:
+      config: Debug
+    test:
+      targets: [TogetherwhereTests]

@@ -1,0 +1,404 @@
+import SwiftUI
+
+struct TripsView: View {
+    @Environment(Store.self) private var store
+    @State private var path: [Route] = []
+    @State private var sheet: Sheet?
+
+    private enum Sheet: String, Identifiable { case create, join; var id: String { rawValue } }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            content
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Text("Trips").font(.largeTitle.bold()).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                    ToolbarItem(placement: .topBarTrailing) { Button("Your account", systemImage: "person") { path = [.account] } }
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    ToolbarItem(placement: .topBarTrailing) { Button("Start a trip", systemImage: "plus") { sheet = .create } }
+                }
+                .navigationDestination(for: Route.self) { route in
+                    switch route {
+                    case .trip(let id): WithTrip(id: id, path: $path) { TripView(trip: $0, path: $path) }
+                    case .people(let id): WithTrip(id: id, path: $path) { PeopleView(trip: $0) }
+                    case .settle(let id): WithTrip(id: id, path: $path) { SettleView(trip: $0) }
+                    case .account: AccountView()
+                    }
+                }
+                .task { await store.keepFresh() }
+        }
+        .fullScreenCover(item: $sheet) { which in
+            switch which {
+            case .create: TripForm(trip: nil) { path = [.trip($0), .people($0)] }
+            case .join: JoinView { path = [.trip($0)] }
+            }
+        }
+        .onChange(of: store.pendingCode, initial: true) { if store.pendingCode != nil { sheet = .join } }
+        #if DEBUG
+        .onAppear {
+            // "-screen people" and so on, for checking one screen at a time with "-demo"
+            switch UserDefaults.standard.string(forKey: "screen") {
+            case nil, "trips", "first": break
+            case "create": sheet = .create
+            case "join": sheet = .join
+            case "account": path = [.account]
+            case "people": path = [.trip("demo"), .people("demo")]
+            case "settle": path = [.trip("demo"), .settle("demo")]
+            case "allset", "picked", "square", "ideas", "idea": path = [.trip("lake")]
+            default: path = [.trip("demo")]
+            }
+        }
+        #endif
+    }
+
+    @ViewBuilder private var content: some View {
+        if let trips = store.trips {
+            MapPage(pins: pins(trips), zoom: 4.1, tap: open) {
+                if trips.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Where to first?").heading()
+                        Text("Start a trip and invite your friends, or join one with a code.").foregroundStyle(Color.muted)
+                    }
+                    VStack(spacing: 12) {
+                        BigButton(title: "Start a trip") { sheet = .create }
+                        BigButton(title: "Join with a code", look: .tint) { sheet = .join }
+                    }
+                } else {
+                    ForEach(trips) { trip in
+                        Button { path = [.trip(trip.id)] } label: { TripRow(trip: trip) }.buttonStyle(.plain)
+                        if trip.id != trips.last?.id { Rectangle().fill(Color.line).frame(height: 1) }
+                    }
+                    BigButton(title: "Join with a code", look: .tint) { sheet = .join }
+                }
+            }
+        } else {
+            LoadingView().background(Color.land)
+        }
+    }
+
+    private func open(_ pin: String) {
+        if let trip = store.trips?.first(where: { trip in trip.places.contains { $0.id == pin } }) { path = [.trip(trip.id)] }
+    }
+
+    /// Where every trip is going: a picture once the place is picked, dots while friends are still voting
+    private func pins(_ trips: [Trip]) -> [MapPin] {
+        trips.flatMap { trip in
+            (trip.place.map { [$0] } ?? store.visiblePlaces(trip)).compactMap { place in
+                guard let lat = place.lat, let lon = place.lon else { return nil }
+                return MapPin(id: place.id, name: "\(place.name), \(trip.name)", lat: lat, lon: lon, cover: trip.place == nil ? nil : .of(trip.cover))
+            }
+        }
+    }
+}
+
+private struct TripRow: View {
+    let trip: Trip
+
+    private var note: String {
+        if trip.place != nil || trip.startDate != nil {
+            return [trip.place?.name, trip.startDate.map { Day.range($0, nights: trip.nights) }].compactMap(\.self).joined(separator: ", ")
+        }
+        return trip.places.isEmpty ? "\(plural(trip.nights, "night")), just getting started" : "\(plural(trip.places.count, "place")) in the running"
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Thumb(cover: .of(trip.cover), size: 84)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(trip.name).font(.title3.bold()).lineLimit(2)
+                Text(note).font(.subheadline).foregroundStyle(Color.muted).lineLimit(2)
+                HStack(spacing: 4) {
+                    ForEach(0..<Trip.stops, id: \.self) { Capsule().fill($0 < trip.setCount ? Color.trail : .notYet).frame(height: 7) }
+                    Text("\(trip.setCount) of \(Trip.stops) set").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).fixedSize().padding(.leading, 6)
+                }
+                .padding(.top, 8)
+            }
+        }
+        .multilineTextAlignment(.leading).contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct LoadingView: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if store.loadFailed {
+                Text("Couldn't load your trips.").font(.headline)
+                SmallButton(title: "Try again") { Task { await store.refresh() } }
+            } else {
+                ProgressView().controlSize(.large)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Shows a screen about one trip and keeps it up to date while it's open. Goes back if the trip is gone.
+private struct WithTrip<Content: View>: View {
+    @Environment(Store.self) private var store
+    let id: String
+    @Binding var path: [Route]
+    @ViewBuilder let content: (Trip) -> Content
+
+    var body: some View {
+        Group {
+            if let trip = store.trip(id) { content(trip) } else { LoadingView().background(Color.land) }
+        }
+        .task { await store.keepFresh(id) }
+        .onChange(of: store.trips != nil && store.trip(id) == nil) { _, gone in if gone { path = [] } }
+    }
+}
+
+/// Starts a trip, or edits one.
+struct TripForm: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let trip: Trip?
+    var done: (String) -> Void = { _ in }
+    @State private var name = ""
+    @State private var cover = Cover.beach
+    @State private var nights = 3
+    @State private var missing = false
+
+    init(trip: Trip?, done: @escaping (String) -> Void = { _ in }) {
+        self.trip = trip
+        self.done = done
+        if let trip {
+            _name = State(initialValue: trip.name)
+            _cover = State(initialValue: .of(trip.cover))
+            _nights = State(initialValue: trip.nights)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            PanelPage(cover: cover) {
+                Text(trip == nil ? "Start a trip" : "Edit trip").heading()
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("Name your trip").font(.headline)
+                    TextField("Trip name", text: $name, prompt: Text("Beach week")).submitLabel(.done).modifier(Field())
+                        .onChange(of: name) { name = String(name.prefix(40)); missing = false }
+                    if missing { Text("Give your trip a name first").font(.subheadline.weight(.semibold)).foregroundStyle(Color.danger) }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Cover").font(.headline)
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            ForEach(Cover.allCases) { option in
+                                Button { cover = option } label: {
+                                    VStack(spacing: 4) {
+                                        Thumb(cover: option, size: 76).padding(6)
+                                            .overlay { if option == cover { RoundedRectangle(cornerRadius: 26).strokeBorder(Color.trail, lineWidth: 3) } }
+                                        Text(option.label).font(.footnote.weight(option == cover ? .bold : .medium)).foregroundStyle(option == cover ? Color.ink : .muted)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(option == cover ? .isSelected : [])
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden).contentMargins(.horizontal, 14, for: .scrollContent).padding(.horizontal, -20)
+                }
+                HStack {
+                    Text("Nights").font(.headline)
+                    Spacer()
+                    HStack(spacing: 0) {
+                        Button("One night fewer", systemImage: "minus") { nights -= 1 }.frame(width: 48, height: 48).disabled(nights <= 1)
+                        Text("\(nights)").font(.title3.bold()).monospacedDigit().frame(minWidth: 34)
+                        Button("One night more", systemImage: "plus") { nights += 1 }.frame(width: 48, height: 48).disabled(nights >= 30)
+                    }
+                    .labelStyle(.iconOnly).font(.headline).foregroundStyle(Color.onTint).background(Color.tint, in: .capsule)
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Nights").accessibilityValue("\(nights)")
+                    .accessibilityAdjustableAction { nights = $0 == .increment ? min(30, nights + 1) : max(1, nights - 1) }
+                }
+                BigButton(title: trip == nil ? "Create trip" : "Save changes", busy: store.busy, action: save)
+            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+        }
+        .overlay(alignment: .top) { SheetNotice() }
+    }
+
+    private func save() {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { missing = true; return }
+        if let trip {
+            store.editTrip(trip, name: clean, cover: cover.rawValue, nights: nights) { dismiss() }
+        } else {
+            store.createTrip(name: clean, cover: cover.rawValue, nights: nights) { id in dismiss(); done(id) }
+        }
+    }
+}
+
+/// Problems shown inside a sheet, which would otherwise cover the message.
+struct SheetNotice: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        if let notice = store.notice {
+            Text(notice).font(.headline).foregroundStyle(Color.ink)
+                .padding(.horizontal, 22).padding(.vertical, 13)
+                .background(Color.card, in: .rect(cornerRadius: 24)).shadow(radius: 10, y: 4)
+                .padding(.horizontal, 20).padding(.top, 60)
+        }
+    }
+}
+
+struct JoinView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let done: (String) -> Void
+    @State private var code = ""
+    @State private var found: TripPreview?
+    @State private var looking = false
+    @State private var wrong: String?
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        NavigationStack {
+            PanelPage {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Got a code?").heading()
+                    Text("Type the 6 characters your friend sent you.").foregroundStyle(Color.muted)
+                }
+                CodeBoxes(code: code)
+                    .overlay {
+                        // The real text field sits invisibly on top of the boxes
+                        TextField("Invite code", text: $code)
+                            .textInputAutocapitalization(.characters).autocorrectionDisabled().focused($typing)
+                            .foregroundStyle(.clear).tint(.clear).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
+                            .onChange(of: code) { code = InviteCode.clean(code) }
+                    }
+                if let found {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Picture(cover: .of(found.cover)).frame(height: 150)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(found.name).font(.title2.bold())
+                            Text(alreadyIn(found.memberNames)).font(.subheadline).foregroundStyle(Color.muted)
+                        }
+                        .padding(18)
+                    }
+                    .panel().clipShape(.rect(cornerRadius: 24))
+                    BigButton(title: "Join trip", busy: store.busy) {
+                        store.join(code) { id in dismiss(); done(id) }
+                    }
+                } else if looking {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if let wrong {
+                    Text(wrong).font(.headline).foregroundStyle(Color.danger)
+                }
+            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+        }
+        .overlay(alignment: .top) { SheetNotice() }
+        .onAppear {
+            if let pending = store.pendingCode { code = pending; store.pendingCode = nil } else { typing = true }
+            #if DEBUG
+            if UserDefaults.standard.string(forKey: "screen") == "join" {
+                (code, typing) = ("SPRNG7", false)
+                found = TripPreview(name: "Spring getaway", cover: "countryside", nights: 3, memberNames: ["Maya", "Dev", "Sofia", "Mia"])
+            }
+            #endif
+        }
+        .task(id: code) { await look() }
+    }
+
+    private func look() async {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-demo") { return }
+        #endif
+        (found, wrong) = (nil, nil)
+        guard code.count == 6 else { return }
+        looking = true
+        defer { looking = false }
+        do {
+            let trip = try await API.preview(code)
+            guard !Task.isCancelled else { return }
+            found = trip
+            if trip == nil { wrong = "That code doesn't match a trip. Check it with your friend." } else { typing = false }
+        } catch {
+            if !Task.isCancelled { wrong = store.explain(error) }
+        }
+    }
+
+    private func alreadyIn(_ names: [String]) -> String {
+        switch names.count {
+        case 0: ""
+        case 1: "\(names[0]) is already in"
+        case 2...4: "\(names.dropLast().joined(separator: ", ")) and \(names.last ?? "") are already in"
+        default: "\(names.prefix(3).joined(separator: ", ")) and \(names.count - 3) more are already in"
+        }
+    }
+}
+
+/// An invite code, one character to a box
+struct CodeBoxes: View {
+    let code: String
+
+    var body: some View {
+        let letters = code.map(String.init)
+        HStack(spacing: 7) {
+            ForEach(0..<6, id: \.self) { i in
+                Text(i < letters.count ? letters[i] : " ").font(.system(size: 28, weight: .bold))
+                    .frame(maxWidth: .infinity, minHeight: 62).background(Color.field, in: .rect(cornerRadius: 16))
+            }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Invite code").accessibilityValue(letters.joined(separator: " "))
+    }
+}
+
+struct AccountView: View {
+    @Environment(Store.self) private var store
+    @State private var name = ""
+    @State private var deleting = false
+
+    private var blockedPeople: [Member] {
+        var seen = Set<String>()
+        return (store.trips ?? []).flatMap(\.everyone).filter { $0.userId.map { store.blocked.contains($0) && seen.insert($0).inserted } ?? false }
+    }
+
+    var body: some View {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        PanelPage {
+            HStack(spacing: 16) {
+                Avatar(friend: Friend(id: "me", name: store.name, letters: initials([store.name]).first ?? "", color: .sunny, isMe: true), size: 62).accessibilityHidden(true)
+                Text("Your account").heading()
+            }
+            VStack(alignment: .leading, spacing: 9) {
+                Text("Your name").font(.headline)
+                TextField("Your name", text: $name).textContentType(.name).submitLabel(.done).modifier(Field())
+                    .onChange(of: name) { name = String(name.prefix(40)) }
+                Text("Your friends see this name on every trip.").font(.subheadline).foregroundStyle(Color.muted)
+                if !clean.isEmpty, clean != store.name { BigButton(title: "Save name", busy: store.busy) { store.rename(clean) } }
+            }
+            if !blockedPeople.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Blocked people").font(.headline).padding(.top, 16)
+                    ForEach(blockedPeople) { person in
+                        HStack {
+                            Text(person.name)
+                            Spacer()
+                            Button("Unblock") { if let id = person.userId { store.unblock(id) } }.fontWeight(.semibold)
+                        }
+                        .frame(minHeight: 54)
+                    }
+                }
+                .padding(.horizontal, 18).panel()
+            }
+            PanelRow(title: "Sign out") { store.signOut() }.padding(.horizontal, 18).panel()
+            PanelRow(title: "Delete account", color: .danger) { deleting = true }.padding(.horizontal, 18).panel()
+            Text("Map data from Natural Earth, drawn with MapLibre. Place names from GeoNames (CC BY 4.0).").font(.footnote).foregroundStyle(Color.muted)
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("Delete your account?", isPresented: $deleting) {
+            Button("Delete account", role: .destructive) { store.deleteAccount() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your name, votes and free days are deleted right away and can't be brought back. Costs you're part of stay, under \"Former member\", so your friends' sums still add up.")
+        }
+        .onChange(of: store.name, initial: true) { name = store.name }
+    }
+}

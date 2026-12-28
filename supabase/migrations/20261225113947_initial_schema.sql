@@ -1,8 +1,8 @@
--- Bunchaway initial schema: trips, people, free days, places, costs.
+-- Togetherwhere initial schema: trips, people, free days, places, costs.
 --
 -- Costs, votes and free days point at trip_members rather than at accounts, so
 -- the sums still add up after somebody leaves or deletes their account.
--- Money is stored in whole cents. Bunchaway records who owes what; it never moves money.
+-- Money is stored in whole cents. Togetherwhere records who owes what; it never moves money.
 
 create schema if not exists private;
 grant usage on schema private to authenticated;
