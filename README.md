@@ -9,6 +9,7 @@ An iPhone and Android app that helps a group of friends plan a trip: invite ever
 - `supabase/functions/matchmaker`: asks Claude for places and things to do
 - `supabase/spots`: the places people can search for, and the script that makes the list
 - `map`: the script that makes the world map inside both apps, and the map's style
+- `website`: togetherwhere.com, as plain web pages. `vercel.json` says how it's served
 - `ios`: the iPhone app (SwiftUI, iOS 26 and later)
 - `android`: the Android app (Kotlin and Jetpack Compose, Android 9 and later)
 
@@ -35,6 +36,12 @@ cd android
 cp local.properties.example local.properties   # then fill it in
 ./gradlew installDebug
 ```
+
+## Change the website
+
+Edit the files in `website`. There's nothing to build. Vercel puts every branch on its own private preview, and whatever is on `main` goes live at togetherwhere.com.
+
+Invite links look like `togetherwhere.com/join/ABC234`. The page shows the code and a button that opens the app.
 
 ## Set up sign-in
 
