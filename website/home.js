@@ -20,7 +20,7 @@ function draw() {
 function go(to) {
   cancelAnimationFrame(frame);
   buttons.forEach((el) => el.setAttribute('aria-pressed', String(Number(el.dataset.place) === to)));
-  pins.forEach((el) => el.setAttribute('fill', Number(el.dataset.fill[1]) === to ? '#FF5A3D' : '#0B57C9'));
+  pins.forEach((el) => el.setAttribute('fill', Number(el.dataset.fill[1]) === to ? 'var(--trail)' : 'var(--pin)'));
   sizes.forEach((el) => el.setAttribute('transform', Number(el.dataset.transform[1]) === to ? 'scale(1.35)' : 'scale(.9)'));
   const from = at, end = { w: W[to], p: P[to] };
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { at = end; draw(); return; }
