@@ -6,6 +6,7 @@ An iPhone and Android app that helps a group of friends plan a trip: invite ever
 
 - `supabase/migrations`: the database, including the rules on who can see and change what
 - `supabase/tests`: checks for those rules
+- `supabase/functions/matchmaker`: asks Claude for places and things to do
 - `ios`: the iPhone app (SwiftUI, iOS 26 and later)
 - `android`: the Android app (Kotlin and Jetpack Compose, Android 9 and later)
 
@@ -54,6 +55,16 @@ supabase/tests/run_local.sh -h localhost -U postgres
 ```
 
 This drops and recreates a local database called `bunchaway_test`. It never touches the live project.
+
+## Test the matchmaker
+
+You need [Deno](https://deno.com). The tests use a stand-in for Claude, so they cost nothing.
+
+```sh
+cd supabase/functions/matchmaker && deno test --allow-env
+```
+
+The live function needs a Claude API key, saved in Supabase under Edge Functions, then Secrets, as `ANTHROPIC_API_KEY`. Until it is there, the apps say that matching is paused.
 
 ## Secrets
 
