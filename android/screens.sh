@@ -11,6 +11,7 @@ for look in light dark; do
   adb shell cmd uimode night "$night"
   for screen in welcome first trips create join people trip dates place suggest picked allset costs cost settle square account; do
     adb shell am force-stop com.roopesh.bunchaway
+    adb shell am force-stop com.google.android.apps.nexuslauncher   # takes its notice away too
     if [ "$screen" = welcome ]; then
       adb shell am start -W -n com.roopesh.bunchaway/.MainActivity
     else

@@ -267,7 +267,7 @@ fun SuggestScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
                     }
                 }
             }
-            if (clean.isNotEmpty() && (spot == null || typing || isDemo)) Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = palette.card, contentColor = palette.ink, shadowElevation = 6.dp) {
+            if (clean.isNotEmpty() && (spot == null || typing)) Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = palette.card, contentColor = palette.ink, shadowElevation = 6.dp) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp)) {
                     found.forEach { option ->
                         val on = option == spot
