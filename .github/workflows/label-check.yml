@@ -19,7 +19,7 @@ jobs:
       - name: Add an entry for each name, in this test build only
         run: |
           python3 - <<'P'
-          names = ["TGWhere", "Togetherwhere"]
+          names = ["TGWhere", "TogetherWR", "Togetherwhere"]
           one = '''<activity-alias android:name=".L%d" android:targetActivity=".MainActivity" android:exported="true" android:label="%s"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>'''
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p).read()

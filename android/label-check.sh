@@ -11,7 +11,7 @@ at_label() {
     sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/'
 }
 n=0
-for label in "Together Where" "TGWhere" "Togetherwhere"; do
+for label in "Together Where" "TGWhere" "TogetherWR" "Togetherwhere"; do
   adb shell input keyevent HOME; sleep 3
   adb shell input swipe 540 1900 540 500 300; sleep 4
   at=
