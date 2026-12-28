@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+# A newer push makes the older run pointless
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     strategy:
