@@ -38,7 +38,7 @@ struct MatchCard: View {
             }
             HStack(spacing: 10) {
                 Avatars(friends: answered.map { friends[$0.id] }, size: 32, ring: .panel)
-                if !answered.isEmpty { Text("\(answered.count) of \(trip.people.count) in").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted) }
+                if !answered.isEmpty { Text("\(answered.count) of \(trip.people.count) in").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).fixedSize() }
                 Spacer(minLength: 0)
                 if trip.lastSearch(.places)?.isRunning == true {
                     SmallButton(title: "Watch") { open(.searching) }
@@ -215,6 +215,7 @@ struct MatchView: View {
                     let friend = friends[person.id], theirs = trip.answer(person.id)
                     HStack(spacing: 14) {
                         Avatar(friend: friend, size: 46, faded: theirs == nil)
+                            .background(Color.sheet, in: .circle)   // the trail stays hidden behind a pale circle
                             .background(alignment: .top) { TrailPiece(solid: theirs != nil).frame(width: 7, height: 72).offset(y: 23) }
                         VStack(alignment: .leading, spacing: 1) {
                             Text(friend.name).font(.headline)

@@ -196,6 +196,7 @@ extension API {
 extension Store {
     func myAnswer(_ trip: Trip) async throws -> MyAnswer? {
         #if DEBUG
+        if isDemo, UserDefaults.standard.string(forKey: "screen") == "consent" { return MyAnswer(moods: ["Good food", "Nature"], from: "Boston", avoid: "Long drives") }
         if isDemo { return trip.answer("you").map { MyAnswer(moods: $0.moods, from: "Boston") } }
         #endif
         return try await API.myAnswer(trip.id)
