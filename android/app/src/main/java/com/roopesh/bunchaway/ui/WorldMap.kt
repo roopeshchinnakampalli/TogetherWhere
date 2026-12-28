@@ -2,34 +2,49 @@ package com.roopesh.bunchaway.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.BitmapShader
-import android.graphics.Canvas
-import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
-import android.graphics.Shader
-import android.graphics.Typeface
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -44,6 +59,7 @@ import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.tan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -56,13 +72,6 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.expressions.Expression
-import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.SymbolLayer
-import org.maplibre.android.style.sources.GeoJsonSource
-import org.maplibre.geojson.Feature
-import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.Point
 
 /** Something to show on the map. With a cover it's a picture on a pin, without one it's a dot. */
 data class MapPin(
@@ -77,22 +86,19 @@ data class MapPin(
     val lead: Boolean = false,
 )
 
-private const val PINS = "pins"
-var mapTry = ""
-
 /**
  * Our own map of the world. It's drawn from a file inside the app, so it works offline and tells nobody where you look.
  * [top] and [bottom] say how much of it is covered by buttons and by a sheet. Pins are kept in between.
  */
 @Composable
-fun WorldMap(pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, bottom: Dp = 0.dp, zoom: Double = 4.6, tap: (String) -> Unit = {}) {
+fun WorldMap(pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, bottom: Dp = 0.dp, zoom: Double = 4.6, tap: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val colors = palette
-    val onTap by rememberUpdatedState(tap)
     var size by remember { mutableStateOf(IntSize.Zero) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var style by remember { mutableStateOf<Style?>(null) }
+    /** Goes up whenever the map moves, so the pins move along */
+    var moves by remember { mutableIntStateOf(0) }
     val view = remember {
         MapLibre.getInstance(context)
         val options = MapLibreMapOptions.createFromAttributes(context)
@@ -100,61 +106,22 @@ fun WorldMap(pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, 
             .compassEnabled(false).rotateGesturesEnabled(false).tiltGesturesEnabled(false)
             .minZoomPreference(1.0).maxZoomPreference(7.5)
             .foregroundLoadColor(colors.water.toArgb())
-            .textureMode(mapTry != "surface")   // so it fades and moves together with the rest of the screen
+            .textureMode(true)   // so it fades and moves together with the rest of the screen
         MapView(context, options).apply { onCreate(null) }
     }
     FollowLifecycle(view)
 
     LaunchedEffect(view) {
         val ready = suspendCancellableCoroutine { wait -> view.getMapAsync { if (wait.isActive) wait.resume(it) } }
-        ready.addOnMapClickListener { point ->
-            val at = ready.projection.toScreenLocation(point)
-            val hit = ready.queryRenderedFeatures(at, PINS).firstOrNull()?.getStringProperty("id")
-            hit?.let(onTap)
-            hit != null
-        }
+        ready.addOnCameraMoveListener { moves++ }
         map = ready
-        view.addOnDidFinishRenderingFrameListener(MapView.OnDidFinishRenderingFrameListener { full, _, _ -> android.util.Log.i("MapTry", "frame full=$full") })
-        view.addOnStyleImageMissingListener { android.util.Log.i("MapTry", "missing $it") }
     }
     LaunchedEffect(map, colors) {
         val here = map ?: return@LaunchedEffect
-        style = null
         val json = withContext(Dispatchers.IO) {
             mapStyle(context.assets.open("style.json").bufferedReader().use { it.readText() }, "pmtiles://file://${worldFile(context).path}", colors)
         }
-        here.setStyle(Style.Builder().fromJson(json).withImage("ridge", ridge(density, colors.tree))) { style = it }
-    }
-    LaunchedEffect(style, pins) {
-        val now = style ?: return@LaunchedEffect
-        val pictures = withContext(Dispatchers.Default) { pins.map { pinPicture(context, it, density, colors) } }
-        val features = pins.mapIndexed { i, pin ->
-            now.addImage("pin-$i", pictures[i])
-            Feature.fromGeometry(Point.fromLngLat(pin.lon, pin.lat)).apply {
-                addStringProperty("id", pin.id)
-                addStringProperty("image", "pin-$i")
-                addStringProperty("anchor", if (pin.cover == null) "center" else "bottom")
-                addNumberProperty("order", i)
-            }
-        }
-        android.util.Log.i("MapTry", "pins ${pins.size} ${pictures.map { "${it.width}x${it.height}" }} loaded ${now.isFullyLoaded} layers ${now.layers.map { it.id }} image ${now.getImage("pin-0")?.width}")
-        if (mapTry == "circle") now.addLayer(org.maplibre.android.style.layers.CircleLayer("c", PINS).withProperties(PropertyFactory.circleRadius(12f)))
-        val all = FeatureCollection.fromFeatures(features)
-        val source = now.getSourceAs<GeoJsonSource>(PINS)
-        if (source != null) {
-            source.setGeoJson(all)
-        } else {
-            now.addSource(GeoJsonSource(PINS, all))
-            now.addLayer(
-                SymbolLayer(PINS, PINS).withProperties(
-                    PropertyFactory.iconImage(Expression.get("image")),
-                    PropertyFactory.iconAnchor(Expression.get("anchor")),
-                    PropertyFactory.symbolSortKey(Expression.get("order")),
-                    PropertyFactory.iconAllowOverlap(true),
-                    PropertyFactory.iconIgnorePlacement(true),
-                ),
-            )
-        }
+        here.setStyle(Style.Builder().fromJson(json).withImage("ridge", ridge(density, colors.tree)))
     }
     LaunchedEffect(map, pins, top, bottom, size) {
         val here = map ?: return@LaunchedEffect
@@ -167,9 +134,55 @@ fun WorldMap(pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, 
                     .padding(0.0, (top.value + 50.0) * density, 0.0, (bottom.value + 24.0) * density).build(),
             ),
         )
+        moves++
     }
-    val spoken = if (pins.isEmpty()) "Map" else "Map with " + pins.joinToString { it.name }
-    AndroidView({ view }, modifier.onSizeChanged { size = it }.clearAndSetSemantics { contentDescription = spoken })
+    // The pins are drawn over the map, not by it: TalkBack can read them, and they look the same on every phone
+    Box(modifier.clipToBounds().onSizeChanged { size = it }) {
+        AndroidView({ view }, Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = "Map" })
+        map?.let { here ->
+            pins.forEach { pin ->
+                key(pin.id) {
+                    PinView(
+                        pin,
+                        Modifier.layout { measurable, constraints ->
+                            val picture = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                            layout(picture.width, picture.height) {
+                                if (moves > 0) {
+                                    val spot = here.projection.toScreenLocation(LatLng(pin.lat, pin.lon))
+                                    // The tip of a pin marks the spot, and so does the middle of a dot
+                                    val above = if (pin.cover == null) picture.height / 2 else picture.height
+                                    picture.place(spot.x.roundToInt() - picture.width / 2, spot.y.roundToInt() - above)
+                                }
+                            }
+                        }.then(if (tap == null) Modifier else Modifier.clip(CircleShape).clickable { tap(pin.id) }),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinView(pin: MapPin, modifier: Modifier) {
+    val color = if (pin.lead) palette.trail else palette.pin
+    val spoken = modifier.semantics(mergeDescendants = true) { contentDescription = pin.name }
+    if (pin.cover == null) {
+        Box(spoken.padding(15.dp).size(18.dp).shadow(3.dp, CircleShape).background(Color.White, CircleShape).border(5.dp, palette.trail, CircleShape))
+        return
+    }
+    Box(spoken.size(pin.size, pin.size + 13.dp)) {
+        Canvas(Modifier.align(Alignment.BottomCenter).size(24.dp, 16.dp)) {
+            drawPath(Path().apply { lineTo(size.width, 0f); lineTo(size.width / 2, size.height); close() }, color)
+        }
+        Picture(pin.cover, Modifier.size(pin.size).shadow(5.dp, CircleShape).background(color).padding(4.dp).clip(CircleShape))
+        if (pin.number != null) {
+            Surface(Modifier.align(Alignment.TopEnd).offset(8.dp, (-6).dp), shape = CircleShape, color = palette.card, contentColor = palette.ink, shadowElevation = 2.dp) {
+                Box(Modifier.defaultMinSize(26.dp, 26.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                    Text("${pin.number}", fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -228,7 +241,7 @@ private fun Color.hex() = "#%06X".format(toArgb() and 0xFFFFFF)
 private fun worldFile(context: Context): File {
     val file = File(context.filesDir, "world.pmtiles")
     val updated = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-    synchronized(PINS) {
+    synchronized(MapPin::class) {
         if (!file.exists() || file.lastModified() < updated) {
             val half = File(context.filesDir, "world.part")
             context.assets.open("world.pmtiles").use { from -> half.outputStream().use(from::copyTo) }
@@ -238,58 +251,15 @@ private fun worldFile(context: Context): File {
     return file
 }
 
-// Pictures for the map, which it needs as bitmaps
-
-private fun bitmap(width: Float, height: Float, density: Float, draw: Canvas.() -> Unit): Bitmap =
-    Bitmap.createBitmap((width * density).toInt(), (height * density).toInt(), Bitmap.Config.ARGB_8888).apply {
+/** Two small mountains, which the map needs as a bitmap */
+private fun ridge(density: Float, color: Color): Bitmap =
+    Bitmap.createBitmap((34 * density).toInt(), (22 * density).toInt(), Bitmap.Config.ARGB_8888).apply {
         this.density = (160 * density).toInt()
-        Canvas(this).apply { scale(density, density); draw() }
-    }
-
-/** Two small mountains */
-private fun ridge(density: Float, color: Color): Bitmap = bitmap(34f, 22f, density) {
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() }
-    for ((x, y, scale) in listOf(Triple(11f, 11f, 1f), Triple(23f, 15f, 0.75f))) {
-        drawPath(Path().apply { moveTo(x - 9 * scale, y + 6 * scale); lineTo(x, y - 7 * scale); lineTo(x + 9 * scale, y + 6 * scale); close() }, paint)
-    }
-}
-
-private fun pinPicture(context: Context, pin: MapPin, density: Float, colors: Palette): Bitmap {
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    if (pin.cover == null) return bitmap(26f, 26f, density) {
-        paint.color = colors.trail.toArgb()
-        paint.setShadowLayer(3f, 0f, 2f, 0x4D000000)
-        drawCircle(13f, 13f, 9f, paint)
-        paint.clearShadowLayer()
-        paint.color = android.graphics.Color.WHITE
-        drawCircle(13f, 13f, 4f, paint)
-    }
-    val room = 10f
-    val size = pin.size.value
-    val middle = room + size / 2
-    val color = (if (pin.lead) colors.trail else colors.pin).toArgb()
-    val photo = BitmapFactory.decodeResource(context.resources, pin.cover.image, BitmapFactory.Options().apply { inScaled = false })
-    return bitmap(size + 2 * room, size + room + 13, density) {
-        paint.color = color
-        drawPath(Path().apply { moveTo(middle - 12, room + size - 3); lineTo(middle + 12, room + size - 3); lineTo(middle, room + size + 13); close() }, paint)
-        paint.setShadowLayer(5f, 0f, 3f, 0x4D000000)
-        drawCircle(middle, middle, size / 2, paint)
-        paint.clearShadowLayer()
-        val inside = size - 8
-        val scale = inside / min(photo.width, photo.height)
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        fill.shader = BitmapShader(photo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-            setLocalMatrix(Matrix().apply { setScale(scale, scale); postTranslate(middle - photo.width * scale / 2, middle - photo.height * scale / 2) })
-        }
-        drawCircle(middle, middle, inside / 2, fill)
-        if (pin.number != null) {
-            val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = colors.ink.toArgb(); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
-            val half = max(13f, words.measureText("${pin.number}") / 2 + 6)
-            val x = room + size + 8 - half
-            paint.color = colors.card.toArgb()
-            paint.setShadowLayer(2f, 0f, 1f, 0x4D000000)
-            drawRoundRect(RectF(x - half, 2f, x + half, 28f), 13f, 13f, paint)
-            drawText("${pin.number}", x, 20.3f, words)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() }
+        android.graphics.Canvas(this).run {
+            scale(density, density)
+            for ((x, y, scale) in listOf(Triple(11f, 11f, 1f), Triple(23f, 15f, 0.75f))) {
+                drawPath(android.graphics.Path().apply { moveTo(x - 9 * scale, y + 6 * scale); lineTo(x, y - 7 * scale); lineTo(x + 9 * scale, y + 6 * scale); close() }, paint)
+            }
         }
     }
-}

@@ -268,7 +268,7 @@ fun PanelPage(cover: Cover? = null, content: @Composable ColumnScope.() -> Unit)
 
 /** A map you can move, with a sheet at the bottom that is as tall as it needs to be. */
 @Composable
-fun MapPage(pins: List<MapPin>, zoom: Double = 4.6, tap: (String) -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+fun MapPage(pins: List<MapPin>, zoom: Double = 4.6, tap: ((String) -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         var covered by remember { mutableStateOf(0.dp) }
         val density = LocalDensity.current

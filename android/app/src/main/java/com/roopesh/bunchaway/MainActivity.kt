@@ -16,7 +16,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) readInvite(intent)
-        com.roopesh.bunchaway.ui.mapTry = intent.getStringExtra("try").orEmpty()
         if (BuildConfig.DEBUG) intent.getStringExtra("demo")?.let(app::showDemo)
         setContent { BunchawayTheme { BunchawayApp(app) } }
     }
