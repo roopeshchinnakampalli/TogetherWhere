@@ -20,7 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Make the Xcode project
-        run: brew install xcodegen && xcodegen
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen"
       - name: Pick a simulator
         run: |
           xcodebuild -version
