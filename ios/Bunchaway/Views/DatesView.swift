@@ -16,17 +16,15 @@ struct DatesView: View {
 
     var body: some View {
         let iOrganize = me.role == "organizer"
-        ScrollView {
+        PanelPage {
             VStack(alignment: .leading, spacing: 14) {
-                Text("When are you free?").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                Text("Tap the days that work for you. Each color is one friend.").foregroundStyle(Color.muted)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), alignment: .leading)], alignment: .leading, spacing: 6) {
-                    ForEach(friends.here) { friend in
-                        HStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 3).fill(friend.color).frame(width: 12, height: 12)
-                            Text(friend.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("When are you free?").heading()
+                    Text("Tap the days that work for you.").foregroundStyle(Color.muted)
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { names }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), alignment: .leading)], alignment: .leading, spacing: 6) { names }
                 }
                 HStack(spacing: 0) {
                     Text(Day.date(month), format: .dateTime.month(.wide).year()).font(.title3.weight(.semibold))
@@ -34,7 +32,7 @@ struct DatesView: View {
                     Button("Earlier month", systemImage: "chevron.left") { move(-1) }.frame(width: 44, height: 44).disabled(month <= today)
                     Button("Later month", systemImage: "chevron.right") { move(1) }.frame(width: 44, height: 44)
                 }
-                .labelStyle(.iconOnly).padding(.top, 4)
+                .labelStyle(.iconOnly).foregroundStyle(Color.ink).padding(.top, 4)
                 calendar
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -48,10 +46,17 @@ struct DatesView: View {
                 }
                 .padding(.top, 6)
             }
-            .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.bottom, 24)
         }
-        .background(.white)
         .sheet(isPresented: $choosing) { ChooseDates(trip: trip, sums: sums) }
+    }
+
+    private var names: some View {
+        ForEach(friends.here) { friend in
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 3).fill(friend.color).frame(width: 12, height: 12)
+                Text(friend.name).font(.subheadline.weight(.medium)).lineLimit(1)
+            }
+        }
     }
 
     private func move(_ months: Int) {
@@ -92,13 +97,13 @@ struct DatesView: View {
         let right: CGFloat = !inTrip || day == last || column == 6 ? 14 : 0
         return Button { store.toggleDay(trip, me, day) } label: {
             VStack {
-                Text("\(Day.number(day))").font(.system(size: 17, weight: .semibold)).foregroundStyle(inTrip ? .white : Color.ink)
+                Text("\(Day.number(day))").font(.system(size: 17, weight: .semibold)).foregroundStyle(inTrip ? Color.white : .ink)
                 Spacer(minLength: 0)
-                Strap(friends: friends.here, on: { free.contains($0) }, off: inTrip ? Color(0x3D586A) : .notYet, gap: 1).frame(height: 10)
+                Strap(friends: friends.here, on: { free.contains($0) }, off: inTrip ? Color.white.opacity(0.28) : .notYet, gap: 1).frame(height: 10)
             }
             .padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 8)
             .frame(height: 56).opacity(past ? 0.4 : 1)
-            .background(inTrip ? Color.ink : mine ? Color(0xFFF0C2) : .clear,
+            .background(inTrip ? Color.chosen : .clear,
                         in: .rect(topLeadingRadius: left, bottomLeadingRadius: left, bottomTrailingRadius: right, topTrailingRadius: right))
             .contentShape(.rect)
         }

@@ -32,6 +32,24 @@ data class Trip(
     val start: LocalDate? get() = startDate?.let(LocalDate::parse)
     val place: Place? get() = places.firstOrNull { it.id == placeId }
 
+    // What's decided: who's coming, the dates, the place and the costs
+    val peopleSet: Boolean get() = people.size > 1
+    val datesSet: Boolean get() = startDate != null
+    val placeSet: Boolean get() = place != null
+
+    /** Somebody added a cost, and nobody owes anybody */
+    val costsSet: Boolean get() {
+        val net = mutableMapOf<String, Long>()
+        fun add(who: String, cents: Long) { net[who] = (net[who] ?: 0) + cents }
+        costs.forEach { cost ->
+            add(cost.paidBy, cost.amountCents)
+            cost.shares.forEach { add(it.memberId, -it.cents) }
+        }
+        payments.forEach { add(it.from, it.amountCents); add(it.to, -it.amountCents) }
+        return costs.isNotEmpty() && net.values.all { it == 0L }
+    }
+    val setCount: Int get() = listOf(peopleSet, datesSet, placeSet, costsSet).count { it }
+
     fun me(userId: String?): Member? = people.firstOrNull { it.userId == userId }
     fun member(id: String): Member? = everyone.firstOrNull { it.id == id }
 }
@@ -59,7 +77,16 @@ data class Place(
     @SerialName("suggested_by") val suggestedBy: String,
     @SerialName("created_at") val createdAt: String = "",
     val votes: List<Vote> = emptyList(),
+    // Only places picked from the search have these
+    val region: String? = null,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val cover: String? = null,
 )
+
+/** A place from the search */
+@Serializable
+data class Spot(val id: Long, val name: String, val region: String, val lat: Double, val lon: Double, val cover: String)
 
 @Serializable
 data class Vote(@SerialName("member_id") val memberId: String)

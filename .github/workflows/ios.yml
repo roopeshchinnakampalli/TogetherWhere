@@ -11,16 +11,28 @@ on:
 permissions:
   contents: write
 
+# A newer push makes the older run pointless
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, macos-26-intel]   # GitHub is often short of the first, and the second is slow
+    runs-on: ${{ matrix.mac }}
     defaults:
       run:
         working-directory: ios
     steps:
       - uses: actions/checkout@v5
       - name: Make the Xcode project
-        run: brew install xcodegen && xcodegen
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen"
       - name: Pick a simulator
         run: |
           xcodebuild -version
@@ -30,19 +42,28 @@ jobs:
           print(next((d for d in found if d['name'] == 'iPhone 17'), found[-1])['udid'])")
           echo "SIM=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
-      - name: Build and test
+      - name: Build
         run: |
           set -o pipefail
-          xcodebuild test -project Bunchaway.xcodeproj -scheme Bunchaway -destination "id=$SIM" \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: .*Bunchaway/|Test Case|TEST|BUILD|Executed" 
+          xcodebuild build-for-testing -project Bunchaway.xcodeproj -scheme Bunchaway -destination "id=$SIM" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E "error:|warning: .*Bunchaway/|BUILD"
+      - name: Test
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project Bunchaway.xcodeproj -scheme Bunchaway -destination "id=$SIM" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E "error:|Test Case|TEST|Executed"
       - name: Pictures of each screen, with the sample trip
         run: |
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/Bunchaway.app
           mkdir -p shots
-          for screen in welcome trips create join people trip dates places costs cost settle account; do
+          for look in light dark; do
+          xcrun simctl ui "$SIM" appearance "$look"
+          for screen in welcome first trips create join people trip dates places suggest picked allset costs cost settle square account; do
             demo=-demo; [ "$screen" = welcome ] && demo=
             xcrun simctl launch --terminate-running-process "$SIM" com.roopesh.bunchaway $demo -screen "$screen"
             sleep 5
+            [ "$look" = dark ] && screen="dark-$screen"
             xcrun simctl io "$SIM" screenshot "shots/$screen.png"
             # A picture this small is a blank screen: say what the app is doing, then look again
             if [ "$(stat -f%z "shots/$screen.png")" -lt 100000 ]; then
@@ -52,6 +73,7 @@ jobs:
               xcrun simctl io "$SIM" screenshot "shots/$screen.png"
               echo "SIZE $screen $(stat -f%z "shots/$screen.png")"
             fi
+          done
           done
       - name: Save the pictures to the iphone-screens branch
         working-directory: ios/shots

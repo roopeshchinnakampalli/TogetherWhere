@@ -31,6 +31,7 @@ final class Store {
         if ProcessInfo.processInfo.arguments.contains("-demo") {
             isDemo = true
             (userId, name, trips, sums) = Demo.everything
+            if UserDefaults.standard.string(forKey: "screen") == "first" { trips = [] }
             access = .signedIn
             return
         }
@@ -145,7 +146,16 @@ final class Store {
 
     // MARK: Places
 
-    func addPlace(_ trip: Trip, _ name: String) { change(trip) { _ in } save: { try await API.addPlace(trip.id, name) } }
+    func addPlace(_ trip: Trip, _ name: String, spot: Spot? = nil) {
+        change(trip) { _ in } save: { try await API.addPlace(trip.id, name, spot: spot?.id) }
+    }
+
+    func searchSpots(_ query: String) async throws -> [Spot] {
+        #if DEBUG
+        if isDemo { return Demo.spots.filter { $0.name.lowercased().hasPrefix(query.lowercased()) } }
+        #endif
+        return try await API.searchSpots(query)
+    }
 
     func deletePlace(_ trip: Trip, _ place: Place) {
         change(trip) { trip in

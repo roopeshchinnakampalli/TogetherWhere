@@ -9,6 +9,9 @@ packages:
   Supabase:
     url: https://github.com/supabase/supabase-swift
     from: 2.55.8
+  MapLibre:
+    url: https://github.com/maplibre/maplibre-gl-native-distribution
+    from: 7.1.0
 targets:
   Bunchaway:
     type: application
@@ -22,6 +25,7 @@ targets:
       Release: Bunchaway/Config/App.xcconfig
     dependencies:
       - package: Supabase
+      - package: MapLibre
     entitlements:
       path: Bunchaway/Bunchaway.entitlements
       properties:

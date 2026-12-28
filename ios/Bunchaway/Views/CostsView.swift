@@ -1,19 +1,5 @@
 import SwiftUI
 
-/// The trip's cover fading into the page, behind the costs
-private struct SoftTop: View {
-    let trip: Trip
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Picture(name: Cover.of(trip.cover).soft).frame(height: 340)
-                .overlay { LinearGradient(colors: [Color.mist.opacity(0.4), Color.mist.opacity(0.7), .mist], startPoint: .top, endPoint: .bottom) }
-            Color.mist
-        }
-        .ignoresSafeArea()
-    }
-}
-
 struct CostsView: View {
     @Environment(Store.self) private var store
     let trip: Trip
@@ -26,35 +12,22 @@ struct CostsView: View {
 
     var body: some View {
         let mine = sums.balances.first { $0.memberId == me.id }?.cents ?? 0
-        ScrollView {
-            VStack(spacing: 16) {
-                VStack(spacing: 0) {
-                    Text(trip.balanceWords(mine)).font(.body.weight(.medium))
-                    Text(money(abs(mine), trip.currency)).font(.system(size: 60, weight: .bold)).tracking(-2).lineLimit(1).minimumScaleFactor(0.5)
+        PanelPage {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(trip.balanceWords(mine)).foregroundStyle(Color.muted)
+                    Text(money(abs(mine), trip.currency)).font(.system(size: 46, weight: .bold)).tracking(-1.6).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
                 }
-                .foregroundStyle(Color.ink)
-                if trip.costs.isEmpty {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text("Add the first thing someone paid for. Everyone's share is worked out for you.").foregroundStyle(Color.muted)
-                        BigButton(title: "Add a cost", action: add)
-                    }
-                    .padding(22).card()
-                } else {
-                    balances
-                    list
-                }
+                Spacer(minLength: 8)
+                if !trip.costs.isEmpty || !trip.payments.isEmpty { SmallButton(title: "Settle up", action: settle) }
             }
-            .padding(.horizontal, 16).padding(.bottom, 24)
-        }
-        .background { SoftTop(trip: trip) }
-        .safeAreaInset(edge: .bottom) {
-            if !trip.costs.isEmpty || !trip.payments.isEmpty {
-                let count = sums.settlements.count
-                NextStep {
-                    Text(count == 0 ? "Everyone is square" : "\(plural(count, "payment")) \(count == 1 ? "settles" : "settle") it all")
-                        .font(.headline).foregroundStyle(Color.ink).frame(maxWidth: .infinity, alignment: .leading)
-                    SmallButton(title: "Settle up", action: settle)
-                }
+            if trip.costs.isEmpty {
+                Text("Add the first thing someone paid for. Everyone's share is worked out for you.").foregroundStyle(Color.muted)
+                BigButton(title: "Add a cost", action: add)
+            } else {
+                balances
+                Text("Shared costs").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                list
             }
         }
         .sheet(item: $opened) { CostSheet(trip: trip, cost: $0, friends: friends, me: me) }
@@ -63,7 +36,6 @@ struct CostsView: View {
     private var balances: some View {
         let most = CGFloat(max(1, sums.balances.map { abs($0.cents) }.max() ?? 1))
         return VStack(spacing: 14) {
-            HStack { Text("Owes"); Spacer(); Text("Gets back") }.font(.footnote).foregroundStyle(Color.muted).padding(.leading, 48)
             ForEach(sums.balances, id: \.memberId) { balance in
                 let friend = friends[balance.memberId]
                 HStack(spacing: 12) {
@@ -79,22 +51,17 @@ struct CostsView: View {
                             let half = area.size.width / 2
                             let bar = half * CGFloat(abs(balance.cents)) / most
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Color.fill)
-                                UnevenRoundedRectangle(
-                                    topLeadingRadius: balance.cents < 0 ? 5 : 0, bottomLeadingRadius: balance.cents < 0 ? 5 : 0,
-                                    bottomTrailingRadius: balance.cents < 0 ? 0 : 5, topTrailingRadius: balance.cents < 0 ? 0 : 5
-                                )
-                                .fill(friend.color).frame(width: bar).offset(x: balance.cents < 0 ? half - bar : half)
-                                Rectangle().fill(Color(0xA9B9C5)).frame(width: 1).offset(x: half)
+                                Capsule().fill(Color.track)
+                                Capsule().fill(friend.color).frame(width: bar).offset(x: balance.cents < 0 ? half - bar : half)
                             }
                         }
-                        .frame(height: 10).accessibilityHidden(true)
+                        .frame(height: 8).accessibilityHidden(true)
                     }
                 }
                 .accessibilityElement(children: .combine)
             }
         }
-        .foregroundStyle(Color.ink).padding(18).card()
+        .padding(.horizontal, 16).padding(.vertical, 14).panel()
     }
 
     private var list: some View {
@@ -104,7 +71,7 @@ struct CostsView: View {
                 let share = cost.shares.first { $0.memberId == me.id }?.cents
                 Button { opened = cost } label: {
                     HStack(spacing: 14) {
-                        Avatar(friend: payer, size: 42)
+                        Avatar(friend: payer, size: 38)
                         VStack(alignment: .leading) {
                             Text(cost.what).font(.headline).lineLimit(2)
                             Text("\(payer.name) paid").font(.subheadline).foregroundStyle(Color.muted)
@@ -116,12 +83,12 @@ struct CostsView: View {
                         }
                         .monospacedDigit()
                     }
-                    .foregroundStyle(Color.ink).multilineTextAlignment(.leading).frame(minHeight: 72).contentShape(.rect)
+                    .foregroundStyle(Color.ink).multilineTextAlignment(.leading).frame(minHeight: 58).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 6).card()
+        .padding(.top, -8)
     }
 }
 
@@ -167,48 +134,48 @@ struct AddCostView: View {
         let split = friends.here.filter { !leftOut.contains($0.id) }
         let cents = parseCents(amount)
         let shares = Dictionary(uniqueKeysWithValues: zip(split.map(\.id), evenShares(cents ?? 0, split.count)))
+        let each = split.count > 1 ? cents.map { $0 % split.count == 0 ? ", \(money($0 / split.count, trip.currency)) each" : "" } ?? "" : ""
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    VStack(spacing: 0) {
-                        Text("Amount in \(trip.currency)").font(.subheadline.weight(.semibold))
-                        TextField("", text: $amount, prompt: Text("0.00").foregroundStyle(Color.muted.opacity(0.6)))
-                            .font(.system(size: 66, weight: .bold)).multilineTextAlignment(.center).keyboardType(.decimalPad)
-                            .accessibilityLabel("Amount")
-                            .onChange(of: amount) { old, new in
-                                if new.wholeMatch(of: /\d{0,6}([.,]\d{0,2})?/) == nil { amount = old }
-                                problem = nil
-                            }
-                    }
-                    VStack(alignment: .leading, spacing: 20) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("What was it for?").font(.headline)
-                            TextField("Groceries", text: $what).submitLabel(.done)
-                                .padding(.horizontal, 18).frame(height: 52).background(Color.fill, in: .rect(cornerRadius: 18))
-                                .onChange(of: what) { what = String(what.prefix(60)); problem = nil }
-                        }
-                        Text("Who paid?").font(.headline)
-                        picker(on: { $0.id == payer ?? me.id }, note: { _ in nil }) { payer = $0.id }
-                        Text(split.isEmpty ? "Pick at least one person" : split.count == 1 ? "All of it is for 1 person" : "Split evenly between \(split.count) people").font(.headline)
-                        picker(on: { !leftOut.contains($0.id) }, note: { friend in
-                            leftOut.contains(friend.id) ? "Not in" : cents == nil ? "In" : money(shares[friend.id] ?? 0, trip.currency)
-                        }) { friend in
-                            if leftOut.remove(friend.id) == nil { leftOut.insert(friend.id) }
+            PanelPage {
+                Text("Add a cost").heading()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Amount in \(trip.currency)").font(.headline)
+                    TextField("", text: $amount, prompt: Text("0.00").foregroundStyle(Color.muted.opacity(0.6)))
+                        .font(.system(size: 56, weight: .bold)).tracking(-2).keyboardType(.decimalPad)
+                        .accessibilityLabel("Amount")
+                        .onChange(of: amount) { old, new in
+                            if new.wholeMatch(of: /\d{0,6}([.,]\d{0,2})?/) == nil { amount = old }
                             problem = nil
                         }
-                        if let problem { Text(problem).font(.subheadline.weight(.semibold)).foregroundStyle(Color.danger).frame(maxWidth: .infinity) }
-                        BigButton(title: "Add cost", busy: store.busy) { save(cents, split.map(\.id)) }
-                    }
-                    .padding(20).card(34)
+                    Capsule().fill(Color.trail).frame(height: 3)
                 }
-                .foregroundStyle(Color.ink).padding(12)
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("What was it for?").font(.headline)
+                    TextField("What was it for?", text: $what, prompt: Text("Groceries")).submitLabel(.done).modifier(Field())
+                        .onChange(of: what) { what = String(what.prefix(60)); problem = nil }
+                }
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("Who paid?").font(.headline)
+                    picker(on: { $0.id == payer ?? me.id }, note: { _ in nil }) { payer = $0.id }
+                }
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(split.isEmpty ? "Pick at least one person" : split.count == 1 ? "All of it is for 1 person" : "Split evenly between \(split.count)\(each)").font(.headline)
+                    picker(on: { !leftOut.contains($0.id) }, note: { friend in
+                        leftOut.contains(friend.id) ? "Not in" : cents == nil || !each.isEmpty ? nil : money(shares[friend.id] ?? 0, trip.currency)
+                    }) { friend in
+                        if leftOut.remove(friend.id) == nil { leftOut.insert(friend.id) }
+                        problem = nil
+                    }
+                }
+                if let problem { Text(problem).font(.subheadline.weight(.semibold)).foregroundStyle(Color.danger) }
+                BigButton(title: "Add cost", busy: store.busy) { save(cents, split.map(\.id)) }
             }
-            .scrollDismissesKeyboard(.interactively)
-            .background { SoftTop(trip: trip) }
-            .navigationTitle("Add a cost").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
         }
         .overlay(alignment: .top) { SheetNotice() }
+        #if DEBUG
+        .onAppear { if UserDefaults.standard.string(forKey: "screen") == "cost" { (amount, what) = ("84.00", "Groceries") } }
+        #endif
     }
 
     private func save(_ cents: Int?, _ split: [String]) {
@@ -225,9 +192,9 @@ struct AddCostView: View {
                 let chosen = on(friend)
                 Button { tap(friend) } label: {
                     VStack(spacing: 3) {
-                        Avatar(friend: friend, size: 46).opacity(chosen ? 1 : 0.55).padding(5)
-                            .overlay { if chosen { Circle().strokeBorder(Color.lagoon, lineWidth: 3) } }
-                        Text(friend.name).font(.footnote.weight(chosen ? .semibold : .medium)).lineLimit(1)
+                        Avatar(friend: friend, size: 46, faded: !chosen).padding(6)
+                            .overlay { if chosen { Circle().strokeBorder(Color.trail, lineWidth: 3) } }
+                        Text(friend.name).font(.footnote.weight(chosen ? .semibold : .regular)).foregroundStyle(chosen ? Color.ink : .muted).lineLimit(1)
                         if let note = note(friend) { Text(note).font(.caption).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.7) }
                     }
                     .frame(maxWidth: .infinity).contentShape(.rect)
@@ -246,56 +213,45 @@ struct SettleView: View {
         let friends = Friends(trip, me: store.userId)
         let sums = store.sums[trip.id] ?? TripSums()
         if let me = trip.me(store.userId) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Settle up").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                        Text("Pay each other however you like, then tick it off here. Bunchaway doesn't move any money.").foregroundStyle(Color(0x30475A))
-                    }
-                    .padding(.horizontal, 4)
-                    ForEach(sums.settlements, id: \.self) { payment in row(payment, friends[payment.from], friends[payment.to], me) }
-                    if sums.settlements.isEmpty {
-                        ZStack(alignment: .bottomLeading) {
-                            Picture(name: Cover.of(trip.cover).image)
-                            Scrim()
-                            VStack(alignment: .leading) {
-                                Text("All settled up").font(.system(size: 32, weight: .bold))
-                                Text("Nobody owes anybody anything.")
-                            }
-                            .foregroundStyle(.white).padding(24)
-                        }
-                        .frame(height: 320).clipShape(.rect(cornerRadius: 36))
-                    }
-                    if !trip.payments.isEmpty { paid(friends, me) }
+            PanelPage {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(sums.settlements.isEmpty ? "All settled up" : "Settle up").heading()
+                    Text(sums.settlements.isEmpty ? "Nobody owes anybody anything." : "Pay each other however you like, then mark it paid here. Bunchaway never moves money.").foregroundStyle(Color.muted)
                 }
-                .foregroundStyle(Color.ink).padding(.horizontal, 16).padding(.bottom, 24)
+                if sums.settlements.isEmpty {
+                    Picture(cover: .of(trip.cover)).frame(height: 220).clipShape(.rect(cornerRadius: 24))
+                } else {
+                    VStack(spacing: 12) {
+                        ForEach(sums.settlements, id: \.self) { payment in row(payment, friends[payment.from], friends[payment.to], me) }
+                    }
+                }
+                if !trip.payments.isEmpty { paid(friends, me) }
             }
-            .background { SoftTop(trip: trip) }
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 
     private func row(_ payment: Settlement, _ from: Friend, _ to: Friend, _ me: Member) -> some View {
         HStack(spacing: 14) {
-            HStack(spacing: 6) {
-                Avatar(friend: from, size: 42)
-                Image(systemName: "arrow.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
-                Avatar(friend: to, size: 42)
+            HStack(spacing: 0) {
+                Avatar(friend: from, size: 44)
+                Path(drawing: "M 5 4 L 21 4").stroke(Color.trail, style: StrokeStyle(lineWidth: 5, lineCap: .round, dash: [0.5, 8])).frame(width: 24, height: 8)
+                Avatar(friend: to, size: 44)
             }
             .accessibilityHidden(true)
             VStack(alignment: .leading) {
-                Text(money(payment.amountCents, trip.currency)).font(.title2.bold())
+                Text(money(payment.amountCents, trip.currency)).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7)
                 Text(from.isMe ? "You pay \(to.name)" : "\(from.name) pays \(to.isMe ? "you" : to.name)").font(.subheadline).foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
-            Button("Mark \(from.name) to \(to.name) as paid", systemImage: "checkmark") { store.markPaid(trip, payment, me) }
-                .labelStyle(.iconOnly).font(.headline).foregroundStyle(.white).frame(width: 46, height: 46).background(Color.lagoon, in: .circle)
+            SmallButton(title: "Paid") { store.markPaid(trip, payment, me) }.accessibilityLabel("Mark \(from.name) to \(to.name) as paid")
         }
-        .padding(.horizontal, 18).padding(.vertical, 16).card()
+        .padding(16).panel()
     }
 
     private func paid(_ friends: Friends, _ me: Member) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Paid").font(.title3.weight(.semibold))
+            Text("Paid").font(.title3.bold())
             ForEach(trip.payments.sorted { $0.createdAt > $1.createdAt }) { payment in
                 let to = friends[payment.to]
                 HStack {
@@ -311,6 +267,6 @@ struct SettleView: View {
                 .frame(minHeight: 56)
             }
         }
-        .padding(18).card()
+        .padding(18).panel()
     }
 }

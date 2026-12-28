@@ -1,118 +1,231 @@
 import SwiftUI
 
+extension Place {
+    /// Maps finds the place by its name, which works better than a dot in the middle of it
+    var mapsLink: URL {
+        var link = URLComponents(string: "https://maps.apple.com/")!
+        link.queryItems = [URLQueryItem(name: "q", value: [name, region].compactMap(\.self).joined(separator: ", "))]
+        return link.url!
+    }
+
+    func pin(in trip: Trip, number: Int? = nil, size: CGFloat, lead: Bool) -> MapPin? {
+        guard let lat, let lon else { return nil }
+        return MapPin(id: id, name: name, lat: lat, lon: lon, cover: .of(cover ?? trip.cover), number: number, size: size, lead: lead)
+    }
+}
+
 struct PlacesView: View {
     @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
     let trip: Trip
     let friends: Friends
     let me: Member
-    @State private var suggestion = ""
+    let suggest: () -> Void
 
     private var iOrganize: Bool { me.role == "organizer" }
 
     var body: some View {
-        let places = store.visiblePlaces(trip)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Where to?").font(.largeTitle.bold()).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
-                    Text(places.isEmpty ? "No places yet. Suggest the first one." : "Vote for every place you'd be happy with.").foregroundStyle(Color.muted)
-                }
-                .padding(.horizontal, 4)
-                ForEach(places) { card($0) }
-                HStack {
-                    TextField("Suggest a place", text: $suggestion).textInputAutocapitalization(.words).submitLabel(.done).onSubmit(add)
-                        .onChange(of: suggestion) { suggestion = String(suggestion.prefix(60)) }
-                        .padding(.leading, 16)
-                    Button("Add this place", systemImage: "plus", action: add)
-                        .labelStyle(.iconOnly).font(.title3.weight(.semibold)).foregroundStyle(Color.ink)
-                        .frame(width: 44, height: 44).background(Color(0xE3EBF1), in: .circle)
-                }
-                .padding(8).card()
-            }
-            .padding(.horizontal, 16).padding(.bottom, 24)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .background(Color.mist)
-        .safeAreaInset(edge: .bottom) { nextStep(places) }
+        if let place = trip.place { picked(place) } else { voting }
     }
 
-    private func add() {
-        let name = suggestion.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        store.addPlace(trip, name)
-        suggestion = ""
-    }
+    // MARK: Picked
 
-    @ViewBuilder private func nextStep(_ places: [Place]) -> some View {
-        let ranked = places.sorted { $0.votes.count > $1.votes.count }
-        let who = trip.organizerName(friends)
-        if let chosen = trip.place {
-            NextStep {
-                words(chosen.name, "\(who) picked the place")
-                if iOrganize { SmallButton(title: "Change") { store.setPlace(trip, nil) } }
-            }
-        } else if let lead = ranked.first, !lead.votes.isEmpty, ranked.count == 1 || lead.votes.count > ranked[1].votes.count {
-            let votes = plural(lead.votes.count, "vote")
-            NextStep {
-                words("\(lead.name) is ahead", iOrganize ? votes : "\(votes). \(who) picks the final place.")
-                if iOrganize { SmallButton(title: "Pick this") { store.setPlace(trip, lead) } }
-            }
-        }
-    }
-
-    private func words(_ title: String, _ note: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.headline).foregroundStyle(Color.ink).lineLimit(1)
-            Text(note).font(.subheadline).foregroundStyle(Color(0x30475A))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func card(_ place: Place) -> some View {
-        let voted = place.votes.contains { $0.memberId == me.id }
-        let by = friends[place.suggestedBy]
-        return ZStack(alignment: .bottom) {
-            Picture(name: Cover.of(trip.cover).image)
-            Scrim(from: 0.2, strength: 0.78)
-            HStack(alignment: .bottom, spacing: 10) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(place.name).font(.system(size: 28, weight: .bold)).tracking(-0.6).lineLimit(2)
-                    Text(by.isMe ? "Your suggestion" : "\(by.name)'s suggestion").font(.subheadline)
+    private func picked(_ place: Place) -> some View {
+        MapPage(pins: [place.pin(in: trip, size: 78, lead: true)].compactMap(\.self)) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(place.name) it is").heading()
+                    if let region = place.region { Text(region).foregroundStyle(Color.muted) }
                 }
                 Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 6) {
-                    Avatars(friends: place.votes.map { friends[$0.memberId] }, size: 32, most: 4)
-                    Text(place.votes.isEmpty ? "No votes yet" : plural(place.votes.count, "vote")).font(.footnote.weight(.semibold))
-                }
+                if iOrganize { SmallButton(title: "Change", look: .tint) { store.setPlace(trip, nil) } }
             }
-            .foregroundStyle(.white).padding(.horizontal, 20).padding(.bottom, 18)
+            Picture(cover: .of(place.cover ?? trip.cover)).frame(height: 160).clipShape(.rect(cornerRadius: 24))
+            HStack(spacing: 12) {
+                if !place.votes.isEmpty { Avatars(friends: voters(place), size: 36, ring: .sheet) }
+                Text(place.votes.isEmpty ? "\(trip.organizerName(friends)) picked the place" : "\(place.votes.count) of \(trip.people.count) voted for it").foregroundStyle(Color.muted)
+            }
+            BigButton(title: "Open in Apple Maps", icon: "arrow.up.forward.square") { openURL(place.mapsLink) }
         }
-        .frame(height: 200)
-        .overlay(alignment: .topTrailing) {
-            HStack(spacing: 8) {
-                if iOrganize || by.isMe {
-                    Menu {
-                        if iOrganize, trip.placeId != place.id { Button("Make this the place", systemImage: "checkmark") { store.setPlace(trip, place) } }
-                        Button("Remove suggestion", systemImage: "trash", role: .destructive) { store.deletePlace(trip, place) }
-                    } label: {
-                        Image(systemName: "ellipsis").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44)
+    }
+
+    // MARK: Voting
+
+    private var voting: some View {
+        let places = store.visiblePlaces(trip)
+        let ranked = places.enumerated().sorted { ($1.element.votes.count, $0.offset) < ($0.element.votes.count, $1.offset) }.map(\.element)
+        let tied = ranked.count > 1 && ranked[0].votes.count == ranked[1].votes.count
+        let lead = tied || ranked.first?.votes.isEmpty != false ? nil : ranked.first
+        let who = trip.organizerName(friends)
+        // The leader is drawn last, so it's on top
+        let pins = ranked.reversed().compactMap { $0.pin(in: trip, number: $0.votes.isEmpty ? nil : $0.votes.count, size: $0 == lead ? 70 : 56, lead: $0 == lead) }
+        return MapPage(pins: pins, zoom: 4.1) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Where to?").heading()
+                    Group {
+                        if places.isEmpty {
+                            Text("No places yet. Suggest the first one.")
+                        } else if let lead {
+                            Text(iOrganize ? "\(lead.name) is ahead" : "\(lead.name) is ahead. \(who) picks the final place.")
+                        } else {
+                            Text(tied && ranked[0].votes.count > 0 ? "It's a tie. Vote for every place you like." : "Vote for every place you like.")
+                        }
                     }
-                    .glassEffect(.clear.tint(Color(0x0A1C2C).opacity(0.4)).interactive(), in: .circle)
-                    .accessibilityLabel("More options for \(place.name)")
+                    .font(.subheadline).foregroundStyle(Color.muted)
                 }
-                Button { store.toggleVote(trip, place, me) } label: {
-                    Label(voted ? "Voted" : "Vote", systemImage: voted ? "heart.fill" : "heart")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(voted ? Color(0xC2304A) : .white)
-                        .padding(.horizontal, 14).frame(height: 44)
+                Spacer(minLength: 0)
+                if iOrganize, let lead { SmallButton(title: lead.name.count > 12 ? "Pick this" : "Pick \(lead.name)") { store.setPlace(trip, lead) } }
+            }
+            ForEach(ranked) { row($0) }
+            if places.isEmpty { BigButton(title: "Suggest a place", action: suggest) }
+        }
+    }
+
+    private func voters(_ place: Place) -> [Friend] { place.votes.map { friends[$0.memberId] } }
+
+    private func row(_ place: Place) -> some View {
+        let voted = place.votes.contains { $0.memberId == me.id }
+        let by = friends[place.suggestedBy]
+        return HStack(spacing: 13) {
+            Menu {
+                Button("Open in Apple Maps", systemImage: "map") { openURL(place.mapsLink) }
+                if iOrganize { Button("Make this the place", systemImage: "checkmark") { store.setPlace(trip, place) } }
+                if iOrganize || by.isMe { Button("Remove suggestion", systemImage: "trash", role: .destructive) { store.deletePlace(trip, place) } }
+            } label: {
+                HStack(spacing: 13) {
+                    Thumb(cover: .of(place.cover ?? trip.cover), size: 62)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(place.name).font(.headline).lineLimit(2)
+                        HStack(spacing: 8) {
+                            if !place.votes.isEmpty { Avatars(friends: voters(place), size: 24, most: 4, ring: .sheet) }
+                            Text(place.votes.isEmpty ? (by.isMe ? "Your suggestion" : "\(by.name)'s suggestion") : plural(place.votes.count, "vote")).font(.footnote).foregroundStyle(Color.muted)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .multilineTextAlignment(.leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows more options")
+            Button { store.toggleVote(trip, place, me) } label: {
+                Text(voted ? "Voted" : "Vote").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44)
+            }
+            .pill(voted ? .hot : .tint)
+            .accessibilityLabel(voted ? "Remove your vote for \(place.name)" : "Vote for \(place.name)")
+            .sensoryFeedback(.selection, trigger: voted)
+        }
+    }
+}
+
+/// Finds a place and shows where it is before it joins the vote.
+struct SuggestView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    let trip: Trip
+    @State private var query = ""
+    @State private var found: [Spot] = []
+    @State private var chosen: Spot?
+    @State private var problem: String?
+    @State private var searched = ""
+    @FocusState private var typing: Bool
+
+    private var clean: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            WorldMap(pins: chosen.map { [MapPin(id: "\($0.id)", name: $0.name, lat: $0.lat, lon: $0.lon, cover: .of($0.cover), size: 62, lead: true)] } ?? [],
+                     top: 150, bottom: chosen == nil ? 0 : 220, zoom: 5.4)
+                .ignoresSafeArea()
+            VStack(spacing: 12) {
+                HStack(spacing: 10) {
+                    Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).frame(width: 46, height: 46).contentShape(.circle) }
+                        .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Close")
+                    HStack(spacing: 9) {
+                        Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                        TextField("Suggest a place", text: $query).textInputAutocapitalization(.words).autocorrectionDisabled().submitLabel(.search).focused($typing)
+                            .onChange(of: query) { query = String(query.prefix(60)) }
+                        if !query.isEmpty {
+                            Button("Clear", systemImage: "xmark.circle.fill") { query = ""; typing = true }.labelStyle(.iconOnly).foregroundStyle(Color.muted)
+                        }
+                    }
+                    .padding(.horizontal, 16).frame(height: 46).glassEffect(.regular, in: .capsule)
+                }
+                if !clean.isEmpty, chosen == nil || typing { results }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Color.ink).padding(.horizontal, 16).padding(.top, 4)
+        }
+        .overlay(alignment: .bottom) { if let chosen, !typing { sheet(chosen) } }
+        .overlay(alignment: .top) { SheetNotice() }
+        .task(id: clean) { await search() }
+        .onAppear {
+            #if DEBUG
+            if UserDefaults.standard.string(forKey: "screen") == "suggest" { (query, chosen) = ("Cape M", Demo.spots[0]); return }
+            #endif
+            typing = true
+        }
+    }
+
+    private var results: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(found) { spot in
+                Button { chosen = spot; typing = false } label: {
+                    HStack(spacing: 13) {
+                        Image(systemName: "mappin").font(.title3).foregroundStyle(spot == chosen ? Color.trail : .muted).frame(width: 24)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(spot.name).font(.headline)
+                            if !spot.region.isEmpty { Text(spot.region).font(.footnote).foregroundStyle(Color.muted) }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14).frame(minHeight: 56).background(spot == chosen ? Color.tint : .clear, in: .rect(cornerRadius: 18)).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(voted ? .regular.tint(.white.opacity(0.9)).interactive() : .clear.tint(Color(0x0A1C2C).opacity(0.4)).interactive(), in: .capsule)
-                .accessibilityLabel(voted ? "Remove your vote for \(place.name)" : "Vote for \(place.name)")
-                .sensoryFeedback(.selection, trigger: voted)
             }
-            .padding(12)
+            if let problem { Text(problem).font(.subheadline).foregroundStyle(Color.muted).padding(14) }
+            // Any name can win the vote. Only a place from the list can be shown on the map.
+            Button { store.addPlace(trip, clean); dismiss() } label: {
+                Text(found.isEmpty && searched == clean ? "Add \u{201C}\(clean)\u{201D} without a pin" : "Not listed? Add \u{201C}\(clean)\u{201D} without a pin")
+                    .font(.callout.weight(.semibold)).foregroundStyle(Color.onTint).multilineTextAlignment(.leading)
+                    .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
         }
-        .clipShape(.rect(cornerRadius: 32))
-        .shadow(color: Color.ink.opacity(0.14), radius: 14, y: 8)
+        .padding(8).card()
+    }
+
+    private func sheet(_ spot: Spot) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(spot.name).heading()
+                    if !spot.region.isEmpty { Text(spot.region).font(.subheadline).foregroundStyle(Color.muted) }
+                }
+                Spacer(minLength: 0)
+                SmallButton(title: "Maps", look: .tint) {
+                    openURL(Place(id: "", name: spot.name, suggestedBy: "", createdAt: "", votes: [], region: spot.region.isEmpty ? nil : spot.region).mapsLink)
+                }
+                .accessibilityLabel("Open in Apple Maps")
+            }
+            BigButton(title: "Suggest \(spot.name)") { store.addPlace(trip, spot.name, spot: spot); dismiss() }
+        }
+        .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)
+        .background { UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34).fill(Color.sheet).shadow(color: .black.opacity(0.16), radius: 14, y: -6).ignoresSafeArea(edges: .bottom) }
+    }
+
+    private func search() async {
+        guard clean.count > 1 else { (found, problem) = ([], nil); return }
+        // Wait for a pause in the typing
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+        do {
+            let spots = try await store.searchSpots(clean)
+            guard !Task.isCancelled else { return }
+            (found, problem, searched) = (spots, nil, clean)
+        } catch {
+            if !Task.isCancelled { (found, problem) = ([], store.explain(error)) }
+        }
     }
 }

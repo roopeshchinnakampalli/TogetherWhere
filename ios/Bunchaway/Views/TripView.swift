@@ -9,6 +9,7 @@ struct TripView: View {
     @State private var part = Part.trip
     @State private var editing = false
     @State private var adding = false
+    @State private var suggesting = false
     @State private var leaving = false
     @State private var deleting = false
 
@@ -21,7 +22,7 @@ struct TripView: View {
                     Overview(trip: trip, sums: sums, friends: friends, me: me, part: $part) { path.append(.people(trip.id)) }
                 }
                 Tab("Dates", systemImage: "calendar", value: Part.dates) { DatesView(trip: trip, sums: sums, friends: friends, me: me) }
-                Tab("Place", systemImage: "mappin.and.ellipse", value: Part.places) { PlacesView(trip: trip, friends: friends, me: me) }
+                Tab("Place", systemImage: "mappin.and.ellipse", value: Part.places) { PlacesView(trip: trip, friends: friends, me: me) { suggesting = true } }
                 Tab("Costs", systemImage: "receipt.fill", value: Part.costs) {
                     CostsView(trip: trip, sums: sums, friends: friends, me: me, add: { adding = true }, settle: { path.append(.settle(trip.id)) })
                 }
@@ -42,10 +43,17 @@ struct TripView: View {
                         Button("Add a cost", systemImage: "plus") { adding = true }.buttonStyle(.glassProminent)
                     }
                 }
+                if part == .dates {
+                    ToolbarItem(placement: .topBarTrailing) { Button("Invite friends", systemImage: "person.badge.plus") { path.append(.people(trip.id)) } }
+                }
+                if part == .places, trip.place == nil {
+                    ToolbarItem(placement: .topBarTrailing) { Button("Suggest a place", systemImage: "plus") { suggesting = true } }
+                }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: $editing) { TripForm(trip: trip) }
-            .sheet(isPresented: $adding) { AddCostView(trip: trip, friends: friends, me: me) }
+            .fullScreenCover(isPresented: $editing) { TripForm(trip: trip) }
+            .fullScreenCover(isPresented: $adding) { AddCostView(trip: trip, friends: friends, me: me) }
+            .fullScreenCover(isPresented: $suggesting) { SuggestView(trip: trip) }
             .alert("Leave \(trip.name)?", isPresented: $leaving) {
                 Button("Leave", role: .destructive) { store.leave(trip) { path = [] } }
                 Button("Cancel", role: .cancel) {}
@@ -59,6 +67,9 @@ struct TripView: View {
                 let screen = UserDefaults.standard.string(forKey: "screen") ?? ""
                 if let wanted = Part(rawValue: screen) { part = wanted }
                 if screen == "cost" { part = .costs; adding = true }
+                if screen == "suggest" { part = .places; suggesting = true }
+                if screen == "picked" { part = .places }
+                if screen == "square" { part = .costs }
             }
             #endif
         }
@@ -91,6 +102,19 @@ extension Trip {
 
 // MARK: Overview
 
+/// One stop on the trail
+struct Stop: Identifiable {
+    enum Extra { case none, people, days(String), picture(Cover) }
+
+    let id: Part
+    let icon: String
+    let done: Bool
+    let title: String
+    let note: String
+    var extra = Extra.none
+    let open: () -> Void
+}
+
 private struct Overview: View {
     @Environment(Store.self) private var store
     let trip: Trip
@@ -101,92 +125,137 @@ private struct Overview: View {
     let openPeople: () -> Void
 
     var body: some View {
+        let stops = self.stops
+        let left = stops.count { !$0.done }
         ScrollView {
-            VStack(spacing: 0) {
-                ZStack(alignment: .bottomLeading) {
-                    Picture(name: Cover.of(trip.cover).image)
-                    Scrim(from: 0.3)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(trip.name).font(.system(size: 44, weight: .bold)).tracking(-1.2).accessibilityAddTraits(.isHeader)
-                        Text(trip.subtitle)
-                        Button(action: openPeople) { Avatars(friends: friends.here, size: 42).frame(minHeight: 44) }
-                            .buttonStyle(.plain).accessibilityLabel("See the people on this trip").padding(.top, 8)
-                    }
-                    .foregroundStyle(.white).padding(.horizontal, 20).padding(.bottom, 44)
-                }
-                .frame(height: 420)
-                VStack(spacing: 12) {
-                    dates
-                    HStack(spacing: 12) { place; costs }
-                }
-                .padding(.horizontal, 16).padding(.top, -26).padding(.bottom, 24)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(trip.name).font(.system(size: 38, weight: .bold)).tracking(-1.1).accessibilityAddTraits(.isHeader)
+                Text("\(plural(trip.nights, "night")), \(left == 0 ? "every stop done" : "\(plural(left, "stop")) to go")").font(.body.weight(.medium))
+                Trail(stops: stops, friends: friends, trip: trip).padding(.top, 34)
             }
+            .foregroundStyle(Color.ink).padding(.horizontal, 16).padding(.bottom, 24)
         }
-        .ignoresSafeArea(edges: .top)
-        .background(Color.mist)
+        .background { Terrain().ignoresSafeArea() }
     }
 
-    private var dates: some View {
+    private var stops: [Stop] {
         let start = trip.startDate ?? sums.bestDates.first?.start
-        return Button { part = .dates } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(start.map { Day.range($0, nights: trip.nights) } ?? "No dates yet").font(.title2.weight(.semibold))
-                Text(trip.datesNote(sums, friends)).font(.subheadline).foregroundStyle(Color.muted)
-                if let start {
-                    HStack(spacing: 8) {
-                        ForEach(0...min(trip.nights, 3), id: \.self) { offset in
-                            let day = Day.adding(offset, to: start)
-                            VStack(spacing: 2) {
-                                Text(Day.date(day), format: .dateTime.weekday(.abbreviated)).font(.footnote).foregroundStyle(Color.muted)
-                                Text("\(Day.number(day))").font(.title2.weight(.semibold))
-                                Strap(friends: friends.here, on: { trip.member($0.id)?.isFree(day) == true }).frame(height: 8).padding(.top, 4)
-                            }
-                            .padding(.horizontal, 9).padding(.vertical, 10).frame(maxWidth: .infinity)
-                            .background(Color.fill, in: .rect(cornerRadius: 16))
-                        }
-                    }
-                    .padding(.top, 12)
-                }
-            }
-            .foregroundStyle(Color.ink).padding(20).frame(maxWidth: .infinity, alignment: .leading).card()
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var place: some View {
         let ranked = store.visiblePlaces(trip).sorted { $0.votes.count > $1.votes.count }
         let top = trip.place ?? ranked.first
         let tied = trip.place == nil && ranked.count > 1 && ranked[0].votes.count == ranked[1].votes.count
-        return Button { part = .places } label: {
-            ZStack(alignment: .bottomLeading) {
-                Picture(name: Cover.of(trip.cover).image)
-                Scrim(from: 0.2, strength: 0.8)
-                VStack(alignment: .leading, spacing: 0) {
-                    if let top, !tied { Avatars(friends: top.votes.map { friends[$0.memberId] }, size: 28, most: 4) }
-                    Spacer(minLength: 0)
-                    Text(top == nil ? "Add a place" : tied ? "Tied vote" : top?.name ?? "").font(.title3.weight(.semibold)).lineLimit(2)
-                    Text(trip.place != nil ? "You're going" : top == nil ? "Nothing suggested yet" : tied ? "Break the tie" : "Ahead with \(plural(top?.votes.count ?? 0, "vote"))").font(.footnote)
-                }
-                .foregroundStyle(.white).multilineTextAlignment(.leading).padding(16)
-            }
-            .frame(height: 186).clipShape(.rect(cornerRadius: 28)).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        let mine = sums.balances.first { $0.memberId == me.id }?.cents ?? 0
+        let count = sums.settlements.count
+        return [
+            Stop(id: .trip, icon: "person.2.fill", done: trip.peopleSet,
+                 title: friends.here.count == 1 ? "Just you so far" : "\(friends.here.count) people in",
+                 note: friends.here.count == 1 ? "Invite your friends" : "Invite more anytime", extra: .people, open: openPeople),
+            Stop(id: .dates, icon: "calendar", done: trip.datesSet,
+                 title: start.map { Day.range($0, nights: trip.nights) } ?? "No dates yet",
+                 note: trip.datesSet ? "Dates are set" : trip.datesNote(sums, friends), extra: start.map { .days($0) } ?? .none) { part = .dates },
+            Stop(id: .places, icon: "mappin.and.ellipse", done: trip.placeSet,
+                 title: top == nil ? "No place yet" : tied ? "Tied vote" : top?.name ?? "",
+                 note: trip.placeSet ? "You're going" : top == nil ? "Suggest the first one" : tied ? "Break the tie" : "Ahead with \(plural(top?.votes.count ?? 0, "vote"))",
+                 extra: top.map { .picture(.of($0.cover ?? trip.cover)) } ?? .none) { part = .places },
+            Stop(id: .costs, icon: "receipt", done: trip.costsSet,
+                 title: trip.costs.isEmpty ? "No costs yet" : trip.costsSet ? "All settled up" : mine == 0 ? "You're all square" : "\(trip.balanceWords(mine)) \(money(abs(mine), trip.currency))",
+                 note: trip.costs.isEmpty ? "Add the first one" : trip.costsSet || count == 0 ? "Nobody owes anybody" : "\(plural(count, "payment")) \(count == 1 ? "settles" : "settle") it all") { part = .costs },
+        ]
+    }
+}
+
+/// The stops, with a trail that winds from one to the next and ends at a flag. It takes any number of stops.
+private struct Trail: View {
+    let stops: [Stop]
+    let friends: Friends
+    let trip: Trip
+
+    private struct Marks: PreferenceKey {
+        static let defaultValue: [Int: Anchor<CGPoint>] = [:]
+        static func reduce(value: inout [Int: Anchor<CGPoint>], nextValue: () -> [Int: Anchor<CGPoint>]) { value.merge(nextValue()) { $1 } }
     }
 
-    private var costs: some View {
-        let mine = sums.balances.first { $0.memberId == me.id }?.cents ?? 0
-        return Button { part = .costs } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(trip.costs.isEmpty ? "Nothing added yet" : "\(plural(trip.costs.count, "cost")) added").font(.subheadline.weight(.medium))
-                Spacer()
-                Text(trip.balanceWords(mine)).font(.footnote)
-                Text(money(abs(mine), trip.currency)).font(.system(size: 29, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+    var body: some View {
+        VStack(spacing: 16) {
+            ForEach(Array(stops.enumerated()), id: \.element.id) { i, stop in
+                HStack(spacing: 10) {
+                    if i % 2 == 1 { mark(i, stop) ; Spacer(minLength: 0) }
+                    Button(action: stop.open) { card(stop) }.buttonStyle(.plain).frame(maxWidth: 270)
+                    if i % 2 == 0 { Spacer(minLength: 0); mark(i, stop) }
+                }
             }
-            .foregroundStyle(Color.ink).padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 186)
-            .background(LinearGradient(colors: [Color(0xFFE3A3), Color(0xFFC2A6)], startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: 28))
+            HStack(spacing: 6) {
+                TripFlag().anchorPreference(key: Marks.self, value: .bottomLeading) { [stops.count: $0] }
+                if stops.allSatisfy(\.done) { Text("Ready to go").font(.headline) }
+            }
+            .frame(maxWidth: .infinity).padding(.top, 6)
+            .accessibilityHidden(!stops.allSatisfy(\.done))
         }
-        .buttonStyle(.plain)
+        .backgroundPreferenceValue(Marks.self) { marks in
+            GeometryReader { area in
+                let points = [CGPoint(x: area.size.width * 0.5, y: -24)] + (0...stops.count).compactMap { marks[$0].map { area[$0] } }
+                ZStack {
+                    line(points, upTo: points.count).stroke(Color.road, style: StrokeStyle(lineWidth: 15, lineCap: .round))
+                    line(points, upTo: points.count).stroke(Color.trail, style: StrokeStyle(lineWidth: 7, lineCap: .round, dash: [0.5, 14]))
+                    line(points, upTo: walked).stroke(Color.trail, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                }
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// How many points of the trail are behind you
+    private var walked: Int {
+        let first = stops.firstIndex { !$0.done } ?? stops.count
+        return first == stops.count ? first + 2 : first + 1
+    }
+
+    private func line(_ points: [CGPoint], upTo count: Int) -> Path {
+        Path { path in
+            for (i, point) in points.prefix(count).enumerated() {
+                guard i > 0 else { path.move(to: point); continue }
+                let before = points[i - 1], half = (point.y - before.y) * 0.5
+                path.addCurve(to: point, control1: CGPoint(x: before.x, y: before.y + half), control2: CGPoint(x: point.x, y: point.y - half))
+            }
+        }
+    }
+
+    private func mark(_ i: Int, _ stop: Stop) -> some View {
+        Image(systemName: stop.done ? "checkmark" : stop.icon).font(.system(size: 20, weight: stop.done ? .bold : .semibold))
+            .foregroundStyle(stop.done ? Color.onTrail : .ink)
+            .frame(width: 52, height: 52)
+            .background(stop.done ? Color.trail : .card, in: .circle)
+            .overlay { Circle().strokeBorder(stop.done ? Color.card : .trail, lineWidth: 4) }
+            .shadow(color: .black.opacity(0.16), radius: 7, y: 4)
+            .anchorPreference(key: Marks.self, value: .center) { [i: $0] }
+            .accessibilityHidden(true)
+    }
+
+    private func card(_ stop: Stop) -> some View {
+        HStack(spacing: 14) {
+            if case .picture(let cover) = stop.extra { Thumb(cover: cover, size: 76) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(stop.title).font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
+                Text(stop.note).font(.subheadline).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                if case .people = stop.extra { Avatars(friends: friends.here, size: 32).padding(.top, 8) }
+                if case .days(let start) = stop.extra {
+                    let days = (0...min(trip.nights, 3)).map { Day.adding($0, to: start) }
+                    // Dates can be set before anyone marks a free day
+                    let marked = trip.people.contains { person in days.contains { person.isFree($0) } }
+                    HStack(spacing: 10) {
+                        ForEach(days, id: \.self) { day in
+                            VStack(spacing: 4) {
+                                Text("\(Day.number(day))").font(.headline)
+                                if marked { Strap(friends: friends.here, on: { trip.member($0.id)?.isFree(day) == true }, gap: 1).frame(height: 8) }
+                            }
+                        }
+                    }
+                    .padding(.top, 8).accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .multilineTextAlignment(.leading).padding(.horizontal, 16).padding(.vertical, 14).card().contentShape(.rect)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(stop.done ? "Done" : "")
     }
 }
