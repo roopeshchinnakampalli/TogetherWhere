@@ -25,10 +25,10 @@ object Api {
 
     // "places" needs its link named, because a trip also points at the place that was picked.
     private val TRIP = Columns.raw(
-        "*,members:trip_members(*,free_days(day)),places!places_trip_id_fkey(*,votes:place_votes(member_id))," +
+        "*,members:trip_members(*,free_days(day),pay:profiles!trip_members_user_id_fkey(venmo,paypal,upi)),places!places_trip_id_fkey(*,votes:place_votes(member_id))," +
             "costs(*,shares:cost_shares(member_id,share_cents)),payments(*)," +
             "answers:match_answers(member_id,moods),searches:match_searches(id,kind,place_id,status,created_at),ideas:place_ideas(*)," +
-            "activities(*,votes:activity_votes(member_id))",
+            "activities(*,votes:activity_votes(member_id)),photos:photo_links(*),bookings(*),packing:packing_items(*)",
     )
 
     suspend fun trips(): List<Trip> =
@@ -45,17 +45,19 @@ object Api {
 
     // Trips
 
-    suspend fun createTrip(name: String, cover: String, nights: Int): Trip =
+    suspend fun createTrip(name: String, cover: String, nights: Int, currency: String): Trip =
         db.rpc("create_trip", buildJsonObject {
             put("p_name", name)
             put("p_cover", cover)
             put("p_nights", nights)
+            put("p_currency", currency)
         }).decodeAs()
 
-    suspend fun editTrip(tripId: String, name: String, cover: String, nights: Int) = updateTrip(tripId, buildJsonObject {
+    suspend fun editTrip(tripId: String, name: String, cover: String, nights: Int, currency: String) = updateTrip(tripId, buildJsonObject {
         put("name", name)
         put("cover", cover)
         put("nights", nights)
+        put("currency", currency)
     })
 
     suspend fun setStart(tripId: String, day: String?) =
@@ -172,6 +174,47 @@ object Api {
         }
     }
 
+    // The chat link, photo albums, bookings and who brings what
+
+    suspend fun setChatLink(tripId: String, link: String?) {
+        db.rpc("set_chat_link", buildJsonObject { put("p_trip", tripId); put("p_url", link.orEmpty()) })
+    }
+
+    suspend fun addPhotos(tripId: String, me: String, name: String, link: String) {
+        db.from("photo_links").insert(buildJsonObject { put("trip_id", tripId); put("added_by", me); put("name", name); put("url", link) })
+    }
+
+    suspend fun deletePhotos(id: String) = delete("photo_links", id)
+
+    suspend fun saveBooking(tripId: String, booking: Booking) {
+        val values = buildJsonObject {
+            if (booking.id.isEmpty()) {
+                put("trip_id", tripId)
+                put("added_by", booking.addedBy)
+            }
+            put("kind", booking.kind.key)
+            put("name", booking.name)
+            put("start_day", booking.startDay)
+            put("start_time", booking.startTime)
+            put("end_day", booking.endDay)
+            put("confirmation", booking.confirmation)
+            put("everyone", booking.everyone)
+        }
+        if (booking.id.isEmpty()) db.from("bookings").insert(values) else db.from("bookings").update(values) { filter { eq("id", booking.id) } }
+    }
+
+    suspend fun deleteBooking(id: String) = delete("bookings", id)
+
+    suspend fun addPacking(tripId: String, me: String, name: String) {
+        db.from("packing_items").insert(buildJsonObject { put("trip_id", tripId); put("added_by", me); put("name", name) })
+    }
+
+    suspend fun setBringing(itemId: String, memberId: String?) {
+        db.from("packing_items").update(buildJsonObject { put("brought_by", memberId) }) { filter { eq("id", itemId) } }
+    }
+
+    suspend fun deletePacking(id: String) = delete("packing_items", id)
+
     // Costs
 
     suspend fun addCost(tripId: String, what: String, cents: Long, paidBy: String, split: List<String>) {
@@ -203,8 +246,9 @@ object Api {
     suspend fun profile(userId: String): Profile =
         db.from("profiles").select { filter { eq("id", userId) } }.decodeSingle()
 
-    suspend fun rename(userId: String, name: String) {
-        db.from("profiles").update(buildJsonObject { put("display_name", name) }) { filter { eq("id", userId) } }
+    suspend fun saveProfile(userId: String, name: String, pay: PayNames) {
+        val values = buildJsonObject { put("display_name", name); put("venmo", pay.venmo); put("paypal", pay.paypal); put("upi", pay.upi) }
+        db.from("profiles").update(values) { filter { eq("id", userId) } }
     }
 
     suspend fun blocked(): Set<String> =

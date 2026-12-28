@@ -79,6 +79,8 @@ import com.roopesh.togetherwhere.BuildConfig
 import com.roopesh.togetherwhere.R
 import com.roopesh.togetherwhere.data.Member
 import com.roopesh.togetherwhere.data.Place
+import com.roopesh.togetherwhere.data.Money
+import com.roopesh.togetherwhere.data.PayNames
 import com.roopesh.togetherwhere.data.Trip
 import com.roopesh.togetherwhere.data.TripPreview
 import com.roopesh.togetherwhere.data.dateRange
@@ -212,6 +214,7 @@ fun TripFormScreen(app: AppViewModel, nav: NavHostController, trip: Trip?) {
     var name by rememberSaveable { mutableStateOf(trip?.name.orEmpty()) }
     var cover by rememberSaveable { mutableStateOf(trip?.cover ?: Cover.Beach.key) }
     var nights by rememberSaveable { mutableIntStateOf(trip?.nights ?: 3) }
+    var currency by rememberSaveable { mutableStateOf(trip?.currency ?: Money.usual.code) }
     var missing by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         PanelPage(Cover.of(cover)) {
@@ -246,19 +249,30 @@ fun TripFormScreen(app: AppViewModel, nav: NavHostController, trip: Trip?) {
                     }
                 }
             }
+            // Nothing is converted, so it's fixed once there are costs
+            if (trip == null || (trip.costs.isEmpty() && trip.payments.isEmpty())) Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("Split costs in", style = RowTitle)
+                Segments(Money.entries.map { Triple(it.code, it.label, null) }, currency) { currency = it }
+            }
             BigButton(if (trip == null) "Create trip" else "Save changes", {
                 when {
                     name.isBlank() -> missing = true
-                    trip == null -> app.createTrip(name.trim(), cover, nights) { id ->
+                    trip == null -> app.createTrip(name.trim(), cover, nights, currency) { id ->
                         nav.navigate("trip/$id") { popUpTo("trips") }
                         nav.navigate("people/$id")
                     }
-                    else -> app.editTrip(trip, name.trim(), cover, nights) { nav.popBackStack() }
+                    else -> app.editTrip(trip, name.trim(), cover, nights, currency) { nav.popBackStack() }
                 }
             }, busy = app.busy)
         }
         TopButtons { RoundButton(Icons.Rounded.Close, "Close", { nav.popBackStack() }) }
     }
+}
+
+@Composable
+private fun PayField(title: String, hint: String, value: String, onChange: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Text(title, style = RowTitle)
+    Field(value, onChange, title, hint, KeyboardCapitalization.None)
 }
 
 /** Lets a row of pictures run to the edges of the screen, past the padding around it */
@@ -420,6 +434,13 @@ fun PeopleScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
 @Composable
 fun AccountScreen(app: AppViewModel, nav: NavHostController) {
     var name by remember(app.name) { mutableStateOf(app.name) }
+    var venmo by remember(app.pay) { mutableStateOf(app.pay.venmo.orEmpty()) }
+    var paypal by remember(app.pay) { mutableStateOf(app.pay.paypal.orEmpty()) }
+    var upi by remember(app.pay) { mutableStateOf(app.pay.upi.orEmpty()) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val typed = PayNames(PayNames.clean(venmo), PayNames.clean(paypal), PayNames.clean(upi))
+    // Venmo and PayPal are for dollars and UPI is for rupees. People see what fits where they are, their trips, and what they've filled in.
+    val shows = { money: Money -> money == Money.usual || app.pay.worksFor(money.code) || app.trips.orEmpty().any { it.currency == money.code } }
     var deleting by remember { mutableStateOf(false) }
     val blockedPeople = app.trips.orEmpty().flatMap { it.everyone }.filter { it.userId in app.blocked }.distinctBy { it.userId }
     Box(Modifier.fillMaxSize()) {
@@ -432,8 +453,23 @@ fun AccountScreen(app: AppViewModel, nav: NavHostController) {
                 Text("Your name", style = RowTitle)
                 Field(name, { name = it.take(40) }, "Your name", "Your name", KeyboardCapitalization.Words)
                 Text("Your friends see this name on every trip.", style = Small.copy(fontSize = 15.sp))
-                if (name.isNotBlank() && name.trim() != app.name) BigButton("Save name", { app.rename(name.trim()) }, busy = app.busy)
             }
+            Column(Modifier.padding(top = 4.dp), Arrangement.spacedBy(14.dp)) {
+                Column {
+                    Text("How friends pay you", style = Title)
+                    Text("Optional. Only people on your trips see it.", style = Small.copy(fontSize = 15.sp))
+                }
+                if (shows(Money.Rupees)) PayField("UPI ID", "name@bank", upi) { upi = it; problem = null }
+                if (shows(Money.Dollars)) {
+                    PayField("Venmo username", "@username", venmo) { venmo = it; problem = null }
+                    PayField("PayPal.Me name", "yourname", paypal) { paypal = it; problem = null }
+                }
+                Problem(problem)
+            }
+            if (name.isNotBlank() && (name.trim() != app.name || typed != app.pay)) BigButton("Save", {
+                problem = typed.problem
+                if (problem == null) app.saveAccount(name.trim(), typed)
+            }, busy = app.busy)
             if (blockedPeople.isNotEmpty()) Panel {
                 Column(Modifier.padding(start = 18.dp, end = 8.dp, top = 16.dp, bottom = 6.dp)) {
                     Text("Blocked people", style = RowTitle)
@@ -453,7 +489,7 @@ fun AccountScreen(app: AppViewModel, nav: NavHostController) {
     }
     if (deleting) Confirm(
         "Delete your account?",
-        "Your name, votes and free days are deleted right away and can't be brought back. Costs you're part of stay, under \"Former member\", so your friends' sums still add up.",
+        "Your name, votes, free days, private bookings and payment names are deleted right away and can't be brought back. Costs you're part of and things you shared stay, under \"Former member\", so your friends' sums still add up.",
         "Delete account", { deleting = false }, app::deleteAccount,
     )
 }

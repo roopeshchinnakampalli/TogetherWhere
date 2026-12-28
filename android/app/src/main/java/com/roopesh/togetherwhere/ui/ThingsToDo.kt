@@ -1,9 +1,5 @@
 package com.roopesh.togetherwhere.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
 import androidx.navigation.NavHostController
 import com.roopesh.togetherwhere.AppViewModel
 import com.roopesh.togetherwhere.addActivity
@@ -65,14 +60,6 @@ import com.roopesh.togetherwhere.reportSuggestion
 import com.roopesh.togetherwhere.startSearch
 import com.roopesh.togetherwhere.toggleJoined
 import com.roopesh.togetherwhere.visibleThings
-
-private fun openPage(context: Context, link: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, link.toUri()))
-    } catch (e: ActivityNotFoundException) {
-        Log.w("Togetherwhere", "Nothing can open a web page", e)
-    }
-}
 
 /** Things to do at the place that was picked */
 @Composable

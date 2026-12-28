@@ -22,7 +22,7 @@ object Demo {
         id = "demo", name = "Spring getaway", cover = "countryside", nights = 3, inviteCode = "SPRNG7",
         everyone = listOf(
             member("you", "Ana", 1, listOf(16, 17, 18)),
-            member("maya", "Maya", 2, (8..12) + (15..20) + (22..26)),
+            member("maya", "Maya", 2, (8..12) + (15..20) + (22..26)).copy(pay = PayNames("maya-r", "mayar", "maya.r@okhdfcbank")),
             member("dev", "Dev", 3, (9..11) + (14..19) + (23..25)),
             member("sofia", "Sofia", 4, (1..4) + (15..18) + (22..30)),
             member("mia", "Mia", 5, (10..18) + listOf(24, 25)),
@@ -38,6 +38,18 @@ object Demo {
             cost("3", "Park passes", 6000, "dev", all - "maya"),
         ),
         answers = listOf(MatchAnswer("maya", listOf("Hiking", "Good food")), MatchAnswer("dev", listOf("Beach", "Slow days")), MatchAnswer("sofia", listOf("Good food", "City"))),
+        photos = listOf(
+            PhotoLink("1", "maya", "Beach day", "https://photos.app.goo.gl/x", "1"),
+            PhotoLink("2", "you", "Planning dinner", "https://share.icloud.com/photos/x", "2"),
+            PhotoLink("3", "dev", "Wild horses", "https://www.dropbox.com/x", "3"),
+        ),
+        bookings = listOf(
+            Booking("1", "maya", BookingKind.Stay, "Nags Head house", "2027-04-15", endDay = "2027-04-18", confirmation = "HMQ4TX", everyone = true),
+            Booking("2", "dev", BookingKind.Car, "Van from Norfolk airport", "2027-04-15", "11:30:00", confirmation = "7730182", everyone = true),
+            Booking("3", "you", BookingKind.Flight, "Flight to Norfolk", "2027-04-15", "08:05:00", everyone = false),
+        ),
+        packing = listOf("Cooler" to null, "Beach umbrella" to null, "Speaker" to null, "Coffee and filters" to "you", "Sunscreen" to "maya", "Board games" to "dev", "First aid kit" to "sofia")
+            .mapIndexed { i, (name, who) -> PackingItem("$i", "maya", name, who, "$i") },
     )
 
     val sums = TripSums(
@@ -107,12 +119,23 @@ object Demo {
         // Only you so far, with two places tied
         if (screen == "new") spring = spring.copy(
             everyone = spring.everyone.take(1).map { it.copy(freeDays = emptyList()) },
-            places = spring.places.drop(1).map { it.copy(votes = listOf(Vote("you"))) }, costs = emptyList(), answers = emptyList(),
+            places = spring.places.drop(1).map { it.copy(votes = listOf(Vote("you"))) }, costs = emptyList(), answers = emptyList(), packing = emptyList(),
         )
+        if (screen == "nophotos") spring = spring.copy(photos = emptyList())
+        if (screen == "remind") spring = spring.copy(everyone = spring.everyone.map { if (it.id in listOf("sofia", "mia")) it.copy(freeDays = emptyList()) else it })
+        if (screen == "upi") spring = spring.copy(currency = "INR")
         return listOf(spring, if (screen == "picked") lake.copy(activities = emptyList()) else lake)
     }
 
-    fun sumsFor(screen: String): TripSums = (if (screen == "new") TripSums() else sums).copy(match = MatchStatus(paused = screen == "paused", placesLeft = if (screen in listOf("searching", "matches", "vote")) 2 else 3))
+    private fun owing(scale: Long) = listOf(Settlement("you", "maya", 1800 * scale), Settlement("dev", "you", 950 * scale), Settlement("mia", "sofia", 420 * scale))
+
+    fun sumsFor(screen: String): TripSums = when (screen) {
+        "new" -> TripSums()
+        "remind" -> sums.copy(bestDates = listOf(DateOption("2027-04-15", "2027-04-18", listOf("maya", "dev"))))
+        "pay" -> sums.copy(settlements = owing(1))
+        "upi" -> sums.copy(settlements = owing(100))
+        else -> sums
+    }.copy(match = MatchStatus(paused = screen == "paused", placesLeft = if (screen in listOf("searching", "matches", "vote")) 2 else 3))
 
     val spots = listOf(
         Spot(1, "Cape May", "New Jersey, United States", 38.935, -74.906, "beach"),

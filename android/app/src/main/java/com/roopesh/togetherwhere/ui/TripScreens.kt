@@ -1,7 +1,6 @@
 package com.roopesh.togetherwhere.ui
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +84,7 @@ fun TripScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
                     style = Body,
                 )
             }
+            ToolTiles(app, nav, trip)
             Trail(stops)
         }
         TopButtons {
@@ -137,6 +137,7 @@ private fun TripMenu(app: AppViewModel, nav: NavHostController, trip: Trip, me: 
         RoundButton(Icons.Rounded.MoreHoriz, "More", { open = true })
         DropdownMenu(open, { open = false }) {
             if (me.role == "organizer") DropdownMenuItem({ Text("Edit trip") }, { open = false; nav.navigate("edit/${trip.id}") })
+            if (trip.chatUrl != null) DropdownMenuItem({ Text("Change chat link") }, { open = false; nav.navigate("chat/${trip.id}") })
             DropdownMenuItem({ Text("Leave trip", color = palette.danger) }, { open = false; leaving = true })
             if (me.role == "organizer") DropdownMenuItem({ Text("Delete trip", color = palette.danger) }, { open = false; deleting = true })
         }
@@ -147,12 +148,12 @@ private fun TripMenu(app: AppViewModel, nav: NavHostController, trip: Trip, me: 
         "Leave ${trip.name}?",
         when {
             next == null -> "You're the only one here, so the trip is deleted."
-            me.role == "organizer" -> "${next.name} becomes the organizer. Your votes and free days are deleted, and costs you're part of stay."
-            else -> "Your votes and free days are deleted. Costs you're part of stay, so everyone's sums still add up."
+            me.role == "organizer" -> "${next.name} becomes the organizer. Your votes, free days and private bookings are deleted. Costs you're part of and things you shared stay."
+            else -> "Your votes, free days and private bookings are deleted. Costs you're part of and things you shared stay, so everyone's sums still add up."
         },
         "Leave", { leaving = false },
     ) { app.leave(trip, back) }
-    if (deleting) Confirm("Delete ${trip.name}?", "The trip and its costs are deleted for everyone. This can't be undone.", "Delete", { deleting = false }) { app.deleteTrip(trip, back) }
+    if (deleting) Confirm("Delete ${trip.name}?", "The trip and everything in it are deleted for everyone. This can't be undone.", "Delete", { deleting = false }) { app.deleteTrip(trip, back) }
 }
 
 // Stops
@@ -164,10 +165,10 @@ private class Stop(
     val button: String = "", val buttonIcon: ImageVector? = null, val act: () -> Unit = {}, val open: () -> Unit,
 )
 
-fun shareInvite(context: Context, trip: Trip) {
-    val text = "Join my trip \"${trip.name}\" on Togetherwhere. Get the app, tap \"I have an invite code\" and enter ${trip.inviteCode}."
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-}
+fun shareInvite(context: Context, trip: Trip) = shareText(context, inviteText(trip))
+
+fun inviteText(trip: Trip) =
+    "Join my trip \"${trip.name}\" on Togetherwhere. Get the app, tap \"I have an invite code\" and enter ${trip.inviteCode}."
 
 @Composable
 private fun stops(app: AppViewModel, nav: NavHostController, trip: Trip, sums: TripSums, me: Member): List<Stop> {

@@ -63,7 +63,12 @@ private fun Screens(app: AppViewModel) {
         when (val screen = app.demoScreen) {
             null, "trips", "first" -> Unit
             "create", "join", "account" -> nav.navigate(screen)
-            "people", "settle", "cost", "suggest" -> nav.navigate("$screen/demo")
+            "people", "settle", "cost", "suggest", "chat", "photos", "addphoto", "bookings", "packing" -> nav.navigate("$screen/demo")
+            "nophotos" -> nav.navigate("photos/demo")
+            "booking" -> nav.navigate("booking/demo?booking=3")
+            "pay", "upi" -> nav.navigate("settle/demo")
+            "remind" -> nav.navigate("dates/demo")
+            "dateset" -> nav.navigate("dates/lake")
             "allset" -> nav.navigate("trip/lake")
             "picked" -> nav.navigate("place/lake")
             "square" -> nav.navigate("costs/lake")
@@ -95,6 +100,14 @@ private fun Screens(app: AppViewModel) {
             WithTrip(app, nav, entry) { trip -> MatchScreen(app, nav, trip, kind, step, entry.arguments?.getString("search")) }
         }
         composable("cost/{id}") { WithTrip(app, nav, it) { trip -> AddCostScreen(app, nav, trip) } }
+        composable("chat/{id}") { WithTrip(app, nav, it) { trip -> ChatScreen(app, nav, trip) } }
+        composable("photos/{id}") { WithTrip(app, nav, it) { trip -> PhotosScreen(app, nav, trip) } }
+        composable("addphoto/{id}") { WithTrip(app, nav, it) { trip -> AddPhotosScreen(app, nav, trip) } }
+        composable("bookings/{id}") { WithTrip(app, nav, it) { trip -> BookingsScreen(app, nav, trip) } }
+        composable("booking/{id}?booking={booking}", listOf(navArgument("booking") { nullable = true })) { entry ->
+            WithTrip(app, nav, entry) { trip -> BookingScreen(app, nav, trip, entry.arguments?.getString("booking")) }
+        }
+        composable("packing/{id}") { WithTrip(app, nav, it) { trip -> PackingScreen(app, nav, trip) } }
         composable("settle/{id}") { WithTrip(app, nav, it) { trip -> SettleScreen(app, nav, trip) } }
     }
 }

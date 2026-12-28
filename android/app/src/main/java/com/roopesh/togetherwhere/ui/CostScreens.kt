@@ -25,9 +25,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +60,9 @@ import androidx.navigation.NavHostController
 import com.roopesh.togetherwhere.AppViewModel
 import com.roopesh.togetherwhere.data.Cost
 import com.roopesh.togetherwhere.data.Member
+import com.roopesh.togetherwhere.data.Money
+import com.roopesh.togetherwhere.data.PayNames
+import com.roopesh.togetherwhere.data.Settlement
 import com.roopesh.togetherwhere.data.Trip
 import com.roopesh.togetherwhere.data.TripSums
 import com.roopesh.togetherwhere.data.absolute
@@ -239,34 +247,26 @@ private fun Picker(people: List<Friend>, on: (Friend) -> Boolean, note: (Friend)
 fun SettleScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
     val me = trip.me(app.userId) ?: return
     val friends = trip.friends(app.userId)
-    val sums = app.sums[trip.id] ?: TripSums()
-    val settled = sums.settlements.isEmpty()
+    // Yours first
+    val settlements = (app.sums[trip.id] ?: TripSums()).settlements.sortedBy { it.from != me.id }
+    val rupees = trip.currency == Money.Rupees.code
     Box(Modifier.fillMaxSize()) {
         PanelPage {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (settled) "All settled up" else "Settle up", style = Heading)
-                Text(if (settled) "Nobody owes anybody anything." else "Pay each other however you like, then mark it paid here. Togetherwhere never moves money.", style = Body)
+                Text(if (settlements.isEmpty()) "All settled up" else "Settle up", style = Heading)
+                Text(if (settlements.isEmpty()) "Nobody owes anybody anything." else "Pay each other however you like, then mark it paid here.", style = Body)
             }
-            if (settled) Picture(Cover.of(trip.cover), Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(24.dp)))
-            else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                sums.settlements.forEach { payment ->
-                    val from = friends.of(payment.from)
-                    val to = friends.of(payment.to)
-                    Panel {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Avatar(from, 44.dp)
-                                Dots()
-                                Avatar(to, 44.dp)
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(money(payment.amountCents, trip.currency), style = Title, maxLines = 1)
-                                Text(paymentWords(from, to), style = Small)
-                            }
-                            SmallButton("Paid", { app.markPaid(trip, payment, me) }, Modifier.semantics { contentDescription = "Mark ${from.name} to ${to.name} as paid" })
-                        }
-                    }
+            if (settlements.isEmpty()) Picture(Cover.of(trip.cover), Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(24.dp)))
+            else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { settlements.forEach { Settle(app, trip, it, friends, me) } }
+                if (settlements.any { it.to == me.id } && !app.pay.worksFor(trip.currency)) BigButton(if (rupees) "Add your UPI ID" else "Add your Venmo or PayPal", { nav.navigate("account") }, look = Look.Tint)
+                val canPay = settlements.any { it.from == me.id && trip.member(it.to)?.pay?.worksFor(trip.currency) == true }
+                val how = when {
+                    !canPay -> ""
+                    rupees -> "Paste the UPI ID in Google Pay, PhonePe or any other UPI app, and check the name before you pay. "
+                    else -> "Venmo or PayPal opens with the amount filled in. You check it and send it there. "
                 }
+                Text(how + "Togetherwhere never moves money.", style = Small)
             }
             if (trip.payments.isNotEmpty()) Panel {
                 Column(Modifier.padding(start = 18.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)) {
@@ -285,6 +285,50 @@ fun SettleScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
             }
         }
         TopButtons { RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { nav.popBackStack() }) }
+    }
+}
+
+/** One payment that's still to be made */
+@Composable
+private fun Settle(app: AppViewModel, trip: Trip, payment: Settlement, friends: Map<String, Friend>, me: Member) {
+    val from = friends.of(payment.from)
+    val to = friends.of(payment.to)
+    val paid = { app.markPaid(trip, payment, me) }
+    Panel {
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(from, 44.dp)
+                    Dots()
+                    Avatar(to, 44.dp)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(money(payment.amountCents, trip.currency), style = Title, maxLines = 1)
+                    Text(paymentWords(from, to), style = Small)
+                }
+                if (!from.isMe && (to.isMe || me.role == "organizer")) SmallButton("Paid", paid, Modifier.semantics { contentDescription = "Mark ${from.name} to ${to.name} as paid" }, look = Look.Tint)
+            }
+            if (from.isMe) {
+                WaysToPay(app, trip, payment, trip.member(payment.to)?.pay ?: PayNames())
+                BigButton("I've paid", paid, Modifier.semantics { contentDescription = "I've paid ${to.name}" }, look = Look.Tint, icon = Icons.Rounded.Check)
+            }
+        }
+    }
+}
+
+/** Venmo and PayPal open with the amount filled in. UPI apps turn down links that pay a person, so a UPI ID is there to copy. */
+@Composable
+private fun WaysToPay(app: AppViewModel, trip: Trip, payment: Settlement, pay: PayNames) {
+    val context = LocalContext.current
+    if (trip.currency == Money.Rupees.code) {
+        val upi = pay.upi ?: return
+        SelectionContainer { Text(upi, Modifier.semantics { contentDescription = "UPI ID $upi" }, style = RowTitle) }
+        BigButton("Copy UPI ID", { if (copy(context, "UPI ID", upi)) app.notice = "UPI ID copied" }, icon = Icons.Rounded.ContentCopy)
+    } else {
+        val ways = listOfNotNull(pay.venmoLink(payment.amountCents, trip.name)?.let { "Venmo" to it }, pay.paypalLink(payment.amountCents)?.let { "PayPal" to it })
+        if (ways.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ways.forEach { (name, link) -> BigButton(name, { openPage(context, link) }, Modifier.weight(1f), icon = Icons.AutoMirrored.Rounded.OpenInNew) }
+        }
     }
 }
 
