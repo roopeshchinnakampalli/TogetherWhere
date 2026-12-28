@@ -14,7 +14,11 @@ import com.roopesh.bunchaway.data.thingsToDo
 // What people can do with the matchmaker and with things to do
 
 suspend fun AppViewModel.myAnswer(trip: Trip): MyAnswer? =
-    if (demoScreen != null) trip.answer("you")?.let { MyAnswer(it.moods, "Boston") } else Api.myAnswer(trip.id)
+    when (demoScreen) {
+        null -> Api.myAnswer(trip.id)
+        "consent" -> MyAnswer(listOf("Good food", "Nature"), "Boston", "Long drives")
+        else -> trip.answer("you")?.let { MyAnswer(it.moods, "Boston") }
+    }
 
 /** Only called once you have agreed to share it with Claude: the server takes a saved answer as that agreement. */
 fun AppViewModel.saveAnswer(trip: Trip, answer: MyAnswer, done: () -> Unit) = work {
