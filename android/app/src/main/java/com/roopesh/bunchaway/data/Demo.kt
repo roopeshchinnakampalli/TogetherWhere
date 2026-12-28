@@ -1,5 +1,7 @@
 package com.roopesh.bunchaway.data
 
+import java.time.Instant
+
 /** A made-up trip for checking the screens without a server. Debug builds only: start the app with the extra "demo". */
 object Demo {
     const val USER = "u-you"
@@ -35,6 +37,7 @@ object Demo {
             cost("2", "Planning dinner", 14000, "you", all),
             cost("3", "Park passes", 6000, "dev", all - "maya"),
         ),
+        answers = listOf(MatchAnswer("maya", listOf("Hiking", "Good food")), MatchAnswer("dev", listOf("Beach", "Slow days")), MatchAnswer("sofia", listOf("Good food", "City"))),
     )
 
     val sums = TripSums(
@@ -53,9 +56,58 @@ object Demo {
         places = listOf(place("4", "Lake Placid", "dev", listOf("you", "maya", "dev", "sofia"), "New York", 44.28, -73.98, "camping")),
         costs = listOf(cost("4", "Cabin", 50000, "you", all)),
         payments = (all - "you").map { Payment("p-$it", it, "you", 10000, it, "1") },
+        answers = listOf(MatchAnswer("you", listOf("Nature", "Good food")), MatchAnswer("maya", listOf("Hiking")), MatchAnswer("dev", listOf("Slow days"))),
+        activities = listOf(
+            Activity(
+                "a1", "4", name = "Walk around Mirror Lake", town = "Lake Placid", duration = "1 to 2 hours", price = "Free",
+                why = "A flat path around the lake in the middle of the village, with places to stop for coffee.", onDates = "Open every day of your trip.",
+                cover = "lake", fits = listOf("you", "dev"), createdAt = "1", votes = listOf("you", "dev", "sofia").map(::Vote),
+            ),
+            Activity(
+                "a2", "4", name = "Hike a High Peak", town = "Keene", duration = "Most of a day", price = "Free",
+                why = "Rocky trails with wide views from the top. Pick an easier one if it's your first.", onDates = "Trailhead parking fills early on weekends, so start before 7.",
+                cover = "mountains", fits = listOf("you", "maya"), createdAt = "2", votes = listOf(Vote("maya")),
+            ),
+            Activity("a3", "4", "mia", "Campfire and s'mores", createdAt = "3", votes = listOf(Vote("mia"))),
+        ),
     )
 
     val square = TripSums(balances = all.map { Balance(it, it, 0) })
+
+    private val matches = listOf(
+        PlaceIdea(
+            "i1", "s", "Cape May", "New Jersey, United States", "beach", 41000, "The sea is still cold in April.",
+            listOf(Reason("A long, walkable beach", listOf("dev")), Reason("Seafood by the harbor", listOf("you", "maya", "sofia")), Reason("Birdwatching at the point", listOf("you", "mia"))), 38.935, -74.906, 1,
+        ),
+        PlaceIdea(
+            "i2", "s", "Hudson Valley", "New York, United States", "countryside", 43000, "Popular trails fill up on weekends.",
+            listOf(Reason("Ridge trails above the river", listOf("maya")), Reason("Small towns and quiet inns", listOf("dev", "mia")), Reason("Farm restaurants", listOf("you", "maya", "sofia"))), 41.75, -73.95, 2,
+        ),
+        PlaceIdea(
+            "i3", "s", "Portland", "Maine, United States", "city", 52000, "April nights are cold, so pack layers.",
+            listOf(Reason("Oysters and bakeries", listOf("you", "maya", "sofia")), Reason("Lighthouses and island ferries", listOf("you", "mia")), Reason("Beaches a short drive away", listOf("dev"))), 43.657, -70.259, 3,
+        ),
+    )
+
+    /** The sample trips, changed to suit the screen being looked at */
+    fun tripsFor(screen: String): List<Trip> {
+        var spring = trip
+        if (screen in listOf("group", "searching", "matches", "vote", "paused")) spring = spring.copy(answers = spring.answers + MatchAnswer("you", listOf("Good food", "Nature")))
+        if (screen in listOf("searching", "matches", "vote")) spring = spring.copy(
+            answers = spring.answers + MatchAnswer("mia", listOf("Nature", "Slow days")),
+            searches = listOf(MatchSearch("s", SearchKind.Places, null, if (screen == "searching") "running" else "done", Instant.now().toString())),
+        )
+        if (screen == "matches") spring = spring.copy(ideas = matches)
+        if (screen == "vote") spring = spring.copy(
+            ideas = matches.mapIndexed { i, idea -> idea.copy(placeId = "m$i") },
+            places = spring.places + matches.zip(listOf(listOf("dev"), listOf("you", "maya", "sofia", "dev"), listOf("sofia"))).mapIndexed { i, (idea, votes) ->
+                Place("m$i", idea.name, "you", "9", votes.map(::Vote), idea.region, idea.lat, idea.lon, idea.cover, idea.costCents, matched = true)
+            },
+        )
+        return listOf(spring, if (screen == "picked") lake.copy(activities = emptyList()) else lake)
+    }
+
+    fun sumsFor(screen: String): TripSums = sums.copy(match = MatchStatus(paused = screen == "paused", placesLeft = if (screen in listOf("searching", "matches", "vote")) 2 else 3))
 
     val spots = listOf(
         Spot(1, "Cape May", "New Jersey, United States", 38.935, -74.906, "beach"),

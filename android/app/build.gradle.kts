@@ -75,6 +75,7 @@ dependencies {
     implementation(platform(libs.supabase.bom))
     implementation(libs.supabase.auth)
     implementation(libs.supabase.postgrest)
+    implementation(libs.supabase.functions)
     implementation(libs.ktor.okhttp)
     implementation(libs.serialization.json)
     implementation(libs.maplibre)

@@ -72,14 +72,16 @@ import com.roopesh.bunchaway.AppViewModel
 import com.roopesh.bunchaway.data.Demo
 import com.roopesh.bunchaway.data.Member
 import com.roopesh.bunchaway.data.Place
+import com.roopesh.bunchaway.data.SearchKind
 import com.roopesh.bunchaway.data.Spot
 import com.roopesh.bunchaway.data.Trip
 import com.roopesh.bunchaway.data.plural
+import com.roopesh.bunchaway.data.roughMoney
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /** Opens Google Maps, or the browser, at a place. Its name works better than a dot in the middle of it. */
-private fun openMaps(context: Context, name: String, region: String?) {
+fun openMaps(context: Context, name: String, region: String?) {
     val query = Uri.encode(listOfNotNull(name, region).joinToString(", "))
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, "https://www.google.com/maps/search/?api=1&query=$query".toUri()))
@@ -94,11 +96,11 @@ private fun Place.pin(trip: Trip, size: Dp, lead: Boolean, number: Int? = null):
 @Composable
 fun PlacesView(app: AppViewModel, nav: NavHostController, trip: Trip, me: Member) {
     val place = trip.place
-    if (place != null) Picked(app, trip, place, me) else Voting(app, nav, trip, me)
+    if (place != null) Picked(app, nav, trip, place, me) else Voting(app, nav, trip, me)
 }
 
 @Composable
-private fun Picked(app: AppViewModel, trip: Trip, place: Place, me: Member) {
+private fun Picked(app: AppViewModel, nav: NavHostController, trip: Trip, place: Place, me: Member) {
     val context = LocalContext.current
     val friends = trip.friends(app.userId)
     val pins = remember(place, trip.cover) { listOfNotNull(place.pin(trip, 78.dp, lead = true)) }
@@ -110,12 +112,12 @@ private fun Picked(app: AppViewModel, trip: Trip, place: Place, me: Member) {
             }
             if (me.role == "organizer") SmallButton("Change", { app.setPlace(trip, null) }, look = Look.Tint)
         }
-        Picture(Cover.of(place.cover ?: trip.cover), Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(24.dp)))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (place.votes.isNotEmpty()) Avatars(place.votes.map { friends.of(it.memberId) }, 36.dp, ring = palette.sheet)
             Text(if (place.votes.isEmpty()) "${organizerName(trip, app.userId)} picked the place" else "${place.votes.size} of ${trip.people.size} voted for it", style = Body)
         }
-        BigButton("Open in Google Maps", { openMaps(context, place.name, place.region) }, icon = Icons.AutoMirrored.Rounded.OpenInNew)
+        ThingsToDo(app, nav, trip, me)
+        BigButton("Open in Google Maps", { openMaps(context, place.name, place.region) }, look = Look.Tint, icon = Icons.AutoMirrored.Rounded.OpenInNew)
     }
 }
 
@@ -145,9 +147,16 @@ private fun Voting(app: AppViewModel, nav: NavHostController, trip: Trip, me: Me
             }
             if (iOrganize && lead != null) SmallButton(if (lead.name.length > 12) "Pick this" else "Pick ${lead.name}", { app.setPlace(trip, lead) })
         }
+        MatchCard(app, trip, me) { nav.openMatch(trip, SearchKind.Places, it) }
         ranked.forEach { place -> key(place.id) { PlaceRow(app, trip, place, me) } }
         if (ranked.isEmpty()) BigButton("Suggest a place", { nav.navigate("suggest/${trip.id}") })
     }
+}
+
+private fun source(trip: Trip, place: Place, by: Friend): String = when {
+    place.matched -> place.costCents?.let { "Matched, about ${roughMoney(it, trip.currency)} each" } ?: "From the matchmaker"
+    by.isMe -> "Your suggestion"
+    else -> "${by.name}'s suggestion"
 }
 
 @Composable
@@ -169,7 +178,7 @@ private fun PlaceRow(app: AppViewModel, trip: Trip, place: Place, me: Member) {
                     Text(place.name, style = RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (place.votes.isNotEmpty()) Avatars(place.votes.map { friends.of(it.memberId) }, 24.dp, most = 4, ring = palette.sheet)
-                        Text(if (place.votes.isNotEmpty()) plural(place.votes.size, "vote") else if (by.isMe) "Your suggestion" else "${by.name}'s suggestion", style = Small)
+                        Text(if (place.votes.isNotEmpty()) plural(place.votes.size, "vote") else source(trip, place, by), style = Small)
                     }
                 }
             }

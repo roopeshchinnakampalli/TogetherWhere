@@ -38,7 +38,7 @@ class ModelsTest {
 
     @Test
     fun `a trip counts what is set`() {
-        assertEquals(listOf(1, 4), listOf(Demo.trip, Demo.lake).map { it.setCount })
+        assertEquals(listOf(1, 5), listOf(Demo.trip, Demo.lake).map { it.setCount })
         assertFalse("someone still owes", Demo.lake.copy(payments = Demo.lake.payments.drop(1)).costsSet)
         assertFalse("no costs yet", Demo.lake.copy(costs = emptyList(), payments = emptyList()).costsSet)
     }

@@ -99,8 +99,8 @@ class AppViewModel : ViewModel() {
         isDemo = true
         userId = Demo.USER
         name = "Ana"
-        trips = if (screen == "first") emptyList() else listOf(Demo.trip, Demo.lake)
-        sums[Demo.trip.id] = Demo.sums
+        trips = if (screen == "first") emptyList() else Demo.tripsFor(screen)
+        sums[Demo.trip.id] = Demo.sumsFor(screen)
         sums[Demo.lake.id] = Demo.square
         demoScreen = screen
         access = Access.SignedIn
@@ -271,7 +271,7 @@ class AppViewModel : ViewModel() {
     // Plumbing
 
     /** One thing at a time, with the button waiting for it. */
-    private fun work(block: suspend () -> Unit) {
+    internal fun work(block: suspend () -> Unit) {
         if (busy || isDemo) return
         busy = true
         viewModelScope.launch {
@@ -289,7 +289,7 @@ class AppViewModel : ViewModel() {
     }
 
     /** Shows [preview] at once, saves in the background, then loads what the server has. */
-    private fun change(tripId: String, preview: (Trip) -> Trip = { it }, save: suspend () -> Unit) {
+    internal fun change(tripId: String, preview: (Trip) -> Trip = { it }, save: suspend () -> Unit) {
         trips = trips?.map { if (it.id == tripId) preview(it) else it }
         if (isDemo) return
         changes++
@@ -316,6 +316,13 @@ class AppViewModel : ViewModel() {
             "invalid_code" in text -> "That code doesn't match a trip. Check it with your friend."
             "trip_full" in text -> "That trip is full. Trips hold up to 50 people."
             "too_many_places" in text -> "This trip already has 50 places. Remove one first."
+            "answer_first" in text -> "Say what you're in the mood for first."
+            "matchmaker_paused" in text -> "Matching is taking a break. Try again tomorrow."
+            "already_searching" in text -> "Someone else just started a search. It's on its way."
+            "no_searches_left" in text -> "This trip has used all its searches."
+            "too_many_today" in text -> "That's a lot of searches for one day. Try again tomorrow."
+            "no_place" in text -> "Pick a place first."
+            "too_many_activities" in text -> "This trip already has 100 things to do. Remove one first."
             "not_in_trip" in text -> "Someone in that split just left the trip. Check who's in and try again."
             "not_a_member" in text || "not_allowed" in text -> "You can't do that on this trip anymore."
             e is HttpRequestException || e is IOException -> "You're offline. Check your connection and try again."

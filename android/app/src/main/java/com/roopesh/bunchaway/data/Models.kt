@@ -25,6 +25,10 @@ data class Trip(
     val places: List<Place> = emptyList(),
     val costs: List<Cost> = emptyList(),
     val payments: List<Payment> = emptyList(),
+    val answers: List<MatchAnswer> = emptyList(),
+    val searches: List<MatchSearch> = emptyList(),
+    val ideas: List<PlaceIdea> = emptyList(),
+    val activities: List<Activity> = emptyList(),
 ) {
     /** The people on the trip now, longest-standing first. [everyone] also has those who left. */
     val people: List<Member> get() = everyone.filter { it.leftAt == null }.sortedWith(compareBy({ it.joinedAt }, { it.id }))
@@ -32,10 +36,13 @@ data class Trip(
     val start: LocalDate? get() = startDate?.let(LocalDate::parse)
     val place: Place? get() = places.firstOrNull { it.id == placeId }
 
-    // What's decided: who's coming, the dates, the place and the costs
+    // What's decided: who's coming, the dates, the place, what to do there and the costs
     val peopleSet: Boolean get() = people.size > 1
     val datesSet: Boolean get() = startDate != null
     val placeSet: Boolean get() = place != null
+
+    /** Someone is in for at least one thing */
+    val todoSet: Boolean get() = placeSet && thingsToDo.any { it.votes.isNotEmpty() }
 
     /** Somebody added a cost, and nobody owes anybody */
     val costsSet: Boolean get() {
@@ -48,10 +55,12 @@ data class Trip(
         payments.forEach { add(it.from, it.amountCents); add(it.to, -it.amountCents) }
         return costs.isNotEmpty() && net.values.all { it == 0L }
     }
-    val setCount: Int get() = listOf(peopleSet, datesSet, placeSet, costsSet).count { it }
+    val setCount: Int get() = listOf(peopleSet, datesSet, placeSet, todoSet, costsSet).count { it }
 
     fun me(userId: String?): Member? = people.firstOrNull { it.userId == userId }
     fun member(id: String): Member? = everyone.firstOrNull { it.id == id }
+
+    companion object { const val STOPS = 5 }
 }
 
 @Serializable
@@ -82,6 +91,9 @@ data class Place(
     val lat: Double? = null,
     val lon: Double? = null,
     val cover: String? = null,
+    // From the matchmaker, with a rough price for each person
+    @SerialName("cost_cents") val costCents: Long? = null,
+    val matched: Boolean = false,
 )
 
 /** A place from the search */
@@ -153,11 +165,12 @@ data class TripSums(
     val balances: List<Balance> = emptyList(),
     val settlements: List<Settlement> = emptyList(),
     val bestDates: List<DateOption> = emptyList(),
+    val match: MatchStatus = MatchStatus(),
 )
 
 // Wording and sums shared by the screens
 
-fun plural(count: Int, word: String): String = "$count $word" + if (count == 1) "" else "s"
+fun plural(count: Int, word: String, many: String = word + "s"): String = "$count " + if (count == 1) word else many
 
 fun money(cents: Long, currency: String): String =
     NumberFormat.getCurrencyInstance().apply {

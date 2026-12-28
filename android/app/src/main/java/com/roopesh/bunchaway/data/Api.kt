@@ -1,9 +1,12 @@
 package com.roopesh.bunchaway.data
 
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonNull
@@ -21,7 +24,9 @@ object Api {
     // "places" needs its link named, because a trip also points at the place that was picked.
     private val TRIP = Columns.raw(
         "*,members:trip_members(*,free_days(day)),places!places_trip_id_fkey(*,votes:place_votes(member_id))," +
-            "costs(*,shares:cost_shares(member_id,share_cents)),payments(*)",
+            "costs(*,shares:cost_shares(member_id,share_cents)),payments(*)," +
+            "answers:match_answers(member_id,moods),searches:match_searches(id,kind,place_id,status,created_at),ideas:place_ideas(*)," +
+            "activities(*,votes:activity_votes(member_id))",
     )
 
     suspend fun trips(): List<Trip> =
@@ -32,7 +37,8 @@ object Api {
         val balances = async { db.rpc("trip_balances", trip).decodeList<Balance>() }
         val settlements = async { db.rpc("trip_settlements", trip).decodeList<Settlement>() }
         val dates = async { db.rpc("trip_best_dates", trip).decodeList<DateOption>() }
-        TripSums(balances.await(), settlements.await(), dates.await())
+        val match = async { db.rpc("matchmaker_status", trip).decodeList<MatchStatus>().firstOrNull() ?: MatchStatus() }
+        TripSums(balances.await(), settlements.await(), dates.await(), match.await())
     }
 
     // Trips
@@ -109,6 +115,58 @@ object Api {
             })
         } else {
             db.from("place_votes").delete { filter { eq("place_id", placeId); eq("member_id", memberId) } }
+        }
+    }
+
+    // The matchmaker and things to do
+
+    suspend fun myAnswer(tripId: String): MyAnswer? =
+        db.rpc("my_match_answer", buildJsonObject { put("p_trip", tripId) }).decodeList<MyAnswer>().firstOrNull()
+
+    suspend fun saveAnswer(tripId: String, answer: MyAnswer) {
+        db.rpc("save_match_answer", buildJsonObject {
+            put("p_trip", tripId)
+            putJsonArray("p_moods") { answer.moods.forEach { add(it) } }
+            put("p_from", answer.from)
+            put("p_avoid", answer.avoid)
+        })
+    }
+
+    suspend fun deleteAnswer(tripId: String) {
+        db.rpc("delete_match_answer", buildJsonObject { put("p_trip", tripId) })
+    }
+
+    suspend fun startSearch(tripId: String, kind: SearchKind) {
+        Backend.client.functions.invoke(
+            "matchmaker",
+            body = buildJsonObject { put("trip", tripId); put("kind", kind.key) },
+            headers = Headers.build { append(HttpHeaders.ContentType, "application/json") },
+        )
+    }
+
+    suspend fun addIdea(ideaId: String) {
+        db.rpc("add_place_idea", buildJsonObject { put("p_idea", ideaId) })
+    }
+
+    suspend fun reportSuggestion(id: String) {
+        db.rpc("report_suggestion", buildJsonObject { put("p_id", id) })
+    }
+
+    suspend fun addActivity(tripId: String, name: String) {
+        db.rpc("add_activity", buildJsonObject { put("p_trip", tripId); put("p_name", name) })
+    }
+
+    suspend fun deleteActivity(id: String) = delete("activities", id)
+
+    suspend fun setJoined(tripId: String, activityId: String, memberId: String, on: Boolean) {
+        if (on) {
+            db.from("activity_votes").insert(buildJsonObject {
+                put("trip_id", tripId)
+                put("activity_id", activityId)
+                put("member_id", memberId)
+            })
+        } else {
+            db.from("activity_votes").delete { filter { eq("activity_id", activityId); eq("member_id", memberId) } }
         }
     }
 

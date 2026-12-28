@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -73,6 +74,7 @@ import com.roopesh.bunchaway.data.absolute
 import com.roopesh.bunchaway.data.dateRange
 import com.roopesh.bunchaway.data.money
 import com.roopesh.bunchaway.data.plural
+import com.roopesh.bunchaway.visibleThings
 import java.time.LocalDate
 
 private enum class Tab(val label: String, val icon: ImageVector) {
@@ -83,7 +85,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 private fun tabFor(demo: String?) = when (demo) {
-    "picked" -> Tab.Place
+    "picked", "vote", "paused", "ideas", "idea" -> Tab.Place
     "square" -> Tab.Costs
     else -> Tab.entries.firstOrNull { it.name.equals(demo, ignoreCase = true) } ?: Tab.Trip
 }
@@ -186,6 +188,8 @@ private fun stops(app: AppViewModel, trip: Trip, sums: TripSums, me: Member, ope
     val tied = trip.place == null && ranked.size > 1 && ranked[0].votes.size == ranked[1].votes.size
     val mine = sums.balances.firstOrNull { it.memberId == me.id }?.cents ?: 0
     val count = sums.settlements.size
+    val things = app.visibleThings(trip)
+    val wanted = things.count { it.votes.isNotEmpty() }
     return listOf(
         Stop(
             Icons.Rounded.Group, trip.peopleSet, if (people == 1) "Just you so far" else "$people people in",
@@ -199,6 +203,11 @@ private fun stops(app: AppViewModel, trip: Trip, sums: TripSums, me: Member, ope
             Icons.Rounded.PlaceIcon, trip.placeSet, if (top == null) "No place yet" else if (tied) "Tied vote" else top.name,
             if (trip.placeSet) "You're going" else if (top == null) "Suggest the first one" else if (tied) "Break the tie" else "Ahead with ${plural(top.votes.size, "vote")}",
             if (top == null) Extra.None else Extra.Photo(Cover.of(top.cover ?: trip.cover)),
+        ) { open(Tab.Place) },
+        Stop(
+            Icons.Rounded.ConfirmationNumber, trip.todoSet, "Things to do",
+            if (!trip.placeSet) "After you pick a place" else if (wanted > 0) "${plural(wanted, "idea")} with someone in" else if (things.isEmpty()) "Find some for your dates" else "Tap the ones you'd join",
+            Extra.None,
         ) { open(Tab.Place) },
         Stop(
             Icons.AutoMirrored.Rounded.ReceiptLong, trip.costsSet,
