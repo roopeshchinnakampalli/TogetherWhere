@@ -13,7 +13,11 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, macos-26-intel]   # GitHub is often short of the first, and the second is slow
+    runs-on: ${{ matrix.mac }}
     defaults:
       run:
         working-directory: ios
