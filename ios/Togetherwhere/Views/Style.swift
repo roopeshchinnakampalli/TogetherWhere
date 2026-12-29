@@ -364,7 +364,7 @@ struct MapPage<Head: View, Content: View>: View {
             let aside = area.safeAreaInsets.trailing
             ZStack(alignment: .bottom) {
                 // The map stays where the person left it when the card moves
-                WorldMap(pins: pins, top: aside > 0 ? 10 : top, bottom: stops[.half, default: 0] + area.safeAreaInsets.bottom, right: aside, zoom: zoom, tap: tap).ignoresSafeArea()
+                WorldMap(pins: aside > 0 ? pins.map { $0.smaller } : pins, top: aside > 0 ? 10 : top, bottom: stops[.half, default: 0] + area.safeAreaInsets.bottom, right: aside, zoom: zoom, tap: tap).ignoresSafeArea()
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         if isSheet { Color.clear.frame(height: 24) } else { handle(stops) }

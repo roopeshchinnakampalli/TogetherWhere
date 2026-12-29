@@ -14,6 +14,13 @@ struct MapPin: Identifiable, Equatable {
     var lead = false
     /// Shows the name under the pin
     var named = false
+
+    /// For the short map on a closed iPhone Duo
+    var smaller: MapPin {
+        var pin = self
+        pin.size *= 0.8
+        return pin
+    }
 }
 
 /// Our own map of the world. It's drawn from a file inside the app, so it works offline and tells nobody where you look.
@@ -75,7 +82,7 @@ struct WorldMap: UIViewRepresentable {
             if low.latitude == high.latitude, low.longitude == high.longitude {
                 map.setCenter(low, zoomLevel: zoom, animated: false)
             } else {
-                let room = UIEdgeInsets(top: 104, left: 50, bottom: 24, right: 50)
+                let room = UIEdgeInsets(top: 104, left: 50, bottom: 36, right: 50)
                 map.setVisibleCoordinateBounds(MLNCoordinateBounds(sw: low, ne: high), edgePadding: room, animated: false, completionHandler: nil)
                 if map.zoomLevel > zoom { map.setZoomLevel(zoom, animated: false) }
             }
@@ -137,6 +144,8 @@ struct WorldMap: UIViewRepresentable {
             view.addSubview(picture)
             // The tip of a pin marks the spot. The picture has room for a shadow around it.
             if pin.cover != nil { view.centerOffset = CGVector(dx: 0, dy: picture.bounds.height / 2 - PinPicture.room - pin.size - 13) }
+            // Where pins crowd each other, the northern one is in front, so the next pin never covers its name
+            view.layer.zPosition = pin.lat
             view.isAccessibilityElement = true
             view.accessibilityLabel = pin.name
             return view
