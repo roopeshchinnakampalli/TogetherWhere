@@ -64,7 +64,7 @@ final class Store {
     #endif
 
     func signOut() { work { try await API.client.auth.signOut(scope: .local) } }
-    func deleteAccount() { work { try await API.deleteAccount() } }
+    func deleteAccount(appleCode: String?) { work { try await API.deleteAccount(appleCode: appleCode) } }
 
     // MARK: Loading
 

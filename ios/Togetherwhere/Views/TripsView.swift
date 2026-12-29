@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 
 struct TripsView: View {
@@ -402,6 +403,8 @@ struct AccountView: View {
     @State private var upi = ""
     @State private var problem: String?
     @State private var deleting = false
+    @State private var deletingAnyway = false
+    @Environment(\.authorizationController) private var apple
 
     private var typed: PayNames { PayNames(venmo: PayNames.clean(venmo), paypal: PayNames.clean(paypal), upi: PayNames.clean(upi)) }
 
@@ -473,13 +476,31 @@ struct AccountView: View {
         }
         .pageName("Your account")
         .alert("Delete your account?", isPresented: $deleting) {
-            Button("Delete account", role: .destructive) { store.deleteAccount() }
+            Button("Delete account", role: .destructive) { confirmWithApple() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your name, votes, free days, private bookings and payment names are deleted right away and can't be brought back. Costs you're part of and things you shared stay, under \"Former member\", so your friends' sums still add up.")
+            Text("Your name, votes, free days, private bookings and payment names are deleted right away and can't be brought back. Costs you're part of and things you shared stay, under \"Former member\", so your friends' sums still add up. Apple asks you to confirm first.")
+        }
+        .alert("Delete without Apple?", isPresented: $deletingAnyway) {
+            Button("Delete account", role: .destructive) { store.deleteAccount(appleCode: nil) }
+            Button("Keep my account", role: .cancel) {}
+        } message: {
+            Text("Everything here is deleted either way. Togetherwhere stays in your list of apps that use Sign in with Apple until you remove it in Settings.")
         }
         .onChange(of: store.name, initial: true) { name = store.name }
         .onChange(of: store.pay, initial: true) { (venmo, paypal, upi) = (store.pay.venmo ?? "", store.pay.paypal ?? "", store.pay.upi ?? "") }
+    }
+
+    /// Apple gives a fresh code only when the person confirms it's them. With it, our access to their Apple account ends too.
+    private func confirmWithApple() {
+        guard !store.isDemo else { return }
+        Task {
+            do {
+                guard case .appleID(let credential) = try await apple.performRequest(ASAuthorizationAppleIDProvider().createRequest()),
+                      let code = credential.authorizationCode.flatMap({ String(data: $0, encoding: .utf8) }) else { deletingAnyway = true; return }
+                store.deleteAccount(appleCode: code)
+            } catch { deletingAnyway = true }
+        }
     }
 
     private func webLink(_ title: String, _ page: String) -> some View {
