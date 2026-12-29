@@ -1,0 +1,93 @@
+name: iPhone
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+# Write access is only for saving the pictures
+permissions:
+  contents: write
+
+# A newer push makes the older run pointless
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, macos-26-intel]   # GitHub is often short of the first, and the second is slow
+    runs-on: ${{ matrix.mac }}
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v5
+      - name: Make the Xcode project
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen"
+      - name: Pick a simulator
+        run: |
+          xcodebuild -version
+          id=$(xcrun simctl list devices available --json | python3 -c "
+          import json, sys
+          found = [d for r, ds in json.load(sys.stdin)['devices'].items() if 'iOS-26' in r for d in ds if d['name'].startswith('iPhone')]
+          print(next((d for d in found if d['name'] == 'iPhone 17'), found[-1])['udid'])")
+          echo "SIM=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Togetherwhere.xcodeproj -scheme Togetherwhere -destination "id=$SIM" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E "error:|warning: .*Togetherwhere/|BUILD"
+      - name: Test
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project Togetherwhere.xcodeproj -scheme Togetherwhere -destination "id=$SIM" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E "error:|Test Case|TEST|Executed"
+      - name: Pictures of each screen, with the sample trip
+        run: |
+          xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/Togetherwhere.app
+          mkdir -p shots
+          for look in light dark; do
+          xcrun simctl ui "$SIM" appearance "$look"
+          for screen in welcome first trips create join people new trip triplow tripfull dates places suggest picked allset answer consent group searching matches vote paused things ideas idea costs cost settle chat chatlink chatpaste chatadd nophotos photos addphoto bookings booking packing remind dateset pay upi square account; do
+            # A copied link, so that Paste shows in some pictures
+            if [ "$screen" = chatpaste ]; then printf 'https://photos.app.goo.gl/b3Lk9' | xcrun simctl pbcopy "$SIM"; fi
+            card=; case "$screen" in triplow) card="-card low";; tripfull) card="-card full";; chatlink) echo | xcrun simctl pbcopy "$SIM";; esac
+            demo=-demo; [ "$screen" = welcome ] && demo=
+            xcrun simctl launch --terminate-running-process "$SIM" com.roopesh.togetherwhere $demo -screen "$screen" $card
+            sleep 5
+            # The booking form slides up over the list, which is slow on the Intel Mac
+            if [ "$screen" = booking ]; then sleep 12; fi
+            [ "$look" = dark ] && screen="dark-$screen"
+            xcrun simctl io "$SIM" screenshot "shots/$screen.png"
+            # A picture this small is a blank screen: say what the app is doing, then look again
+            if [ "$(stat -f%z "shots/$screen.png")" -lt 100000 ]; then
+              echo "BLANK $screen"
+              sample Togetherwhere 2 2>/dev/null | grep -E "^ +[+!:| ]*[0-9]+ .*(Togetherwhere|SwiftUI|AttributeGraph|dyld)" | head -60 || true
+              sleep 15
+              xcrun simctl io "$SIM" screenshot "shots/$screen.png"
+              echo "SIZE $screen $(stat -f%z "shots/$screen.png")"
+            fi
+          done
+          done
+          # The home screen, to see the app's name under its icon
+          xcrun simctl terminate "$SIM" com.roopesh.togetherwhere || true
+          sleep 4
+          xcrun simctl io "$SIM" screenshot shots/home.png
+      - name: Save the pictures to the iphone-screens branch
+        working-directory: ios/shots
+        run: |
+          git init -q -b iphone-screens
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Screens from ${{ github.sha }}"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" iphone-screens

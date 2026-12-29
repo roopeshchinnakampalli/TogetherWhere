@@ -8,12 +8,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,7 +87,11 @@ data class MapPin(
     val size: Dp = 54.dp,
     /** In the color of the trail */
     val lead: Boolean = false,
+    /** Shows the name under the pin */
+    val named: Boolean = false,
 )
+
+private val NameTall = 28.dp
 
 /**
  * Our own map of the world. It's drawn from a file inside the app, so it works offline and tells nobody where you look.
@@ -150,11 +157,11 @@ fun WorldMap(pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, 
                                 if (moves > 0) {
                                     val spot = here.projection.toScreenLocation(LatLng(pin.lat, pin.lon))
                                     // The tip of a pin marks the spot, and so does the middle of a dot
-                                    val above = if (pin.cover == null) picture.height / 2 else picture.height
+                                    val above = if (pin.cover == null) picture.height / 2 else picture.height - (if (pin.named) NameTall.roundToPx() else 0)
                                     picture.place(spot.x.roundToInt() - picture.width / 2, spot.y.roundToInt() - above)
                                 }
                             }
-                        }.then(if (tap == null) Modifier else Modifier.clip(CircleShape).clickable { tap(pin.id) }),
+                        }.then(if (tap == null) Modifier else Modifier.clip(if (pin.named) RoundedCornerShape(20.dp) else CircleShape).clickable { tap(pin.id) }),
                     )
                 }
             }
@@ -170,11 +177,24 @@ private fun PinView(pin: MapPin, modifier: Modifier) {
         Box(spoken.padding(15.dp).size(18.dp).shadow(3.dp, CircleShape).background(Color.White, CircleShape).border(5.dp, palette.trail, CircleShape))
         return
     }
-    Box(spoken.size(pin.size, pin.size + 13.dp)) {
+    if (pin.named) {
+        Column(spoken, horizontalAlignment = Alignment.CenterHorizontally) {
+            PinTop(pin, color)
+            Surface(Modifier.padding(top = 4.dp).height(NameTall - 4.dp), shape = CircleShape, color = palette.card, contentColor = palette.ink, shadowElevation = 2.dp) {
+                Box(Modifier.padding(horizontal = 10.dp), Alignment.Center) { Text(pin.name, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+            }
+        }
+    } else PinTop(pin, color, spoken)
+}
+
+@Composable
+private fun PinTop(pin: MapPin, color: Color, modifier: Modifier = Modifier) {
+    val cover = pin.cover ?: return
+    Box(modifier.size(pin.size, pin.size + 13.dp)) {
         Canvas(Modifier.align(Alignment.BottomCenter).size(24.dp, 16.dp)) {
             drawPath(Path().apply { lineTo(size.width, 0f); lineTo(size.width / 2, size.height); close() }, color)
         }
-        Picture(pin.cover, Modifier.size(pin.size).shadow(5.dp, CircleShape).background(color).padding(4.dp).clip(CircleShape))
+        Picture(cover, Modifier.size(pin.size).shadow(5.dp, CircleShape).background(color).padding(4.dp).clip(CircleShape))
         if (pin.number != null) {
             Surface(Modifier.align(Alignment.TopEnd).offset(8.dp, (-6).dp), shape = CircleShape, color = palette.card, contentColor = palette.ink, shadowElevation = 2.dp) {
                 Box(Modifier.defaultMinSize(26.dp, 26.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {

@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,18 +66,24 @@ import com.roopesh.togetherwhere.data.money
 import com.roopesh.togetherwhere.data.plural
 import com.roopesh.togetherwhere.visibleThings
 
-/** The trip at a glance: every stop on one straight trail, with the next one opened up. Tapping a stop opens its page. */
+/** The trip at a glance: a map with the places, and a card you can pull. Half open it has the next step, all the way up every stop. */
 @Composable
 fun TripScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
     val me = trip.me(app.userId) ?: return
     val stops = stops(app, nav, trip, app.sums[trip.id] ?: TripSums(), me)
     val done = stops.count { it.done }
+    val next = stops.firstOrNull { !it.done }
+    var chatting by rememberSaveable { mutableStateOf(app.demoScreen == "chat") }
     Box(Modifier.fillMaxSize()) {
-        PanelPage {
+        MapPage(
+            remember(trip, app.blocked) { tripPins(app, trip) }, zoom = if (trip.place == null) 4.1 else 4.8, tap = { nav.navigate("place/${trip.id}") }, unfolds = true,
+            start = when (app.demoScreen) { "triplow" -> CardHeight.Low; "tripfull" -> CardHeight.Full; else -> CardHeight.Half },
+            head = { height ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(trip.name, style = Heading)
+                Text(trip.name, style = Heading.copy(fontSize = 28.sp, lineHeight = 34.sp), maxLines = 2)
                 Text(
-                    "${plural(trip.nights, "night")}, " + when (done) {
+                    if (height == CardHeight.Low) next?.let { "Next: ${it.next}" } ?: "Ready to go"
+                    else "${plural(trip.nights, "night")}, " + when (done) {
                         0 -> "${stops.size} stops to go"
                         stops.size -> "every stop done"
                         else -> "$done of ${stops.size} stops done"
@@ -84,15 +91,30 @@ fun TripScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
                     style = Body,
                 )
             }
-            ToolTiles(app, nav, trip)
-            Trail(stops)
+            },
+        ) { height ->
+            ToolTiles(app, nav, trip) { chatting = true }
+            when {
+                height == CardHeight.Full -> Trail(stops)
+                next != null -> NextStop(next)
+                else -> Panel {
+                    Row(Modifier.padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Flag, null, Modifier.size(28.dp), palette.trail)
+                        Column {
+                            Text("Ready to go", style = Title)
+                            Text(listOfNotNull(trip.start?.let { dateRange(it, trip.nights) }, trip.place?.name).joinToString(", "), style = Small.copy(fontSize = 15.sp))
+                        }
+                    }
+                }
+            }
         }
         TopButtons {
             RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Your trips", { nav.popBackStack() })
             Gap()
             RoundButton(Icons.Rounded.PersonAdd, "Invite friends", { nav.navigate("people/${trip.id}") })
-            TripMenu(app, nav, trip, me)
+            TripMenu(app, nav, trip, me) { chatting = true }
         }
+        if (chatting) ChatSheet(app, nav, trip) { chatting = false }
     }
 }
 
@@ -129,7 +151,7 @@ private fun PartScreen(app: AppViewModel, nav: NavHostController, trip: Trip, co
 }
 
 @Composable
-private fun TripMenu(app: AppViewModel, nav: NavHostController, trip: Trip, me: Member) {
+private fun TripMenu(app: AppViewModel, nav: NavHostController, trip: Trip, me: Member, chat: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -137,7 +159,7 @@ private fun TripMenu(app: AppViewModel, nav: NavHostController, trip: Trip, me: 
         RoundButton(Icons.Rounded.MoreHoriz, "More", { open = true })
         DropdownMenu(open, { open = false }) {
             if (me.role == "organizer") DropdownMenuItem({ Text("Edit trip") }, { open = false; nav.navigate("edit/${trip.id}") })
-            if (trip.chatUrl != null) DropdownMenuItem({ Text("Change chat link") }, { open = false; nav.navigate("chat/${trip.id}") })
+            if (trip.chatUrl != null) DropdownMenuItem({ Text("Change chat link") }, { open = false; chat() })
             DropdownMenuItem({ Text("Leave trip", color = palette.danger) }, { open = false; leaving = true })
             if (me.role == "organizer") DropdownMenuItem({ Text("Delete trip", color = palette.danger) }, { open = false; deleting = true })
         }
@@ -163,7 +185,19 @@ private class Stop(
     val icon: ImageVector, val done: Boolean, val title: String, val note: String,
     val people: List<Friend> = emptyList(), val covers: List<Cover> = emptyList(),
     val button: String = "", val buttonIcon: ImageVector? = null, val act: () -> Unit = {}, val open: () -> Unit,
-)
+) {
+    /** For the lowered card: "see the places" */
+    val next get() = button.ifEmpty { title }.replaceFirstChar { it.lowercase() }
+}
+
+/** Where the trip is going, or the places in the vote with the one ahead in the trail's color */
+private fun tripPins(app: AppViewModel, trip: Trip): List<MapPin> {
+    trip.place?.let { return listOfNotNull(it.pin(trip, 76.dp, lead = true)?.copy(named = true)) }
+    val ranked = visiblePlaces(app, trip).sortedByDescending { it.votes.size }
+    val tied = ranked.size > 1 && ranked[0].votes.size == ranked[1].votes.size
+    val lead = ranked.firstOrNull()?.takeIf { !tied && it.votes.isNotEmpty() }
+    return ranked.reversed().mapNotNull { it.pin(trip, if (it == lead) 70.dp else 58.dp, it == lead, it.votes.size.takeIf { votes -> votes > 0 })?.copy(named = true) }
+}
 
 fun shareInvite(context: Context, trip: Trip) = shareText(context, inviteText(trip))
 
@@ -236,6 +270,11 @@ private fun thingsStop(app: AppViewModel, trip: Trip, open: () -> Unit): Stop {
 private fun costsStop(trip: Trip, sums: TripSums, me: Member, go: (String) -> () -> Unit): Stop {
     val icon = Icons.AutoMirrored.Rounded.ReceiptLong
     if (trip.costs.isEmpty()) return Stop(icon, false, "Add costs", "Nothing to split yet", button = "Add a cost", act = go("cost"), open = go("costs"))
+    if (!trip.costsShared) return Stop(
+        icon, false, "${money(trip.costs.sumOf { it.amountCents }, trip.currency)} so far",
+        if (trip.peopleSet) "Not split with anyone yet" else "Split it when your friends join",
+        button = "See the costs", act = go("costs"), open = go("costs"),
+    )
     val mine = sums.balances.firstOrNull { it.memberId == me.id }?.cents ?: 0
     val count = sums.settlements.size
     return Stop(

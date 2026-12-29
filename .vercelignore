@@ -1,6 +1,5 @@
-# togetherwhere.com is built from this repository. Only the website and api folders belong on it,
+# togetherwhere.com is built from this repository. Only the website folder belongs on it,
 # not the apps or the database files. vercel.json tells Vercel to serve that folder.
 /*
 !/website
-!/api
 !/vercel.json

@@ -377,11 +377,12 @@ private fun MatchesPage(app: AppViewModel, trip: Trip, me: Member, again: () -> 
     WithFooter({
         if (ideas.all { it.placeId == null }) BigButton("Add all ${ideas.size} to the vote", { app.addIdeas(trip, ideas) }) else BigButton("Go to the vote", close)
     }) {
-        MapPage(pins, zoom = 5.0) {
+        MapPage(pins, zoom = 5.0, head = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("${plural(ideas.size, "place")} for you all", style = Heading)
                 Text(if (trip.answered.size == trip.people.size) "Picked from everyone's answers." else "From ${trip.answered.size} of ${trip.people.size} answers.", style = Body)
             }
+        }) {
             ideas.forEach { IdeaCard(app, trip, me, it) }
             if (status.placesLeft > 0 && !status.paused) BigButton("Look for others", again, look = Look.Tint)
             Text("Suggested by AI. Check prices before you book.", style = Small)

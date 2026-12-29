@@ -243,7 +243,14 @@ class AppViewModel : ViewModel() {
     }
 
     fun deleteCost(trip: Trip, costId: String) = change(trip.id) { Api.deleteCost(costId) }
-    fun markPaid(trip: Trip, payment: Settlement, me: Member) = change(trip.id) { Api.addPayment(trip.id, payment, me.id) }
+    /** What's owed goes from the list at once, so a second tap can't record it twice */
+    fun markPaid(trip: Trip, payment: Settlement, me: Member) {
+        val now = sums[trip.id] ?: return
+        if (payment !in now.settlements) return
+        if (!isDemo) sums[trip.id] = now.copy(settlements = now.settlements - payment)
+        change(trip.id) { Api.addPayment(trip.id, payment, me.id) }
+    }
+
     fun undoPayment(trip: Trip, paymentId: String) = change(trip.id) { Api.deletePayment(paymentId) }
 
     // People

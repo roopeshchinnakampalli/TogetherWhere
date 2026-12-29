@@ -63,7 +63,8 @@ private fun Screens(app: AppViewModel) {
         when (val screen = app.demoScreen) {
             null, "trips", "first" -> Unit
             "create", "join", "account" -> nav.navigate(screen)
-            "people", "settle", "cost", "suggest", "chat", "photos", "addphoto", "bookings", "packing" -> nav.navigate("$screen/demo")
+            "people", "settle", "cost", "suggest", "photos", "addphoto", "bookings", "packing" -> nav.navigate("$screen/demo")
+            "chatlink", "chatpaste", "chatadd" -> nav.navigate("chat/demo/WhatsApp")
             "nophotos" -> nav.navigate("photos/demo")
             "booking" -> nav.navigate("booking/demo?booking=3")
             "pay", "upi" -> nav.navigate("settle/demo")
@@ -100,7 +101,7 @@ private fun Screens(app: AppViewModel) {
             WithTrip(app, nav, entry) { trip -> MatchScreen(app, nav, trip, kind, step, entry.arguments?.getString("search")) }
         }
         composable("cost/{id}") { WithTrip(app, nav, it) { trip -> AddCostScreen(app, nav, trip) } }
-        composable("chat/{id}") { WithTrip(app, nav, it) { trip -> ChatScreen(app, nav, trip) } }
+        composable("chat/{id}/{app}") { entry -> WithTrip(app, nav, entry) { trip -> ChatLinkScreen(app, nav, trip, entry.arguments?.getString("app").orEmpty()) } }
         composable("photos/{id}") { WithTrip(app, nav, it) { trip -> PhotosScreen(app, nav, trip) } }
         composable("addphoto/{id}") { WithTrip(app, nav, it) { trip -> AddPhotosScreen(app, nav, trip) } }
         composable("bookings/{id}") { WithTrip(app, nav, it) { trip -> BookingsScreen(app, nav, trip) } }

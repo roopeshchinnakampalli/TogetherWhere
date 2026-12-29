@@ -332,11 +332,12 @@ private struct MatchesPage: View {
     var body: some View {
         let ideas = trip.newestIdeas
         let left = ideas.filter { $0.placeId == nil }
-        MapPage(pins: ideas.compactMap(pin), top: 60, zoom: 5) {
+        MapPage(pins: ideas.compactMap(pin), top: 60, zoom: 5) { _ in
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(plural(ideas.count, "place")) for you all").heading()
                 Text(trip.answered.count == trip.people.count ? "Picked from everyone's answers." : "From \(trip.answered.count) of \(trip.people.count) answers.").foregroundStyle(Color.muted)
             }
+        } content: { _ in
             ForEach(ideas) { card($0) }
             if let again { BigButton(title: "Look for others", look: .tint, action: again) }
             Text("Suggested by AI. Check prices before you book.").font(.footnote).foregroundStyle(Color.muted)

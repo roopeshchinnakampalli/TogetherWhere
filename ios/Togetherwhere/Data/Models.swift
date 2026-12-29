@@ -41,7 +41,9 @@ struct Trip: Codable, Identifiable, Hashable {
     var peopleSet: Bool { people.count > 1 }
     var datesSet: Bool { startDate != nil }
     var placeSet: Bool { place != nil }
-    /// Somebody added a cost, and nobody owes anybody
+    /// More than one person paid or shares a cost. A cost that's all yours has nothing to settle.
+    var costsShared: Bool { Set(costs.flatMap { [$0.paidBy] + $0.shares.map(\.memberId) }).count > 1 }
+    /// People split costs, and nobody owes anybody
     var costsSet: Bool {
         var net: [String: Int] = [:]
         for cost in costs {
@@ -52,7 +54,7 @@ struct Trip: Codable, Identifiable, Hashable {
             net[payment.from, default: 0] += payment.amountCents
             net[payment.to, default: 0] -= payment.amountCents
         }
-        return !costs.isEmpty && net.values.allSatisfy { $0 == 0 }
+        return costsShared && net.values.allSatisfy { $0 == 0 }
     }
     var setCount: Int { [peopleSet, datesSet, placeSet, todoSet, costsSet].count { $0 } }
     static let stops = 5

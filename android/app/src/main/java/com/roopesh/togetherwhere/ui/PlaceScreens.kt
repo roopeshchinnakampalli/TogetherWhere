@@ -91,7 +91,7 @@ fun openMaps(context: Context, name: String, region: String?) {
     }
 }
 
-private fun Place.pin(trip: Trip, size: Dp, lead: Boolean, number: Int? = null): MapPin? =
+fun Place.pin(trip: Trip, size: Dp, lead: Boolean, number: Int? = null): MapPin? =
     if (lat == null || lon == null) null else MapPin(id, name, lat, lon, Cover.of(cover ?: trip.cover), number, size, lead)
 
 @Composable
@@ -105,7 +105,7 @@ private fun Picked(app: AppViewModel, nav: NavHostController, trip: Trip, place:
     val context = LocalContext.current
     val friends = trip.friends(app.userId)
     val pins = remember(place, trip.cover) { listOfNotNull(place.pin(trip, 78.dp, lead = true)) }
-    MapPage(pins) {
+    MapPage(pins, head = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("${place.name} it is", style = Heading)
@@ -113,6 +113,7 @@ private fun Picked(app: AppViewModel, nav: NavHostController, trip: Trip, place:
             }
             if (me.role == "organizer") SmallButton("Change", { app.setPlace(trip, null) }, look = Look.Tint)
         }
+    }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (place.votes.isNotEmpty()) Avatars(place.votes.map { friends.of(it.memberId) }, 36.dp, ring = palette.sheet)
             Text(if (place.votes.isEmpty()) "${organizerName(trip, app.userId)} picked the place" else "${place.votes.size} of ${trip.people.size} voted for it", style = Body)
@@ -132,7 +133,7 @@ private fun Voting(app: AppViewModel, nav: NavHostController, trip: Trip, me: Me
     val pins = remember(ranked, trip.cover) {
         ranked.reversed().mapNotNull { it.pin(trip, if (it == lead) 70.dp else 56.dp, it == lead, it.votes.size.takeIf { votes -> votes > 0 }) }
     }
-    MapPage(pins, zoom = 4.1) {
+    MapPage(pins, zoom = 4.1, head = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("Where to?", style = Heading)
@@ -148,6 +149,7 @@ private fun Voting(app: AppViewModel, nav: NavHostController, trip: Trip, me: Me
             }
             if (iOrganize && lead != null) SmallButton(if (lead.name.length > 12) "Pick this" else "Pick ${lead.name}", { app.setPlace(trip, lead) })
         }
+    }) {
         MatchCard(app, trip, me) { nav.openMatch(trip, SearchKind.Places, it) }
         ranked.forEach { place -> key(place.id) { PlaceRow(app, trip, place, me) } }
         if (ranked.isEmpty()) BigButton("Suggest a place", { nav.navigate("suggest/${trip.id}") })

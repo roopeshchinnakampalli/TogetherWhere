@@ -51,7 +51,7 @@ struct PeopleView: View {
             }
             .padding(.top, 8)
         }
-        .navigationBarTitleDisplayMode(.inline)
+        .pageName("Invite friends")
         .sheet(item: $reporting) { ReportSheet(trip: trip, member: $0) }
         .alert("Block \(blocking?.name ?? "")?", isPresented: .init(get: { blocking != nil }, set: { if !$0 { blocking = nil } }), presenting: blocking) { member in
             Button("Block", role: .destructive) { store.block(member) }

@@ -10,6 +10,7 @@ struct TripsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             content
+                .pageName("Trips")
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Text("Trips").font(.largeTitle.bold()).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
@@ -31,10 +32,10 @@ struct TripsView: View {
                 }
                 .task { await store.keepFresh() }
         }
-        .fullScreenCover(item: $sheet) { which in
+        .sheet(item: $sheet) { which in
             switch which {
-            case .create: TripForm(trip: nil) { path = [.trip($0), .people($0)] }
-            case .join: JoinView { path = [.trip($0)] }
+            case .create: TripForm(trip: nil) { path = [.trip($0), .people($0)] }.asSheet()
+            case .join: JoinView { path = [.trip($0)] }.asSheet()
             }
         }
         .onChange(of: store.pendingCode, initial: true) { if store.pendingCode != nil { sheet = .join } }
@@ -53,7 +54,6 @@ struct TripsView: View {
             case "square": path = [.trip("lake"), .part("lake", .costs)]
             case "ideas", "idea": path = [.trip("lake"), .part("lake", .things)]
             case "things": path = [.trip("demo"), .part("demo", .things)]
-            case "chat": path = [.trip("demo"), .tool("demo", .chat)]
             case "nophotos", "photos", "addphoto": path = [.trip("demo"), .tool("demo", .photos)]
             case "bookings", "booking": path = [.trip("demo"), .tool("demo", .bookings)]
             case "packing": path = [.trip("demo"), .tool("demo", .packing)]
@@ -69,12 +69,17 @@ struct TripsView: View {
 
     @ViewBuilder private var content: some View {
         if let trips = store.trips {
-            MapPage(pins: pins(trips), zoom: 4.1, tap: open) {
+            MapPage(pins: pins(trips), zoom: 4.1, tap: open) { _ in
                 if trips.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Where to first?").heading()
                         Text("Start a trip and invite your friends, or join one with a code.").foregroundStyle(Color.muted)
                     }
+                } else {
+                    Text(plural(trips.count, "trip")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                }
+            } content: { _ in
+                if trips.isEmpty {
                     VStack(spacing: 12) {
                         BigButton(title: "Start a trip") { sheet = .create }
                         BigButton(title: "Join with a code", look: .tint) { sheet = .join }
@@ -442,9 +447,18 @@ struct AccountView: View {
             }
             PanelRow(title: "Sign out") { store.signOut() }.padding(.horizontal, 18).panel()
             PanelRow(title: "Delete account", color: .danger) { deleting = true }.padding(.horizontal, 18).panel()
+            Link(destination: URL(string: "https://www.togetherwhere.com/privacy")!) {
+                HStack {
+                    Text("Privacy policy").font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                    Spacer()
+                    Image(systemName: "arrow.up.right").font(.footnote.weight(.bold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+                }
+                .frame(minHeight: 54).contentShape(.rect)
+            }
+            .padding(.horizontal, 18).panel()
             Text("Map data from Natural Earth, drawn with MapLibre. Place names from GeoNames (CC BY 4.0).").font(.footnote).foregroundStyle(Color.muted)
         }
-        .navigationBarTitleDisplayMode(.inline)
+        .pageName("Your account")
         .alert("Delete your account?", isPresented: $deleting) {
             Button("Delete account", role: .destructive) { store.deleteAccount() }
             Button("Cancel", role: .cancel) {}
