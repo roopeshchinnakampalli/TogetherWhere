@@ -112,6 +112,28 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(trip.waitingFor(me), [], "the dates are set")
     }
 
+    func testAPaymentCountsOnceConfirmed() throws {
+        func read(_ more: String) throws -> Payment.State {
+            let row = #"{"id":"p","from_member":"a","to_member":"b","amount_cents":5,"recorded_by":"a","created_at":"1""# + more + "}"
+            return try JSONDecoder().decode(Payment.self, from: Data(row.utf8)).state
+        }
+        XCTAssertEqual(try read(#","confirmed_at":null,"declined_at":null"#), .waiting)
+        XCTAssertEqual(try read(#","confirmed_at":"2","declined_at":null"#), .confirmed)
+        XCTAssertEqual(try read(#","confirmed_at":null,"declined_at":"2""#), .declined)
+        XCTAssertEqual(try read(#","confirmed_at":null,"cash":true"#), .waiting)
+        XCTAssertEqual(try read(""), .confirmed, "an older database counts every payment")
+
+        var lake = try XCTUnwrap(Demo.everything.2)[1]
+        XCTAssertTrue(lake.costsSet)
+        lake.payments[0].state = .waiting
+        XCTAssertFalse(lake.costsSet, "still owed until it's confirmed")
+        let you = try XCTUnwrap(lake.member("you")), maya = try XCTUnwrap(lake.member("maya"))
+        XCTAssertTrue(lake.mayConfirm(maya, to: "maya"))
+        XCTAssertFalse(lake.mayConfirm(you, to: "maya"), "the organizer can't answer for a friend")
+        lake.everyone[1].leftAt = "2"
+        XCTAssertTrue(lake.mayConfirm(you, to: "maya"), "unless that friend left")
+    }
+
     func testATripCountsWhatIsSet() throws {
         let trips = try XCTUnwrap(Demo.everything.2)
         XCTAssertEqual(trips.map(\.setCount), [1, 5])

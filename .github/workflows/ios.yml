@@ -59,7 +59,7 @@ jobs:
           mkdir -p shots
           for look in light dark; do
           xcrun simctl ui "$SIM" appearance "$look"
-          for screen in welcome first trips create join people new trip triplow tripfull dates places suggest picked allset answer consent group searching matches vote paused things ideas idea costs cost settle chat chatlink chatpaste chatadd nophotos photos addphoto bookings booking packing remind dateset pay upi square account; do
+          for screen in welcome first trips create join people new trip triplow tripfull dates places suggest picked allset answer consent group searching matches vote paused things ideas idea costs cost settle chat chatlink chatpaste chatadd nophotos photos addphoto bookings booking packing remind dateset pay payask paywait paydeclined upi square account; do
             # A copied link, so that Paste shows in some pictures
             if [ "$screen" = chatpaste ]; then printf 'https://photos.app.goo.gl/b3Lk9' | xcrun simctl pbcopy "$SIM"; fi
             card=; case "$screen" in triplow) card="-card low";; tripfull) card="-card full";; chatlink) echo | xcrun simctl pbcopy "$SIM";; esac

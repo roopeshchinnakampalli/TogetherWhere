@@ -49,7 +49,7 @@ struct TripsView: View {
             case "join": sheet = .join
             case "account": path = [.account]
             case "people": path = [.trip("demo"), .people("demo")]
-            case "settle", "pay", "upi": path = [.trip("demo"), .settle("demo")]
+            case "settle", "pay", "upi", "payask", "paywait", "paydeclined": path = [.trip("demo"), .settle("demo")]
             case "allset": path = [.trip("lake")]
             case "picked": path = [.trip("lake"), .part("lake", .places)]
             case "square": path = [.trip("lake"), .part("lake", .costs)]

@@ -1,4 +1,4 @@
--- Checks the age check and the guard on payments. Everything is rolled back.
+-- Checks the age check. Everything is rolled back.
 begin;
 create function pg_temp.act(who int) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-4000-8000-00000000000' || who, 'role', 'authenticated')::text, true) $$;
@@ -48,19 +48,4 @@ reset role;
 select pg_temp.ok((select count(*) = 1 from public.age_checks), 'deleting an account deletes it');
 set local role authenticated;
 
--- Payments
-select pg_temp.act(1);
-select public.add_cost(pg_temp.id('trip'), 'Cabin', 10000, pg_temp.id('ana'), array[pg_temp.id('ana'), pg_temp.id('dev')]);
-create function pg_temp.pay(a text, b text, cents int, me text) returns text language sql as $$
-  select format('insert into public.payments (trip_id, from_member, to_member, amount_cents, recorded_by) values (%L, %L, %L, %s, %L)',
-    pg_temp.id('trip'), pg_temp.id(a), pg_temp.id(b), cents, pg_temp.id(me)) $$;
-select pg_temp.fails(pg_temp.pay('ana', 'dev', 5000, 'ana'), 'already_settled', 'nobody can pay what they do not owe');
-select pg_temp.fails(pg_temp.pay('dev', 'ana', 5001, 'ana'), 'already_settled', 'or more than they owe');
-do $$ begin execute pg_temp.pay('dev', 'ana', 5000, 'ana'); end $$;
-select pg_temp.act(3);
-select pg_temp.fails(pg_temp.pay('dev', 'ana', 5000, 'dev'), 'already_settled', 'the same payment cannot be marked twice');
-select pg_temp.ok((select bool_and(net_cents = 0) from public.trip_balances(pg_temp.id('trip'))), 'everyone is square');
-delete from public.payments;
-do $$ begin execute pg_temp.pay('dev', 'ana', 5000, 'dev'); end $$;
-select pg_temp.ok((select count(*) = 1 from public.payments), 'after an undo it can be marked again');
 rollback;

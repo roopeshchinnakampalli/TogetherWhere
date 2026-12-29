@@ -50,7 +50,7 @@ struct Trip: Codable, Identifiable, Hashable {
             net[cost.paidBy, default: 0] += cost.amountCents
             for share in cost.shares { net[share.memberId, default: 0] -= share.cents }
         }
-        for payment in payments {
+        for payment in payments where payment.state == .confirmed {
             net[payment.from, default: 0] += payment.amountCents
             net[payment.to, default: 0] -= payment.amountCents
         }
@@ -61,6 +61,9 @@ struct Trip: Codable, Identifiable, Hashable {
 
     func me(_ userId: String?) -> Member? { people.first { $0.userId == userId } }
     func member(_ id: String) -> Member? { everyone.first { $0.id == id } }
+
+    /// Who can say that a payment arrived: the person it's for, or the organizer once that person has left
+    func mayConfirm(_ me: Member, to: String) -> Bool { me.id == to || me.role == "organizer" && member(to)?.leftAt != nil }
 }
 
 struct Member: Codable, Identifiable, Hashable {
@@ -152,21 +155,45 @@ struct Share: Codable, Hashable {
     }
 }
 
-struct Payment: Codable, Identifiable, Hashable {
+struct Payment: Decodable, Identifiable, Hashable {
     let id: String
     var from: String
     var to: String
     var amountCents: Int
     var recordedBy: String
     var createdAt: String
+    /// Only a confirmed payment changes what people owe. The person who was owed confirms it.
+    var state = State.confirmed
+    /// Handed over in person
+    var cash = false
+
+    enum State { case waiting, confirmed, declined }
 
     enum CodingKeys: String, CodingKey {
-        case id
+        case id, cash
         case from = "from_member"
         case to = "to_member"
         case amountCents = "amount_cents"
         case recordedBy = "recorded_by"
         case createdAt = "created_at"
+        case confirmedAt = "confirmed_at"
+        case declinedAt = "declined_at"
+    }
+}
+
+extension Payment {
+    init(from decoder: Decoder) throws {
+        let row = try decoder.container(keyedBy: CodingKeys.self)
+        id = try row.decode(String.self, forKey: .id)
+        from = try row.decode(String.self, forKey: .from)
+        to = try row.decode(String.self, forKey: .to)
+        amountCents = try row.decode(Int.self, forKey: .amountCents)
+        recordedBy = try row.decode(String.self, forKey: .recordedBy)
+        createdAt = try row.decode(String.self, forKey: .createdAt)
+        cash = try row.decodeIfPresent(Bool.self, forKey: .cash) ?? false
+        // Before the database knew about confirming, every payment counted at once
+        let answered = { (key: CodingKeys) in try row.decodeIfPresent(String.self, forKey: key) != nil }
+        state = try !row.contains(.confirmedAt) || answered(.confirmedAt) ? .confirmed : answered(.declinedAt) ? .declined : .waiting
     }
 }
 

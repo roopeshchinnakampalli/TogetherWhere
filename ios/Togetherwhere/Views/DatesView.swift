@@ -8,6 +8,9 @@ struct DatesView: View {
     let me: Member
     /// The first day of the month on screen, once the person has picked one
     @State private var picked: String?
+    /// The day tapped last, to say who is free on it
+    @State private var tapped: String?
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var choosing = false
     @State private var saving = false
 
@@ -24,8 +27,8 @@ struct DatesView: View {
                     Text("Tap the days that work for you.").foregroundStyle(Color.muted)
                 }
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 14) { names }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), alignment: .leading)], alignment: .leading, spacing: 6) { names }
+                    HStack(spacing: 18) { legend }
+                    VStack(alignment: .leading, spacing: 6) { legend }
                 }
                 HStack(spacing: 0) {
                     Text(Day.date(month), format: .dateTime.month(.wide).year()).font(.title3.weight(.semibold))
@@ -34,7 +37,8 @@ struct DatesView: View {
                     Button("Later month", systemImage: "chevron.right") { move(1) }.frame(width: 44, height: 44)
                 }
                 .labelStyle(.iconOnly).foregroundStyle(Color.ink).padding(.top, 4)
-                calendar
+                calendar.dynamicTypeSize(...DynamicTypeSize.accessibility1)   // seven columns have no room for more
+                if let tapped { whoIsFree(tapped) }
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(start.map { Day.range($0, nights: trip.nights) } ?? "No match yet").font(.title3.weight(.semibold))
@@ -70,13 +74,34 @@ struct DatesView: View {
         }
     }
 
-    private var names: some View {
-        ForEach(friends.here) { friend in
-            HStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 3).fill(friend.color).frame(width: 12, height: 12)
-                Text(friend.name).font(.subheadline.weight(.medium)).lineLimit(1)
-            }
+    @ViewBuilder private var legend: some View {
+        HStack(spacing: 7) {
+            Circle().fill(Color.go).frame(width: 16, height: 16)
+            Text("You're free")
         }
+        .font(.subheadline).foregroundStyle(Color.muted)
+        if start != nil {
+            HStack(spacing: 7) {
+                RoundedRectangle(cornerRadius: 6).fill(Color.tint).strokeBorder(Color.onTint.opacity(0.35)).frame(width: 24, height: 16)
+                Text(trip.startDate == nil ? "Best match so far" : "Your trip")
+            }
+            .font(.subheadline).foregroundStyle(Color.muted)
+        }
+    }
+
+    private func free(_ day: String) -> [Friend] { friends.here.filter { trip.member($0.id)?.isFree(day) == true } }
+
+    private func whoIsFree(_ day: String) -> some View {
+        let free = free(day)
+        return HStack(spacing: 12) {
+            if !free.isEmpty { Avatars(friends: free, size: 30, most: 4, ring: .panel).accessibilityHidden(true) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(Day.date(day), format: .dateTime.weekday(.wide).month(.wide).day()).font(.subheadline.weight(.semibold))
+                Text(free.isEmpty ? "Nobody is free yet" : free.count == friends.here.count && free.count > 1 ? "Everyone is free" : "Free: \(nameList(free.map(\.name)))").font(.subheadline)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12).panel().accessibilityElement(children: .combine)
     }
 
     private func move(_ months: Int) {
@@ -92,7 +117,7 @@ struct DatesView: View {
         let first = Day.date(month)
         let count = Day.calendar.range(of: .day, in: .month, for: first)?.count ?? 30
         let blanks = (Day.calendar.component(.weekday, from: first) - Day.calendar.firstWeekday + 7) % 7
-        let names = Day.calendar.shortStandaloneWeekdaySymbols
+        let names = textSize > .xLarge ? Day.calendar.veryShortStandaloneWeekdaySymbols : Day.calendar.shortStandaloneWeekdaySymbols, spoken = Day.calendar.standaloneWeekdaySymbols
         let last = start.map { Day.adding(trip.nights, to: $0) }
         // One list, so every cell has its own identity. A grid drops cells whose ids repeat.
         let cells = (0..<7).map(Cell.weekday) + (0..<blanks).map(Cell.blank) + (0..<count).map(Cell.day)
@@ -100,6 +125,7 @@ struct DatesView: View {
             ForEach(cells) { cell in
                 switch cell {
                 case .weekday(let i): Text(names[(Day.calendar.firstWeekday - 1 + i) % 7]).font(.footnote).foregroundStyle(Color.muted)
+                    .accessibilityLabel(spoken[(Day.calendar.firstWeekday - 1 + i) % 7])
                 case .blank: Color.clear
                 case .day(let i): day(Day.adding(i, to: month), column: (blanks + i) % 7, last: last)
                 }
@@ -111,19 +137,21 @@ struct DatesView: View {
         let inTrip = start != nil && last != nil && day >= start! && day <= last!
         let mine = me.isFree(day)
         let past = day < today
-        let free = friends.here.filter { trip.member($0.id)?.isFree(day) == true }
+        let free = free(day), everyone = free.count == friends.here.count && free.count > 1
         // The trip's days join up into one band
         let left: CGFloat = !inTrip || day == start || column == 0 ? 14 : 0
         let right: CGFloat = !inTrip || day == last || column == 6 ? 14 : 0
-        return Button { store.toggleDay(trip, me, day) } label: {
-            VStack {
-                Text("\(Day.number(day))").font(.system(size: 17, weight: .semibold)).foregroundStyle(inTrip ? Color.white : .ink)
-                Spacer(minLength: 0)
-                Strap(friends: friends.here, on: { free.contains($0) }, off: inTrip ? Color.white.opacity(0.28) : .notYet, gap: 1).frame(height: 10)
+        return Button { store.toggleDay(trip, me, day); tapped = day } label: {
+            VStack(spacing: 1) {
+                Text("\(Day.number(day))").font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(mine ? Color.onGo : past ? .muted : .ink)
+                    .padding(3).frame(minWidth: 34, minHeight: 34).background(mine ? Color.go : .clear, in: .capsule)
+                // The space stays even when nobody is free, so that the rows line up
+                Text(everyone ? "All" : "\(free.count) free").font(.caption).fontWeight(everyone ? .bold : .medium).lineLimit(1).minimumScaleFactor(0.6)
+                    .foregroundStyle(past ? Color.muted : .ink).opacity(free.isEmpty || friends.here.count == 1 ? 0 : 1)
             }
-            .padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 8)
-            .frame(height: 56).opacity(past ? 0.4 : 1)
-            .background(inTrip ? Color.chosen : .clear,
+            .padding(.vertical, 4).frame(maxWidth: .infinity, minHeight: 58)
+            .background(inTrip ? Color.tint : .clear,
                         in: .rect(topLeadingRadius: left, bottomLeadingRadius: left, bottomTrailingRadius: right, topTrailingRadius: right))
             .contentShape(.rect)
         }
