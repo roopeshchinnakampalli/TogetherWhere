@@ -312,12 +312,12 @@ struct MapPage<Head: View, Content: View>: View {
 
     var body: some View {
         if pageBeside != nil {
-            side
+            side.frame(maxHeight: .infinity, alignment: .top)
         } else {
             GeometryReader { area in
                 if area.isWide, !isSheet {
-                    ZStack(alignment: .leading) {
-                        WorldMap(pins: pins, top: 20, left: SidePanel.whole, zoom: zoom, tap: tap).ignoresSafeArea()
+                    ZStack(alignment: .topLeading) {
+                        WorldMap(pins: pins, top: 20, left: SidePanel.whole, right: area.safeAreaInsets.trailing, zoom: zoom, tap: tap).ignoresSafeArea()
                         side
                     }
                 } else {
@@ -331,12 +331,11 @@ struct MapPage<Head: View, Content: View>: View {
     private var side: some View {
         VStack(spacing: 0) {
             head(unfolds ? .full : .half).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 14)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) { content(unfolds ? .full : .half) }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 20)
+            // As tall as what's in it, and it scrolls when that's more than the screen
+            ViewThatFits(in: .vertical) {
+                sideContent
+                ScrollView { sideContent }
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
         .foregroundStyle(Color.ink)
         .frame(width: SidePanel.width)
@@ -344,7 +343,14 @@ struct MapPage<Head: View, Content: View>: View {
         .clipShape(.rect(cornerRadius: 34))
         .background { RoundedRectangle(cornerRadius: 34).fill(Color.sheet).shadow(color: .black.opacity(0.16), radius: 14, y: 4) }
         .padding(SidePanel.edge)
-        .ignoresSafeArea(edges: .bottom)
+        // The list of trips has its title above the card
+        .ignoresSafeArea(edges: unfolds ? .vertical : .bottom)
+    }
+
+    private var sideContent: some View {
+        VStack(alignment: .leading, spacing: 18) { content(unfolds ? .full : .half) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 20)
     }
 
     /// The card at the bottom, at the height the person pulled it to
@@ -354,9 +360,11 @@ struct MapPage<Head: View, Content: View>: View {
             let tall = min(max(stops[height, default: 0] - pulled, stops[.low, default: 0] - 12), stops[.full, default: 0])
             // While it's pulled up, the longer content shows as soon as there is room for it
             let shows: CardHeight = tall < stops[.low, default: 0] + 30 ? .low : unfolds && tall > stops[.half, default: 0] + 40 ? .full : .half
+            // A closed iPhone Duo has the buttons at the side, not over the top of the map
+            let aside = area.safeAreaInsets.trailing
             ZStack(alignment: .bottom) {
                 // The map stays where the person left it when the card moves
-                WorldMap(pins: pins, top: top, bottom: stops[.half, default: 0] + area.safeAreaInsets.bottom, zoom: zoom, tap: tap).ignoresSafeArea()
+                WorldMap(pins: pins, top: aside > 0 ? 10 : top, bottom: stops[.half, default: 0] + area.safeAreaInsets.bottom, right: aside, zoom: zoom, tap: tap).ignoresSafeArea()
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         if isSheet { Color.clear.frame(height: 24) } else { handle(stops) }

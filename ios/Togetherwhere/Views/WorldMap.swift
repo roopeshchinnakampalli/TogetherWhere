@@ -23,6 +23,7 @@ struct WorldMap: UIViewRepresentable {
     var top: CGFloat = 0
     var bottom: CGFloat = 0
     var left: CGFloat = 0
+    var right: CGFloat = 0
     /// How close to go when there is a single pin
     var zoom = 4.6
     var tap: (String) -> Void = { _ in }
@@ -57,15 +58,15 @@ struct WorldMap: UIViewRepresentable {
             map.removeAnnotations(map.annotations ?? [])
             map.addAnnotations(pins.map(PinPoint.init))
         }
-        if now.shown != pins || now.top != top || now.bottom != bottom || now.left != left {
-            (now.shown, now.top, now.bottom, now.left) = (pins, top, bottom, left)
-            map.frameIt = { [pins, top, bottom, left, zoom] map in Self.frame(map, pins, UIEdgeInsets(top: top, left: left, bottom: bottom, right: 0), zoom) }
+        if now.shown != pins || now.top != top || now.bottom != bottom || now.left != left || now.right != right {
+            (now.shown, now.top, now.bottom, now.left, now.right) = (pins, top, bottom, left, right)
+            map.frameIt = { [pins, top, bottom, left, right, zoom] map in Self.frame(map, pins, UIEdgeInsets(top: top, left: left, bottom: bottom, right: right), zoom) }
         }
     }
 
     /// Moves the map so that every pin can be seen
     private static func frame(_ map: MLNMapView, _ pins: [MapPin], _ covered: UIEdgeInsets, _ zoom: Double) {
-        guard map.bounds.height > covered.top + covered.bottom + 60, map.bounds.width > covered.left + 100 else { return }
+        guard map.bounds.height > covered.top + covered.bottom + 60, map.bounds.width > covered.left + covered.right + 120 else { return }
         map.contentInset = covered
         if let first = pins.first {
             let lats = pins.map(\.lat), lons = pins.map(\.lon)
@@ -106,6 +107,7 @@ struct WorldMap: UIViewRepresentable {
         var top: CGFloat = -1
         var bottom: CGFloat = -1
         var left: CGFloat = -1
+        var right: CGFloat = -1
 
         func mapView(_ mapView: MLNMapView, didFailToLoadImage imageName: String) -> UIImage? {
             imageName == "ridge" ? Self.ridge(MapColors.of(scheme ?? .light).ridge) : nil
