@@ -257,6 +257,8 @@ struct PanelPage<Content: View>: View {
     @Environment(\.isSheet) private var isSheet
     var cover: Cover?
     @ViewBuilder let content: Content
+    /// Where iPhone Duo keeps the buttons, at the side. The sheet goes on behind them.
+    @State private var sides = EdgeInsets()
 
     var body: some View {
         let plain = isSheet && cover == nil
@@ -266,10 +268,12 @@ struct PanelPage<Content: View>: View {
                 .frame(maxWidth: 620, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 20).padding(.top, plain ? 8 : 26).padding(.bottom, 28)
-                .background(Color.sheet, in: sheetShape)
+                .background { sheetShape.fill(Color.sheet).padding(.leading, -sides.leading).padding(.trailing, -sides.trailing) }
                 .padding(.top, plain ? 0 : cover == nil ? 10 : 168)
         }
         .scrollDismissesKeyboard(.interactively)
+        .scrollClipDisabled(sides.leading + sides.trailing > 0)
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sides = $0 }
         .background(alignment: .top) {
             VStack(spacing: 0) {
                 if let cover {

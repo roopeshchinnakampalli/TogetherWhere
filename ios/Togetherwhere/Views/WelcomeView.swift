@@ -9,6 +9,8 @@ struct WelcomeView: View {
     @State private var code = ""
     @State private var covered: CGFloat = 0
     @State private var wide = false
+    /// Where iPhone Duo keeps the clock and the camera, at the side
+    @State private var side: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -58,9 +60,10 @@ struct WelcomeView: View {
         .frame(maxWidth: wide ? SidePanel.width : .infinity).padding(.leading, wide ? SidePanel.edge : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wide ? .leading : .bottom)
         .background(alignment: .top) {
-            Gathering(covered: wide ? 0 : covered).padding(.leading, wide ? SidePanel.width - 20 : 0).background(Color.land).ignoresSafeArea()
+            Gathering(covered: wide ? 0 : covered, left: wide ? SidePanel.whole : 0, right: side).ignoresSafeArea()
         }
         .onGeometryChange(for: Bool.self) { $0.isWide } action: { wide = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { side = $0 }
         .alert("Your invite code", isPresented: $askForCode) {
             TextField("ABC234", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
             Button("Save") {
@@ -78,13 +81,16 @@ struct WelcomeView: View {
 private struct Gathering: View {
     /// How much of the bottom is behind the sheet
     let covered: CGFloat
+    /// How much of the sides is behind the card, or behind the clock
+    let left: CGFloat
+    let right: CGFloat
     private let friends: [(letters: String, color: Color, x: CGFloat, y: CGFloat)] = [
         ("Y", .sunny, 44, 112), ("Ma", .friends[0], 128, 74), ("D", .friends[1], 214, 96), ("S", .friends[2], 300, 72), ("Mi", .friends[3], 352, 150),
     ]
 
     var body: some View {
         GeometryReader { area in
-            let scale = area.size.width / 390
+            let scale = (area.size.width - left - right) / 390
             // On a short screen the ways get shorter, so that the flag stays above the sheet
             let squeeze = min(1, max(0.36, ((area.size.height - covered) / scale - 14 - 72) / (478 - 72)))
             let fit = CGAffineTransform(a: 1, b: 0, c: 0, d: squeeze, tx: 0, ty: 72 * (1 - squeeze))
@@ -92,6 +98,7 @@ private struct Gathering: View {
                 Terrain(lakes: ["M -10 250 C 60 262 92 300 80 336 C 66 372 20 380 -10 372 Z"],
                         trees: [(332, 300, 1.1), (354, 322, 0.9), (312, 326, 0.8), (26, 440, 1), (48, 456, 0.8), (360, 430, 1), (120, 284, 0.8), (262, 400, 0.8)], firstHill: 60)
                 Canvas { canvas, _ in
+                    canvas.translateBy(x: left, y: 0)
                     canvas.scaleBy(x: scale, y: scale)
                     let ways = friends.map { Path(drawing: "M \($0.x) \($0.y) C \($0.x) \($0.y + 90) \(195 + ($0.x - 195) * 0.55) 236 195 318").applying(fit) }
                     let together = Path(drawing: "M 195 318 C 195 372 96 372 104 420 C 112 462 250 440 292 478").applying(fit)
@@ -103,9 +110,9 @@ private struct Gathering: View {
                 }
                 ForEach(friends, id: \.letters) { friend in
                     Avatar(friend: Friend(id: "", name: "", letters: friend.letters, color: friend.color, isMe: false), size: 50 * scale, ring: .road)
-                        .position(x: friend.x * scale, y: (72 + (friend.y - 72) * squeeze) * scale)
+                        .position(x: left + friend.x * scale, y: (72 + (friend.y - 72) * squeeze) * scale)
                 }
-                TripFlag().scaleEffect(scale, anchor: .topLeading).offset(x: 282 * scale, y: (72 + 406 * squeeze - 48) * scale)
+                TripFlag().scaleEffect(scale, anchor: .topLeading).offset(x: left + 282 * scale, y: (72 + 406 * squeeze - 48) * scale)
             }
         }
         .accessibilityHidden(true)
