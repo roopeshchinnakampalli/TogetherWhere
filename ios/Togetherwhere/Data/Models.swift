@@ -69,7 +69,7 @@ struct Member: Codable, Identifiable, Hashable {
     var joinedAt: String
     var leftAt: String?
     var freeDays: [FreeDay]
-    /// Empty for people who have left
+    /// Empty for deleted accounts. People who left can still be owed money, so theirs stay.
     var pay: PayNames?
 
     enum CodingKeys: String, CodingKey {

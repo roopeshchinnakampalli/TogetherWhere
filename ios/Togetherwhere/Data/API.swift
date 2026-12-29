@@ -133,6 +133,10 @@ enum API {
         try await client.from("profiles").select("display_name,venmo,paypal,upi").eq("id", value: userId).single().execute().value
     }
 
+    static func rename(_ userId: String, _ name: String) async throws {
+        try await client.from("profiles").update(["display_name": name], returning: .minimal).eq("id", value: userId).execute()
+    }
+
     static func saveProfile(_ userId: String, name: String, pay: PayNames) async throws {
         func value(_ text: String?) -> AnyJSON { text.map { .string($0) } ?? .null }
         let values: [String: AnyJSON] = ["display_name": .string(name), "venmo": value(pay.venmo), "paypal": value(pay.paypal), "upi": value(pay.upi)]

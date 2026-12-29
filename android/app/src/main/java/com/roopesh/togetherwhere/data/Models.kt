@@ -77,7 +77,7 @@ data class Member(
     @SerialName("joined_at") val joinedAt: String = "",
     @SerialName("left_at") val leftAt: String? = null,
     @SerialName("free_days") val freeDays: List<FreeDay> = emptyList(),
-    /** Empty for people who have left */
+    /** Empty for deleted accounts. People who left can still be owed money, so theirs stay. */
     val pay: PayNames? = null,
 ) {
     fun isFree(day: LocalDate): Boolean = freeDays.any { it.day == day.toString() }
