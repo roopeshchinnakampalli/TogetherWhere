@@ -65,7 +65,24 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
+  Audit:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Audit]
+    dependencies:
+      - target: Togetherwhere
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
 schemes:
+  Audit:
+    build:
+      targets:
+        Togetherwhere: all
+        Audit: [test]
+    test:
+      targets: [Audit]
   Togetherwhere:
     build:
       targets:
