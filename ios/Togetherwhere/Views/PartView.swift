@@ -1,7 +1,11 @@
 import SwiftUI
 
 /// The pages that a trip's stops open
-enum Part: String, Hashable { case dates, places, things, costs }
+enum Part: String, Hashable {
+    case dates, places, things, costs
+
+    var name: String { self == .things ? "Things to do" : rawValue.capitalized }
+}
 
 struct PartView: View {
     @Environment(Store.self) private var store
@@ -39,10 +43,10 @@ struct PartView: View {
                     }
                 }
             }
-            .navigationBarTitleDisplayMode(.inline)
-            .fullScreenCover(isPresented: $adding) { AddCostView(trip: trip, friends: friends, me: me) }
-            .fullScreenCover(isPresented: $suggesting) { SuggestView(trip: trip) }
-            .fullScreenCover(item: $matching) { MatchView(trip: trip, friends: friends, me: me, kind: $0.kind, start: $0.start, search: $0.search) }
+            .pageName(part.name)
+            .sheet(isPresented: $adding) { AddCostView(trip: trip, friends: friends, me: me).asSheet() }
+            .sheet(isPresented: $suggesting) { SuggestView(trip: trip).asSheet() }
+            .sheet(item: $matching) { MatchView(trip: trip, friends: friends, me: me, kind: $0.kind, start: $0.start, search: $0.search).asSheet() }
             #if DEBUG
             .onAppear {
                 let screen = UserDefaults.standard.string(forKey: "screen") ?? ""

@@ -212,26 +212,41 @@ struct Field: ViewModifier {
 
 private let sheetShape = UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34)
 
-/// A sheet over a strip of map, or over a picture. Most screens are one of these.
+extension EnvironmentValues {
+    /// True on a page that came up from the bottom, over another one
+    @Entry var isSheet = false
+}
+
+extension View {
+    /// A short task that comes up from the bottom and can be swiped away
+    func asSheet() -> some View { environment(\.isSheet, true).presentationDragIndicator(.visible) }
+
+    /// Names a page for the back button and VoiceOver when the page shows its own heading
+    func pageName(_ name: String) -> some View { navigationTitle(name).navigationBarTitleDisplayMode(.inline).toolbar(removing: .title) }
+}
+
+/// A sheet over a strip of map, or over a picture. In a real sheet it's plain, since that already lies over the map.
 struct PanelPage<Content: View>: View {
+    @Environment(\.isSheet) private var isSheet
     var cover: Cover?
     @ViewBuilder let content: Content
 
     var body: some View {
+        let plain = isSheet && cover == nil
         ScrollView {
             VStack(alignment: .leading, spacing: 18) { content }
                 .foregroundStyle(Color.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 28)
+                .padding(.horizontal, 20).padding(.top, plain ? 8 : 26).padding(.bottom, 28)
                 .background(Color.sheet, in: sheetShape)
-                .padding(.top, cover == nil ? 10 : 168)
+                .padding(.top, plain ? 0 : cover == nil ? 10 : 168)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(alignment: .top) {
             VStack(spacing: 0) {
                 if let cover {
                     Picture(cover: cover).frame(height: 330).animation(.easeInOut(duration: 0.3), value: cover)
-                } else {
+                } else if !plain {
                     Color.clear.overlay(alignment: .top) { Image("map_strip").resizable().scaledToFill() }.clipped().frame(height: 300).accessibilityHidden(true)
                 }
                 Color.sheet
@@ -241,32 +256,107 @@ struct PanelPage<Content: View>: View {
     }
 }
 
-/// A map you can move, with a sheet at the bottom that is as tall as it needs to be.
-struct MapPage<Content: View>: View {
+/// How far the card on a map is pulled up
+enum CardHeight: Int { case low, half, full }
+
+/// A map you can move, with a card at the bottom that you can pull down to its title or up over the whole screen.
+struct MapPage<Head: View, Content: View>: View {
+    @Environment(\.isSheet) private var isSheet
     var pins: [MapPin]
     var top: CGFloat = 120
     var zoom = 4.6
     var tap: (String) -> Void = { _ in }
-    @ViewBuilder let content: Content
-    @State private var needed: CGFloat = 320
-    @State private var covered: CGFloat = 0
+    /// True when the content is longer once the card is all the way up
+    var unfolds = false
+    /// Stays in view at every height
+    @ViewBuilder let head: (CardHeight) -> Head
+    @ViewBuilder let content: (CardHeight) -> Content
+    @State private var height = CardHeight.half
+    @State private var headTall: CGFloat = 90
+    @State private var folded: CGFloat = 260
+    @GestureState(resetTransaction: Transaction(animation: .snappy)) private var pulled: CGFloat = 0
 
     var body: some View {
         GeometryReader { area in
+            let stops = self.stops(area.size.height)
+            let tall = min(max(stops[height, default: 0] - pulled, stops[.low, default: 0] - 12), stops[.full, default: 0])
+            // While it's pulled up, the longer content shows as soon as there is room for it
+            let shows: CardHeight = tall < stops[.low, default: 0] + 30 ? .low : unfolds && tall > stops[.half, default: 0] + 40 ? .full : .half
             ZStack(alignment: .bottom) {
-                WorldMap(pins: pins, top: top, bottom: covered, zoom: zoom, tap: tap).ignoresSafeArea()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) { content }
-                        .foregroundStyle(Color.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 16)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { needed = $0 }
+                // The map stays where the person left it when the card moves
+                WorldMap(pins: pins, top: top, bottom: stops[.half, default: 0] + area.safeAreaInsets.bottom, zoom: zoom, tap: tap).ignoresSafeArea()
+                VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if isSheet { Color.clear.frame(height: 24) } else { handle(stops) }
+                        head(shows).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.bottom, 14)
+                    }
+                    .contentShape(.rect)
+                    .highPriorityGesture(pull(stops), isEnabled: !isSheet)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headTall = $0 }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) { content(shows) }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 16)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !unfolds || shows != .full { folded = $0 } }
+                    }
+                    .scrollBounceBehavior(height == .full ? .always : .basedOnSize)
+                    .scrollDisabled(height != .full && !isSheet)
+                    .highPriorityGesture(pull(stops), isEnabled: height != .full && !isSheet)
+                    // Pulling down from the top of a full card lowers it
+                    .onScrollPhaseChange { old, new, page in
+                        guard height == .full, old == .interacting, new != .interacting, page.geometry.contentOffset.y + page.geometry.contentInsets.top < -56 else { return }
+                        withAnimation(.snappy) { height = .half }
+                    }
+                    .opacity(shows == .low ? 0 : 1).accessibilityHidden(shows == .low)
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(needed, area.size.height * 0.62))
+                .foregroundStyle(Color.ink)
+                .frame(height: max(tall, 60), alignment: .top).clipped()
                 .background { sheetShape.fill(Color.sheet).shadow(color: .black.opacity(0.16), radius: 14, y: -6).ignoresSafeArea(edges: .bottom) }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.bottom } action: { covered = $0 }
             }
+        }
+        .sensoryFeedback(.selection, trigger: height)
+        #if DEBUG
+        .onAppear {
+            switch UserDefaults.standard.string(forKey: "card") { case "low": height = .low; case "full": height = .full; default: break }
+        }
+        #endif
+    }
+
+    /// How tall the card is at each height. The last two are the same when everything already fits.
+    private func stops(_ room: CGFloat) -> [CardHeight: CGFloat] {
+        let half = min(headTall + folded, room * (isSheet ? 0.62 : 0.66))
+        let most = max(room - 8, half)
+        return [.low: headTall, .half: half, .full: isSheet ? half : unfolds ? most : min(headTall + folded, most)]
+    }
+
+    private func pull(_ stops: [CardHeight: CGFloat]) -> some Gesture {
+        // Measured on the screen, because the card itself moves
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .updating($pulled) { drag, pulled, _ in pulled = drag.translation.height }
+            .onEnded { drag in
+                let end = stops[height, default: 0] - drag.predictedEndTranslation.height
+                let nearest = usable(stops).min { abs(stops[$0, default: 0] - end) < abs(stops[$1, default: 0] - end) }
+                withAnimation(.snappy) { height = nearest ?? .half }
+            }
+    }
+
+    private func usable(_ stops: [CardHeight: CGFloat]) -> [CardHeight] {
+        stops[.full, default: 0] - stops[.half, default: 0] > 24 ? [.low, .half, .full] : [.low, .half]
+    }
+
+    private func handle(_ stops: [CardHeight: CGFloat]) -> some View {
+        let all = usable(stops)
+        return Button {
+            withAnimation(.snappy) { height = height == all.last ? (all.count > 2 ? .half : .low) : CardHeight(rawValue: height.rawValue + 1) ?? .half }
+        } label: {
+            Capsule().fill(Color.track).frame(width: 36, height: 5).frame(maxWidth: .infinity).padding(.top, 7).padding(.bottom, 12).contentShape(.rect.inset(by: -10))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Card").accessibilityHint("Swipe up or down to change its height")
+        .accessibilityValue(height == .low ? "Lowered" : height == .full ? "Full screen" : "Half open")
+        .accessibilityAdjustableAction { way in
+            let next = CardHeight(rawValue: height.rawValue + (way == .increment ? 1 : -1))
+            if let next, all.contains(next) { height = next }
         }
     }
 }
@@ -282,5 +372,41 @@ struct PanelRow: View {
             Text(title).font(.body.weight(.medium)).foregroundStyle(color).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: Lists
+
+extension View {
+    /// The background behind a list of white cards
+    func listPage(_ name: String) -> some View {
+        listStyle(.insetGrouped).scrollContentBackground(.hidden).background(Color.page)
+            .foregroundStyle(Color.ink).navigationTitle(name)
+    }
+}
+
+/// The square with a symbol at the start of a row
+struct RowIcon: View {
+    let icon: String
+    var size: CGFloat = 38
+
+    var body: some View {
+        Image(systemName: icon).font(.system(size: size * 0.44, weight: .semibold)).foregroundStyle(Color.onTint)
+            .frame(width: size, height: size).background(Color.tint, in: .rect(cornerRadius: size * 0.28)).accessibilityHidden(true)
+    }
+}
+
+/// The official logo of a service, or a plain symbol for the ones that don't let other apps show theirs, such as Apple's
+struct ServiceIcon: View {
+    let service: String
+    var symbol = "photo"
+    var size: CGFloat = 38
+
+    private var logo: String? {
+        ["WhatsApp": "logo_whatsapp", "Telegram": "logo_telegram", "Signal": "logo_signal", "Google Photos": "logo_google_photos", "Dropbox": "logo_dropbox"][service]
+    }
+
+    var body: some View {
+        if let logo { Image(logo).resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true) } else { RowIcon(icon: symbol, size: size) }
     }
 }

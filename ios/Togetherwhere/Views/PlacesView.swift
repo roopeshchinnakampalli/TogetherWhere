@@ -33,7 +33,7 @@ struct PlacesView: View {
     // MARK: Picked
 
     private func picked(_ place: Place) -> some View {
-        MapPage(pins: [place.pin(in: trip, size: 78, lead: true)].compactMap(\.self)) {
+        MapPage(pins: [place.pin(in: trip, size: 78, lead: true)].compactMap(\.self)) { _ in
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(place.name) it is").heading()
@@ -42,6 +42,7 @@ struct PlacesView: View {
                 Spacer(minLength: 0)
                 if iOrganize { SmallButton(title: "Change", look: .tint) { store.setPlace(trip, nil) } }
             }
+        } content: { _ in
             HStack(spacing: 12) {
                 if !place.votes.isEmpty { Avatars(friends: voters(place), size: 36, ring: .sheet) }
                 Text(place.votes.isEmpty ? "\(trip.organizerName(friends)) picked the place" : "\(place.votes.count) of \(trip.people.count) voted for it").foregroundStyle(Color.muted)
@@ -61,7 +62,7 @@ struct PlacesView: View {
         let who = trip.organizerName(friends)
         // The leader is drawn last, so it's on top
         let pins = ranked.reversed().compactMap { $0.pin(in: trip, number: $0.votes.isEmpty ? nil : $0.votes.count, size: $0 == lead ? 70 : 56, lead: $0 == lead) }
-        return MapPage(pins: pins, zoom: 4.1) {
+        return MapPage(pins: pins, zoom: 4.1) { _ in
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Where to?").heading()
@@ -79,6 +80,7 @@ struct PlacesView: View {
                 Spacer(minLength: 0)
                 if iOrganize, let lead { SmallButton(title: lead.name.count > 12 ? "Pick this" : "Pick \(lead.name)") { store.setPlace(trip, lead) } }
             }
+        } content: { _ in
             MatchCard(trip: trip, friends: friends, me: me, status: store.sums[trip.id]?.match ?? MatchStatus()) { match($0) }
             ForEach(ranked) { row($0) }
             if places.isEmpty { BigButton(title: "Suggest a place", action: suggest) }

@@ -12,6 +12,8 @@ struct MapPin: Identifiable, Equatable {
     var size: CGFloat = 54
     /// In the color of the trail
     var lead = false
+    /// Shows the name under the pin
+    var named = false
 }
 
 /// Our own map of the world. It's drawn from a file inside the app, so it works offline and tells nobody where you look.
@@ -130,7 +132,7 @@ struct WorldMap: UIViewRepresentable {
             view.frame = picture.bounds
             view.addSubview(picture)
             // The tip of a pin marks the spot. The picture has room for a shadow around it.
-            if pin.cover != nil { view.centerOffset = CGVector(dx: 0, dy: PinPicture.room - picture.bounds.height / 2) }
+            if pin.cover != nil { view.centerOffset = CGVector(dx: 0, dy: picture.bounds.height / 2 - PinPicture.room - pin.size - 13) }
             view.isAccessibilityElement = true
             view.accessibilityLabel = pin.name
             return view
@@ -172,6 +174,7 @@ private final class PinPoint: MLNPointAnnotation {
 /// What a pin looks like
 struct PinPicture: View {
     static let room: CGFloat = 12
+    static let nameTall: CGFloat = 24
     let pin: MapPin
 
     var body: some View {
@@ -194,6 +197,14 @@ struct PinPicture: View {
                             .frame(minWidth: 26, minHeight: 26).background(Color.card, in: .capsule).offset(x: 8, y: -6)
                     }
                 }
+                .background(alignment: .bottom) {
+                    // Under the tip, outside the pin's own size
+                    if pin.named {
+                        Text(pin.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(1).fixedSize()
+                            .padding(.horizontal, 10).frame(height: Self.nameTall).background(Color.card, in: .capsule).offset(y: Self.nameTall + 4)
+                    }
+                }
+                .padding(.bottom, pin.named ? Self.nameTall + 4 : 0).padding(.horizontal, pin.named ? 40 : 0)
             } else {
                 Circle().fill(.white).strokeBorder(Color.trail, lineWidth: 5).frame(width: 18, height: 18)
             }

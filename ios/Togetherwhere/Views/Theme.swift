@@ -17,6 +17,9 @@ extension Color {
     static let card = Color(0xFFFFFF, 0x24395A)
     static let panel = Color(0xEFF5FC, 0x1A2A44)
     static let field = Color(0xEEF3F9, 0x1A2A44)
+    /// Behind a list, and the rows on it
+    static let page = Color(0xF1F5FA, 0x0F1B2E)
+    static let cell = Color(0xFFFFFF, 0x1A2A44)
     static let line = Color(0xE1E8F1, 0x294060)
     static let track = Color(0xD3DEEC, 0x33496B)
     static let notYet = Color(0xD8E0EA, 0x47597A)
