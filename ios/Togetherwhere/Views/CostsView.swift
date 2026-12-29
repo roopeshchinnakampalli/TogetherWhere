@@ -407,7 +407,7 @@ struct SettleView: View {
             }
             .accessibilityElement(children: .combine)
             .frame(maxWidth: .infinity, alignment: .leading)
-            button()
+            button().fixedSize(horizontal: !textSize.isAccessibilitySize, vertical: false)
         }
         .padding(.vertical, 3)
     }
