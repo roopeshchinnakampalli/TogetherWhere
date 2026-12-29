@@ -26,6 +26,9 @@ struct AgeView: View {
 
     private var questions: some View {
         List {
+            // Not in the bar, so that it lines up with the boxes on a wide screen
+            Text("Before you start").heading().foregroundStyle(Color.ink)
+                .listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
             Section {
                 ForEach(Home.allCases, id: \.self) { place in
                     choice(place.name, on: home == place) { if home != place { (home, isOldEnough) = (place, nil) } }
@@ -40,7 +43,7 @@ struct AgeView: View {
                 .listRowBackground(Color.cell)
             }
         }
-        .listPage("Before you start").navigationBarTitleDisplayMode(.large)
+        .listPage("Before you start").toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 12) {
                 Text("By continuing, you agree to our [privacy policy](https://www.togetherwhere.com/privacy).")
@@ -49,9 +52,9 @@ struct AgeView: View {
                     guard let home, let isOldEnough else { return }
                     if isOldEnough { store.confirmAge(home) } else { tooYoung = true }
                 }
-                .disabled(isOldEnough == nil).opacity(isOldEnough == nil ? 0.45 : 1)
+                .disabled(isOldEnough == nil)
             }
-            .frame(maxWidth: 620).padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity).background(Color.page)
+            .underList().padding(.vertical, 12).background(Color.page)
         }
     }
 
@@ -77,7 +80,7 @@ private struct TooYoungView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Text("You need to be \(limit)")
+            Text("You need to be \(limit)").font(.title2.bold())
         } description: {
             Text("\(inIndia ? "In India, " : "")Togetherwhere is only for people \(limit) and older. You're welcome back when you're \(limit).")
         }

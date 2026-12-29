@@ -82,7 +82,8 @@ struct WorldMap: UIViewRepresentable {
             if low.latitude == high.latitude, low.longitude == high.longitude {
                 map.setCenter(low, zoomLevel: zoom, animated: false)
             } else {
-                let room = UIEdgeInsets(top: 104, left: 50, bottom: 36, right: 50)
+                // A pin stands above its spot, and its name hangs below it
+                let room = UIEdgeInsets(top: (pins.map(\.size).max() ?? 54) + 28, left: 50, bottom: pins.contains(where: \.named) ? 36 : 12, right: 50)
                 map.setVisibleCoordinateBounds(MLNCoordinateBounds(sw: low, ne: high), edgePadding: room, animated: false, completionHandler: nil)
                 if map.zoomLevel > zoom { map.setZoomLevel(zoom, animated: false) }
             }
@@ -144,8 +145,9 @@ struct WorldMap: UIViewRepresentable {
             view.addSubview(picture)
             // The tip of a pin marks the spot. The picture has room for a shadow around it.
             if pin.cover != nil { view.centerOffset = CGVector(dx: 0, dy: picture.bounds.height / 2 - PinPicture.room - pin.size - 13) }
-            // Where pins crowd each other, the northern one is in front, so the next pin never covers its name
-            view.layer.zPosition = pin.lat
+            // Where pins crowd each other, the northern one is in front so the next pin never covers its name.
+            // Without names it's the southern one, so the number at the top of each pin stays in view.
+            view.layer.zPosition = pin.named ? pin.lat : -pin.lat
             view.isAccessibilityElement = true
             view.accessibilityLabel = pin.name
             return view

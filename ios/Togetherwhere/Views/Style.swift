@@ -134,10 +134,10 @@ private struct PillStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(look.words)
-            .background(look.fill, in: .capsule)
+            .foregroundStyle(isEnabled ? look.words : .muted)
+            .background(isEnabled ? look.fill : .notYet, in: .capsule)
             .contentShape(.capsule)
-            .opacity(!isEnabled ? 0.6 : configuration.isPressed ? 0.75 : 1)
+            .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
 
@@ -179,14 +179,15 @@ struct BigButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        // While it's busy it keeps its color, so it isn't disabled, but taps do nothing
+        Button { if !busy { action() } } label: {
             ZStack {
                 BigLabel(title: title, icon: icon).opacity(busy ? 0 : 1)
                 if busy { ProgressView().tint(look.words) }
             }
         }
         .pill(look)
-        .disabled(busy)
+        .accessibilityValue(busy ? "Working" : "")
     }
 }
 
@@ -240,11 +241,31 @@ private struct Readable: ViewModifier {
 
     func body(content: Content) -> some View {
         content.contentMargins(.horizontal, margin, for: .scrollContent)
-            .onGeometryChange(for: CGFloat?.self) { $0.size.width > 660 ? ($0.size.width - 620) / 2 : nil } action: { margin = $0 }
+            .onGeometryChange(for: CGFloat?.self) { $0.fullWidth > 660 ? $0.listMargin : nil } action: { margin = $0 }
     }
 }
 
+/// Lines up what's under a list with the boxes in it
+private struct UnderList: ViewModifier {
+    @State private var sides = EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20)
+
+    func body(content: Content) -> some View {
+        content.padding(sides).frame(maxWidth: .infinity)
+            .onGeometryChange(for: EdgeInsets.self) { area in
+                EdgeInsets(top: 0, leading: max(area.listMargin - area.safeAreaInsets.leading, 0), bottom: 0, trailing: max(area.listMargin - area.safeAreaInsets.trailing, 0))
+            } action: { sides = $0 }
+    }
+}
+
+private extension GeometryProxy {
+    /// With the strip where iPhone Duo keeps its buttons, because a list measures its margins from the edge of the screen
+    nonisolated var fullWidth: CGFloat { size.width + safeAreaInsets.leading + safeAreaInsets.trailing }
+    nonisolated var listMargin: CGFloat { fullWidth > 660 ? (fullWidth - 620) / 2 : 20 }
+}
+
 extension View {
+    func underList() -> some View { modifier(UnderList()) }
+
     /// A short task that comes up from the bottom and can be swiped away
     func asSheet() -> some View { environment(\.isSheet, true).presentationDragIndicator(.visible) }
 
