@@ -198,7 +198,7 @@ struct TripForm: View {
                 Text(trip == nil ? "Start a trip" : "Edit trip").heading()
                 VStack(alignment: .leading, spacing: 9) {
                     Text("Name your trip").font(.headline)
-                    TextField("Trip name", text: $name, prompt: Text("Beach week")).submitLabel(.done).modifier(Field())
+                    TextField("Trip name", text: $name, prompt: .hint("Beach week")).submitLabel(.done).modifier(Field())
                         .onChange(of: name) { name = String(name.prefix(40)); missing = false }
                     if missing { Text("Give your trip a name first").font(.subheadline.weight(.semibold)).foregroundStyle(Color.danger) }
                 }
@@ -477,7 +477,7 @@ struct AccountView: View {
     private func payField(_ title: String, _ hint: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(title).font(.headline)
-            TextField(title, text: text, prompt: Text(hint)).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done).modifier(Field())
+            TextField(title, text: text, prompt: .hint(hint)).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done).modifier(Field())
                 .onChange(of: text.wrappedValue) { problem = nil }
         }
     }

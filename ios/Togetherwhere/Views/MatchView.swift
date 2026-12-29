@@ -130,12 +130,12 @@ struct MatchView: View {
             }
             VStack(alignment: .leading, spacing: 9) {
                 Text("Leaving from").font(.headline)
-                TextField("Leaving from", text: $answer.from, prompt: Text("Your city")).textContentType(.addressCity).submitLabel(.done).modifier(Field())
+                TextField("Leaving from", text: $answer.from, prompt: .hint("Your city")).textContentType(.addressCity).submitLabel(.done).modifier(Field())
                     .onChange(of: answer.from) { answer.from = String(answer.from.prefix(60)); problem = nil }
             }
             VStack(alignment: .leading, spacing: 9) {
                 Text("Anything to avoid? (optional)").font(.headline)
-                TextField("Anything to avoid", text: $answer.avoid, prompt: Text("Long drives, camping")).submitLabel(.done).modifier(Field())
+                TextField("Anything to avoid", text: $answer.avoid, prompt: .hint("Long drives, camping")).submitLabel(.done).modifier(Field())
                     .onChange(of: answer.avoid) { answer.avoid = String(answer.avoid.prefix(200)) }
             }
             if agreed {

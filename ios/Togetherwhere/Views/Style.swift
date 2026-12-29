@@ -202,6 +202,11 @@ struct SmallButton: View {
     }
 }
 
+extension Text {
+    /// The example in an empty field
+    static func hint(_ words: String) -> Text { Text(words).foregroundStyle(Color.hint) }
+}
+
 struct Field: ViewModifier {
     func body(content: Content) -> some View {
         content.font(.body.weight(.medium)).foregroundStyle(Color.ink)
@@ -289,7 +294,8 @@ struct PanelPage<Content: View>: View {
                 .frame(maxWidth: 620, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 20).padding(.top, plain ? 8 : 26).padding(.bottom, 28)
-                .background { sheetShape.fill(Color.sheet).padding(.leading, -sides.leading).padding(.trailing, -sides.trailing) }
+                // Goes on below the last thing on it, or a short page would end above the bottom of the screen
+                .background { sheetShape.fill(Color.sheet).padding(.leading, -sides.leading).padding(.trailing, -sides.trailing).padding(.bottom, -1000) }
                 .padding(.top, plain ? 0 : cover == nil ? 10 : 168)
         }
         .scrollDismissesKeyboard(.interactively)

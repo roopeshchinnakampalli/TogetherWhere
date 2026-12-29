@@ -63,7 +63,7 @@ private struct ThingsToDo: View {
                 ForEach(things) { row($0) }
             }
             HStack(spacing: 8) {
-                TextField("Add your own idea", text: $own).submitLabel(.done).onSubmit(add)
+                TextField("Add your own idea", text: $own, prompt: .hint("Add your own idea")).submitLabel(.done).onSubmit(add)
                     .onChange(of: own) { own = String(own.prefix(60)) }
                 Button("Add this idea", systemImage: "plus", action: add).labelStyle(.iconOnly).font(.headline).foregroundStyle(Color.onTint)
                     .frame(width: 44, height: 44).disabled(own.trimmingCharacters(in: .whitespaces).isEmpty)

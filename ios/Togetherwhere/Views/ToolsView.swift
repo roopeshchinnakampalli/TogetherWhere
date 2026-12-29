@@ -114,7 +114,7 @@ private struct LinkRow: View {
     var body: some View {
         FormRow("Link") {
             HStack(spacing: 6) {
-                TextField("Link", text: $text, prompt: Text("Paste or type it"))
+                TextField("Link", text: $text, prompt: .hint("Paste or type it"))
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
                 if !text.isEmpty {
                     Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.muted).frame(width: 44, height: 44).contentShape(.rect) }
@@ -465,7 +465,7 @@ private struct AddPhotosView: View {
                     }
                     LinkRow(text: $text)
                     FormRow("Name") {
-                        TextField("Name", text: $name, prompt: Text("Beach day")).submitLabel(.done).onChange(of: name) { name = String(name.prefix(60)) }
+                        TextField("Name", text: $name, prompt: .hint("Beach day")).submitLabel(.done).onChange(of: name) { name = String(name.prefix(60)) }
                     }
                 } footer: {
                     if !text.isEmpty, link == nil {
@@ -624,9 +624,10 @@ private struct BookingForm: View {
             Form {
                 Section {
                     Picker("Kind", selection: $booking.kind) { ForEach(Booking.Kind.allCases, id: \.self) { Text($0.label) } }
+                        .tint(.onTint)
                         .onChange(of: booking.kind) { if !saidWho { booking.everyone = booking.kind != .flight } }
                     FormRow("Name") {
-                        TextField("Name", text: $booking.name, prompt: Text(booking.kind.example)).submitLabel(.done)
+                        TextField("Name", text: $booking.name, prompt: .hint(booking.kind.example)).submitLabel(.done)
                             .onChange(of: booking.name) { booking.name = String(booking.name.prefix(60)) }
                     }
                     if booking.kind == .stay {
@@ -636,7 +637,7 @@ private struct BookingForm: View {
                         DatePicker("When", selection: $start)
                     }
                     FormRow("Number") {
-                        TextField("Confirmation number", text: $booking.confirmation, prompt: Text("Optional")).textInputAutocapitalization(.characters).autocorrectionDisabled().submitLabel(.done)
+                        TextField("Confirmation number", text: $booking.confirmation, prompt: .hint("Optional")).textInputAutocapitalization(.characters).autocorrectionDisabled().submitLabel(.done)
                             .onChange(of: booking.confirmation) { booking.confirmation = String(booking.confirmation.prefix(40)) }
                     }
                 } footer: { Text("Use the confirmation number from your email. Leave out passport and card numbers.") }
