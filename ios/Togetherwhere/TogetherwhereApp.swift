@@ -46,9 +46,10 @@ struct RootView: View {
             switch store.access {
             case .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.land)
             case .signedOut: WelcomeView()
-            case .signedIn: TripsView()
+            case .signedIn: if store.needsAge || store.phoneSaysUnder != nil { AgeView() } else { TripsView() }
             }
         }
+        .modifier(PhoneAgeCheck())
         .overlay(alignment: .top) { NoticeView() }
     }
 }

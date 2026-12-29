@@ -22,6 +22,17 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(evenShares(1, 4).reduce(0, +), 1)
     }
 
+    func testAgeLimitsByCountry() {
+        XCTAssertEqual(Home.us.tooYoung(from: nil, to: 13), 13)
+        XCTAssertEqual(Home.us.tooYoung(from: 0, to: 12), 13)
+        XCTAssertNil(Home.us.tooYoung(from: 13, to: 18))
+        XCTAssertNil(Home.other.tooYoung(from: 18, to: nil))
+        XCTAssertNil(Home.us.tooYoung(from: nil, to: nil), "not shared")
+        XCTAssertEqual(Home.india.tooYoung(from: 13, to: 18), 18)
+        XCTAssertEqual(Home.india.tooYoung(from: 16, to: 17), 18)
+        XCTAssertNil(Home.india.tooYoung(from: 18, to: nil))
+    }
+
     func testDays() {
         XCTAssertEqual(Day.adding(3, to: "2027-04-29"), "2027-05-02")
         XCTAssertEqual(Day.string(Day.date("2028-02-29")), "2028-02-29")

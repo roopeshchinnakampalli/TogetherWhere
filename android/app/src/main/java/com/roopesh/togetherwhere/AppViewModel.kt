@@ -12,6 +12,7 @@ import com.roopesh.togetherwhere.data.Api
 import com.roopesh.togetherwhere.data.AuthService
 import com.roopesh.togetherwhere.data.Backend
 import com.roopesh.togetherwhere.data.Demo
+import com.roopesh.togetherwhere.data.Home
 import com.roopesh.togetherwhere.data.FreeDay
 import com.roopesh.togetherwhere.data.FriendlyException
 import com.roopesh.togetherwhere.data.Member
@@ -63,6 +64,18 @@ class AppViewModel : ViewModel() {
     /** A code from an invite link or typed before signing in. */
     var pendingCode by mutableStateOf<String?>(null)
 
+    /** Whether to ask where they live and how old they are */
+    var needsAge by mutableStateOf(false)
+        private set
+
+    /** The age limit, when the phone says that someone is under it */
+    var phoneSaysUnder by mutableStateOf<Int?>(null)
+        private set
+    private var home: Home? = null
+
+    // The range isn't kept, only used while the app is open
+    private var range: Pair<Int?, Int?>? = null
+
     // A reload that started before a change was made would undo it on screen, so it's dropped.
     private var changes = 0
     private var saving = 0
@@ -108,6 +121,7 @@ class AppViewModel : ViewModel() {
         sums[Demo.trip.id] = Demo.sumsFor(screen)
         sums[Demo.lake.id] = Demo.square
         demoScreen = screen
+        needsAge = screen in setOf("age", "ageindia", "young")
         access = Access.SignedIn
     }
 
@@ -119,6 +133,10 @@ class AppViewModel : ViewModel() {
         sums.clear()
         blocked = emptySet()
         loadFailed = false
+        needsAge = false
+        home = null
+        range = null
+        phoneSaysUnder = null
     }
 
     fun trip(id: String): Trip? = trips?.firstOrNull { it.id == id }
@@ -128,6 +146,26 @@ class AppViewModel : ViewModel() {
     fun signIn(activity: Context) = work { AuthService.signInWithGoogle(activity) }
     fun signInForTesting() = work { AuthService.signInForTesting() }
     fun signOut() = work { AuthService.signOut() }
+
+    fun confirmAge(home: Home) {
+        if (isDemo) needsAge = false
+        work {
+            Api.confirmAge(home)
+            this.home = home
+            needsAge = false
+            checkRange()
+        }
+    }
+
+    fun phoneSaid(from: Int?, to: Int?) {
+        range = from to to
+        checkRange()
+    }
+
+    private fun checkRange() {
+        phoneSaysUnder = range?.let { (from, to) -> (home ?: Home.Other).tooYoung(from, to) }
+    }
+
     fun deleteAccount() = work { Api.deleteAccount() }
 
     // Loading
@@ -146,6 +184,7 @@ class AppViewModel : ViewModel() {
                     name = me.displayName
                 }
             }
+            if (home == null && !needsAge) checkAge()
             if (before == changes && saving == 0) {
                 trips = loaded
                 if (openTrip != null && worked != null) sums[openTrip] = worked
@@ -156,6 +195,22 @@ class AppViewModel : ViewModel() {
         } catch (e: Exception) {
             Log.w("Togetherwhere", "Refresh failed", e)
             loadFailed = true
+        }
+    }
+
+    /** On its own, so that a problem with it never hides the trips */
+    private suspend fun checkAge() {
+        val id = userId ?: return
+        try {
+            val answers = Api.homes(id)
+            if (id != userId) return
+            home = answers.firstOrNull()
+            needsAge = answers.isEmpty()
+            checkRange()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Togetherwhere", "Couldn't check the age answer", e)
         }
     }
 
@@ -341,6 +396,7 @@ class AppViewModel : ViewModel() {
             "too_many_today" in text -> "That's a lot of searches for one day. Try again tomorrow."
             "no_place" in text -> "Pick a place first."
             "too_many_activities" in text -> "This trip already has 100 things to do. Remove one first."
+            "already_settled" in text -> "That's already settled. The list is up to date now."
             "too_many_items" in text -> "This list is full at 100. Remove something first."
             "has_costs" in text -> "This trip already has costs, so its currency can't change."
             "not_in_trip" in text -> "Someone in that split just left the trip. Check who's in and try again."

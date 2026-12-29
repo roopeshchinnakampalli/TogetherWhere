@@ -9,6 +9,18 @@ import org.junit.Test
 
 class ModelsTest {
     @Test
+    fun `age limits by country`() {
+        assertEquals(13, Home.US.tooYoung(null, 13))
+        assertEquals(13, Home.US.tooYoung(0, 12))
+        assertEquals(null, Home.US.tooYoung(13, 18))
+        assertEquals(null, Home.Other.tooYoung(18, null))
+        assertEquals("not shared", null, Home.US.tooYoung(null, null))
+        assertEquals(18, Home.India.tooYoung(13, 18))
+        assertEquals(18, Home.India.tooYoung(16, 17))
+        assertEquals(null, Home.India.tooYoung(18, null))
+    }
+
+    @Test
     fun `initials use just enough letters to tell people apart`() {
         assertEquals(listOf("Ma", "D", "Mi", "S"), initials(listOf("Maya", "Dev", "Mia", "Sofia")))
         assertEquals(listOf("Sam", "Sam"), initials(listOf("Sam", "Sam")))

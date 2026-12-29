@@ -214,6 +214,22 @@ struct TripPreview: Codable, Hashable {
     }
 }
 
+/// Where someone lives, which decides how old they need to be
+enum Home: String, Codable, CaseIterable {
+    case us = "US", india = "IN", other
+
+    var name: String { self == .us ? "United States" : self == .india ? "India" : "Somewhere else" }
+    var ageLimit: Int { self == .india ? 18 : 13 }
+
+    /// The age limit that a range from the phone falls under, or nothing if it doesn't rule them out
+    func tooYoung(from: Int?, to: Int?) -> Int? {
+        if let from, from >= ageLimit { return nil }
+        // For someone under 13, Apple's range ends at 13 and Google's at 12
+        guard let to else { return nil }
+        return to <= ageLimit ? ageLimit : nil
+    }
+}
+
 /// What the database works out for one trip.
 struct TripSums {
     var balances: [Balance] = []

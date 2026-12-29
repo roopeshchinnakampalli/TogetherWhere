@@ -10,6 +10,7 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -249,6 +250,17 @@ object Api {
     suspend fun saveProfile(userId: String, name: String, pay: PayNames) {
         val values = buildJsonObject { put("display_name", name); put("venmo", pay.venmo); put("paypal", pay.paypal); put("upi", pay.upi) }
         db.from("profiles").update(values) { filter { eq("id", userId) } }
+    }
+
+    @Serializable
+    private data class AgeCheck(val country: String)
+
+    /** Where someone said they live when they confirmed their age, or an empty list if they haven't */
+    suspend fun homes(userId: String): List<Home> =
+        db.from("age_checks").select(Columns.raw("country")) { filter { eq("user_id", userId) } }.decodeList<AgeCheck>().mapNotNull { check -> Home.entries.firstOrNull { it.code == check.country } }
+
+    suspend fun confirmAge(home: Home) {
+        db.rpc("confirm_age", buildJsonObject { put("p_country", home.code) })
     }
 
     suspend fun blocked(): Set<String> =

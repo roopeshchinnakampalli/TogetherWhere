@@ -23,6 +23,15 @@ final class Store {
     /// A code from an invite link or typed before signing in.
     var pendingCode: String?
 
+    /// Whether to ask where they live and how old they are
+    private(set) var needsAge = false
+    private var home: Home?
+    /// The age limit, when the phone says that someone is under it
+    private(set) var phoneSaysUnder: Int?
+    @ObservationIgnored private var range: (from: Int?, to: Int?)?
+    /// Goes up to ask the phone again
+    private(set) var ageAsks = 0
+
     // A reload that started before a change was made would undo it on screen, so it's dropped.
     @ObservationIgnored private var changes = 0
     @ObservationIgnored private var saving = 0
@@ -34,6 +43,7 @@ final class Store {
             isDemo = true
             (userId, name, trips, sums) = Demo.everything
             if UserDefaults.standard.string(forKey: "screen") == "first" { trips = [] }
+            needsAge = ["age", "ageindia", "young"].contains(UserDefaults.standard.string(forKey: "screen") ?? "")
             access = .signedIn
             return
         }
@@ -44,8 +54,10 @@ final class Store {
             if id != userId {
                 (userId, name, trips, sums, blocked, loadFailed) = (id, "", nil, [:], [], false)
                 pay = PayNames()
+                (needsAge, home, phoneSaysUnder, range) = (false, nil, nil, nil)
             }
             access = id == nil ? .signedOut : .signedIn
+            if id != nil { ageAsks += 1 }
             if id != nil, trips == nil { await refresh() }
         }
     }
@@ -64,6 +76,30 @@ final class Store {
     #endif
 
     func signOut() { work { try await API.client.auth.signOut(scope: .local) } }
+
+    // MARK: Age
+
+    func confirmAge(_ home: Home) {
+        #if DEBUG
+        if isDemo { needsAge = false; return }
+        #endif
+        work {
+            try await API.confirmAge(home)
+            (self.home, self.needsAge) = (home, false)
+            self.checkRange()
+        }
+    }
+
+    func askPhoneForAge() { ageAsks += 1 }
+
+    /// The range isn't kept, only used while the app is open
+    func phoneSaid(from: Int?, to: Int?) {
+        range = (from, to)
+        checkRange()
+    }
+
+    private func checkRange() { phoneSaysUnder = range.flatMap { (home ?? .other).tooYoung(from: $0.from, to: $0.to) } }
+
     func deleteAccount() { work { try await API.deleteAccount() } }
 
     // MARK: Loading
@@ -80,6 +116,11 @@ final class Store {
                 let me = try await API.profile(userId)
                 blocked = try await API.blocked()
                 (name, pay) = (me.name, me.pay)
+            }
+            // On its own, so that a problem with it never hides the trips
+            if home == nil, !needsAge, let answers = try? await API.homes(userId), userId == self.userId {
+                (home, needsAge) = (answers.first, answers.isEmpty)
+                checkRange()
             }
             if before == changes, saving == 0, userId == self.userId {
                 trips = loaded
@@ -277,6 +318,7 @@ final class Store {
         if text.contains("too_many_today") { return "That's a lot of searches for one day. Try again tomorrow." }
         if text.contains("no_place") { return "Pick a place first." }
         if text.contains("too_many_activities") { return "This trip already has 100 things to do. Remove one first." }
+        if text.contains("already_settled") { return "That's already settled. The list is up to date now." }
         if text.contains("too_many_items") { return "This list is full at 100. Remove something first." }
         if text.contains("has_costs") { return "This trip already has costs, so its currency can't change." }
         if text.contains("not_in_trip") { return "Someone in that split just left the trip. Check who's in and try again." }

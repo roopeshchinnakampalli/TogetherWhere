@@ -143,6 +143,18 @@ enum API {
         try await client.from("profiles").update(values, returning: .minimal).eq("id", value: userId).execute()
     }
 
+    private struct AgeCheck: Decodable { let country: Home }
+
+    /// Where someone said they live when they confirmed their age, or an empty list if they haven't
+    static func homes(_ userId: String) async throws -> [Home] {
+        let checks: [AgeCheck] = try await client.from("age_checks").select("country").eq("user_id", value: userId).execute().value
+        return checks.map(\.country)
+    }
+
+    static func confirmAge(_ home: Home) async throws {
+        try await client.rpc("confirm_age", params: ["p_country": home.rawValue]).execute()
+    }
+
     static func blocked() async throws -> Set<String> {
         let blocks: [Block] = try await client.from("blocks").select("blocked_id").execute().value
         return Set(blocks.map(\.id))

@@ -45,7 +45,10 @@ fun TogetherwhereApp(app: AppViewModel) {
         when (app.access) {
             Access.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             Access.SignedOut -> Welcome(app)
-            Access.SignedIn -> Screens(app)
+            Access.SignedIn -> {
+                PhoneAgeCheck(app)
+                if (app.needsAge || app.phoneSaysUnder != null) AgeScreen(app) else Screens(app)
+            }
         }
         Notice(app)
     }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -500,13 +501,13 @@ fun ServiceIcon(service: String, symbol: ImageVector, size: Dp = 38.dp) {
 /** A page with a bar at the top: where it is, a way back, and for a form the button that saves it */
 @Composable
 fun BarPage(
-    title: String, back: () -> Unit, close: Boolean = false, action: (@Composable () -> Unit)? = null, foot: (@Composable ColumnScope.() -> Unit)? = null,
+    title: String, back: (() -> Unit)?, close: Boolean = false, action: (@Composable () -> Unit)? = null, foot: (@Composable ColumnScope.() -> Unit)? = null,
     fab: Pair<String, () -> Unit>? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(Modifier.fillMaxSize().background(palette.sheet)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                IconButton(back) { Icon(if (close) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack, if (close) "Close" else "Back", tint = palette.ink) }
+                if (back == null) Spacer(Modifier.width(12.dp)) else IconButton(back) { Icon(if (close) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack, if (close) "Close" else "Back", tint = palette.ink) }
                 Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium, color = palette.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 action?.invoke()
             }

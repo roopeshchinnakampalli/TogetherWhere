@@ -35,6 +35,7 @@ supabase-functions = { module = "io.github.jan-tennert.supabase:functions-kt" }
 ktor-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 # The OpenGL edition, because the standard one only runs on phones with Vulkan
+age-signals = { module = "com.google.android.play:age-signals", version = "0.0.6" }
 maplibre = { module = "org.maplibre.gl:android-sdk-opengl", version.ref = "maplibre" }
 junit = { module = "junit:junit", version.ref = "junit" }
 

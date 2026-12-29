@@ -177,6 +177,19 @@ data class Profile(
 @Serializable
 data class Block(@SerialName("blocked_id") val blockedId: String)
 
+/** Where someone lives, which decides how old they need to be */
+enum class Home(val code: String, val label: String, val ageLimit: Int) {
+    US("US", "United States", 13), India("IN", "India", 18), Other("other", "Somewhere else", 13);
+
+    /** The age limit that a range from the phone falls under, or null if it doesn't rule them out */
+    fun tooYoung(from: Int?, to: Int?): Int? = when {
+        from != null && from >= ageLimit -> null
+        // For someone under 13, Apple's range ends at 13 and Google's at 12
+        to != null && to <= ageLimit -> ageLimit
+        else -> null
+    }
+}
+
 /** What the database works out for one trip. */
 data class TripSums(
     val balances: List<Balance> = emptyList(),

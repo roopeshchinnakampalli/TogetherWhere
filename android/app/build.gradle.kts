@@ -78,6 +78,7 @@ dependencies {
     implementation(libs.supabase.functions)
     implementation(libs.ktor.okhttp)
     implementation(libs.serialization.json)
+    implementation(libs.age.signals)
     implementation(libs.maplibre)
 
     testImplementation(libs.junit)
