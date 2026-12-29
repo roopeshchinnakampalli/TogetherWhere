@@ -9,6 +9,7 @@ struct DatesView: View {
     /// The first day of the month on screen, once the person has picked one
     @State private var picked: String?
     @State private var choosing = false
+    @State private var saving = false
 
     private var start: String? { trip.startDate ?? sums.bestDates.first?.start }
     private var today: String { Day.string(.now) }
@@ -45,9 +46,28 @@ struct DatesView: View {
                     if iOrganize { SmallButton(title: trip.startDate == nil ? "Set dates" : "Change") { choosing = true } }
                 }
                 .padding(.top, 6)
+                if trip.startDate != nil { BigButton(title: "Add to calendar", icon: "calendar.badge.plus") { saving = true }.padding(.top, 4) }
+                remind
             }
         }
         .sheet(isPresented: $choosing) { ChooseDates(trip: trip, sums: sums) }
+        .sheet(isPresented: $saving) { if let start = trip.startDate { AddToCalendar(trip: trip, start: start).ignoresSafeArea() } }
+    }
+
+    /// A ready-written message for the friends who haven't marked any day
+    @ViewBuilder private var remind: some View {
+        let waiting = trip.waitingFor(me).map { friends[$0.id] }
+        if !waiting.isEmpty {
+            HStack(spacing: 12) {
+                Avatars(friends: waiting, size: 34, most: 3, ring: .panel).accessibilityHidden(true)
+                Text("Waiting for \(waiting.count > 3 ? plural(waiting.count, "friend") : nameList(waiting.map(\.name)))").font(.callout.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
+                ShareLink(item: trip.reminder(waiting.map(\.name))) {
+                    Label("Remind", systemImage: "bell").labelStyle(.titleAndIcon).font(.callout.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 46)
+                }
+                .pill(.tint).fixedSize()
+            }
+            .padding(12).panel()
+        }
     }
 
     private var names: some View {

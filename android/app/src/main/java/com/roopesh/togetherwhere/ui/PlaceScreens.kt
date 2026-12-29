@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.Place as PlaceIcon
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
@@ -116,7 +117,7 @@ private fun Picked(app: AppViewModel, nav: NavHostController, trip: Trip, place:
             if (place.votes.isNotEmpty()) Avatars(place.votes.map { friends.of(it.memberId) }, 36.dp, ring = palette.sheet)
             Text(if (place.votes.isEmpty()) "${organizerName(trip, app.userId)} picked the place" else "${place.votes.size} of ${trip.people.size} voted for it", style = Body)
         }
-        ThingsToDo(app, nav, trip, me)
+        BigButton("Things to do", { nav.navigate("things/${trip.id}") }, icon = Icons.Rounded.ConfirmationNumber)
         BigButton("Open in Google Maps", { openMaps(context, place.name, place.region) }, look = Look.Tint, icon = Icons.AutoMirrored.Rounded.OpenInNew)
     }
 }

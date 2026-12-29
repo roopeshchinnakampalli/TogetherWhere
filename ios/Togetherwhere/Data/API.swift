@@ -15,8 +15,8 @@ enum API {
     static var userId: String? { client.auth.currentUser?.id.uuidString.lowercased() }
 
     // "places" needs its link named, because a trip also points at the place that was picked.
-    private static let tripColumns = "*,members:trip_members(*,free_days(day)),places!places_trip_id_fkey(*,votes:place_votes(member_id)),costs(*,shares:cost_shares(member_id,share_cents)),payments(*),"
-        + "answers:match_answers(member_id,moods),searches:match_searches(id,kind,place_id,status,created_at),ideas:place_ideas(*),activities(*,votes:activity_votes(member_id))"
+    private static let tripColumns = "*,members:trip_members(*,free_days(day),pay:profiles!trip_members_user_id_fkey(venmo,paypal,upi)),places!places_trip_id_fkey(*,votes:place_votes(member_id)),costs(*,shares:cost_shares(member_id,share_cents)),payments(*),"
+        + "answers:match_answers(member_id,moods),searches:match_searches(id,kind,place_id,status,created_at),ideas:place_ideas(*),activities(*,votes:activity_votes(member_id)),photos:photo_links(*),bookings(*),packing:packing_items(*)"
 
     static func trips() async throws -> [Trip] {
         try await client.from("trips").select(tripColumns).order("created_at", ascending: true).execute().value
@@ -34,14 +34,14 @@ enum API {
 
     private struct Created: Decodable { let id: String }
 
-    static func createTrip(name: String, cover: String, nights: Int) async throws -> String {
-        let params: [String: AnyJSON] = ["p_name": .string(name), "p_cover": .string(cover), "p_nights": .integer(nights)]
+    static func createTrip(name: String, cover: String, nights: Int, currency: Currency) async throws -> String {
+        let params: [String: AnyJSON] = ["p_name": .string(name), "p_cover": .string(cover), "p_nights": .integer(nights), "p_currency": .string(currency.rawValue)]
         let trip: Created = try await client.rpc("create_trip", params: params).execute().value
         return trip.id
     }
 
-    static func editTrip(_ id: String, name: String, cover: String, nights: Int) async throws {
-        try await updateTrip(id, ["name": .string(name), "cover": .string(cover), "nights": .integer(nights)])
+    static func editTrip(_ id: String, name: String, cover: String, nights: Int, currency: Currency) async throws {
+        try await updateTrip(id, ["name": .string(name), "cover": .string(cover), "nights": .integer(nights), "currency": .string(currency.rawValue)])
     }
 
     static func setStart(_ id: String, _ day: String?) async throws {
@@ -115,9 +115,13 @@ enum API {
 
     // MARK: People
 
-    private struct Profile: Decodable {
+    struct Profile: Decodable {
         let name: String
-        enum CodingKeys: String, CodingKey { case name = "display_name" }
+        let venmo: String?
+        let paypal: String?
+        let upi: String?
+        var pay: PayNames { PayNames(venmo: venmo, paypal: paypal, upi: upi) }
+        enum CodingKeys: String, CodingKey { case venmo, paypal, upi, name = "display_name" }
     }
 
     private struct Block: Decodable {
@@ -125,13 +129,18 @@ enum API {
         enum CodingKeys: String, CodingKey { case id = "blocked_id" }
     }
 
-    static func myName(_ userId: String) async throws -> String {
-        let me: Profile = try await client.from("profiles").select("display_name").eq("id", value: userId).single().execute().value
-        return me.name
+    static func profile(_ userId: String) async throws -> Profile {
+        try await client.from("profiles").select("display_name,venmo,paypal,upi").eq("id", value: userId).single().execute().value
     }
 
     static func rename(_ userId: String, _ name: String) async throws {
         try await client.from("profiles").update(["display_name": name], returning: .minimal).eq("id", value: userId).execute()
+    }
+
+    static func saveProfile(_ userId: String, name: String, pay: PayNames) async throws {
+        func value(_ text: String?) -> AnyJSON { text.map { .string($0) } ?? .null }
+        let values: [String: AnyJSON] = ["display_name": .string(name), "venmo": value(pay.venmo), "paypal": value(pay.paypal), "upi": value(pay.upi)]
+        try await client.from("profiles").update(values, returning: .minimal).eq("id", value: userId).execute()
     }
 
     static func blocked() async throws -> Set<String> {
@@ -156,7 +165,7 @@ enum API {
 
     // MARK: Helpers
 
-    private static func insert(_ table: String, _ values: [String: AnyJSON]) async throws {
+    static func insert(_ table: String, _ values: [String: AnyJSON]) async throws {
         try await client.from(table).insert(values, returning: .minimal).execute()
     }
 

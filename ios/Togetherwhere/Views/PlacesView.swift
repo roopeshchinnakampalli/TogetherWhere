@@ -21,7 +21,8 @@ struct PlacesView: View {
     let friends: Friends
     let me: Member
     let suggest: () -> Void
-    let match: (MatchSearch.Kind, MatchStep, String?) -> Void
+    let match: (MatchStep) -> Void
+    let things: () -> Void
 
     private var iOrganize: Bool { me.role == "organizer" }
 
@@ -45,18 +46,8 @@ struct PlacesView: View {
                 if !place.votes.isEmpty { Avatars(friends: voters(place), size: 36, ring: .sheet) }
                 Text(place.votes.isEmpty ? "\(trip.organizerName(friends)) picked the place" : "\(place.votes.count) of \(trip.people.count) voted for it").foregroundStyle(Color.muted)
             }
-            ThingsToDo(trip: trip, friends: friends, me: me, find: findThings)
+            BigButton(title: "Things to do", icon: "ticket", action: things)
             BigButton(title: "Open in Apple Maps", icon: "arrow.up.forward.square", look: .tint) { openURL(place.mapsLink) }
-        }
-    }
-
-    private func findThings() {
-        if trip.lastSearch(.activities)?.isRunning == true {
-            match(.activities, .searching, nil)
-        } else if trip.answer(me.id) == nil {
-            match(.activities, .answer, nil)
-        } else {
-            store.startSearch(trip, .activities) { match(.activities, .searching, $0) }
         }
     }
 
@@ -88,7 +79,7 @@ struct PlacesView: View {
                 Spacer(minLength: 0)
                 if iOrganize, let lead { SmallButton(title: lead.name.count > 12 ? "Pick this" : "Pick \(lead.name)") { store.setPlace(trip, lead) } }
             }
-            MatchCard(trip: trip, friends: friends, me: me, status: store.sums[trip.id]?.match ?? MatchStatus()) { match(.places, $0, nil) }
+            MatchCard(trip: trip, friends: friends, me: me, status: store.sums[trip.id]?.match ?? MatchStatus()) { match($0) }
             ForEach(ranked) { row($0) }
             if places.isEmpty { BigButton(title: "Suggest a place", action: suggest) }
         }

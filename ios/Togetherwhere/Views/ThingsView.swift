@@ -1,7 +1,37 @@
 import SwiftUI
 
 /// Things to do at the place that was picked
-struct ThingsToDo: View {
+struct ThingsView: View {
+    @Environment(Store.self) private var store
+    let trip: Trip
+    let friends: Friends
+    let me: Member
+    /// Opens the matchmaker at a step, with the search to watch if one was just started
+    let match: (MatchStep, String?) -> Void
+    let pickPlace: () -> Void
+
+    var body: some View {
+        PanelPage {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Things to do").heading()
+                Text(trip.place.map { "In \($0.name). Tap the heart on anything you'd join." } ?? "Pick a place first, then find things to do there.").foregroundStyle(Color.muted)
+            }
+            if trip.place != nil { ThingsToDo(trip: trip, friends: friends, me: me, find: find) } else { BigButton(title: "Pick a place", action: pickPlace) }
+        }
+    }
+
+    private func find() {
+        if trip.lastSearch(.activities)?.isRunning == true {
+            match(.searching, nil)
+        } else if trip.answer(me.id) == nil {
+            match(.answer, nil)
+        } else {
+            store.startSearch(trip, .activities) { match(.searching, $0) }
+        }
+    }
+}
+
+private struct ThingsToDo: View {
     @Environment(Store.self) private var store
     let trip: Trip
     let friends: Friends
@@ -30,10 +60,6 @@ struct ThingsToDo: View {
                 }
                 .padding(18).panel()
             } else {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Things to do").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text("Tap the heart on anything you'd join.").font(.subheadline).foregroundStyle(Color.muted)
-                }
                 ForEach(things) { row($0) }
             }
             HStack(spacing: 8) {

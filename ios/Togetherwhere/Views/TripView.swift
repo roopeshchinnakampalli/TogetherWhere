@@ -1,61 +1,43 @@
 import SwiftUI
 
-enum Part: String, Hashable { case trip, dates, places, costs }
-
+/// The trip at a glance: every stop on one straight trail, with the next one opened up. Tapping a stop opens its page.
 struct TripView: View {
     @Environment(Store.self) private var store
     let trip: Trip
     @Binding var path: [Route]
-    @State private var part = Part.trip
     @State private var editing = false
     @State private var adding = false
-    @State private var suggesting = false
-    @State private var matching: Matching?
     @State private var leaving = false
     @State private var deleting = false
 
     var body: some View {
         let friends = Friends(trip, me: store.userId)
-        let sums = store.sums[trip.id] ?? TripSums()
         if let me = trip.me(store.userId) {
-            TabView(selection: $part) {
-                Tab("Trip", systemImage: "suitcase.fill", value: Part.trip) {
-                    Overview(trip: trip, sums: sums, friends: friends, me: me, part: $part) { path.append(.people(trip.id)) }
+            let stops = self.stops(store.sums[trip.id] ?? TripSums(), friends, me)
+            let done = stops.count { $0.done }
+            PanelPage {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(trip.name).heading()
+                    Text("\(plural(trip.nights, "night")), \(done == 0 ? "\(stops.count) stops to go" : done == stops.count ? "every stop done" : "\(done) of \(stops.count) stops done")")
+                        .foregroundStyle(Color.muted)
                 }
-                Tab("Dates", systemImage: "calendar", value: Part.dates) { DatesView(trip: trip, sums: sums, friends: friends, me: me) }
-                Tab("Place", systemImage: "mappin.and.ellipse", value: Part.places) { PlacesView(trip: trip, friends: friends, me: me, suggest: { suggesting = true }, match: { matching = Matching(kind: $0, start: $1, search: $2) }) }
-                Tab("Costs", systemImage: "receipt.fill", value: Part.costs) {
-                    CostsView(trip: trip, sums: sums, friends: friends, me: me, add: { adding = true }, settle: { path.append(.settle(trip.id)) })
-                }
+                ToolTiles(trip: trip) { path.append(.tool(trip.id, $0)) }
+                Trail(stops: stops, friends: friends, invite: trip.invite)
             }
             .toolbar {
-                if part == .trip {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button("Invite friends", systemImage: "person.badge.plus") { path.append(.people(trip.id)) }
-                        Menu("More", systemImage: "ellipsis") {
-                            if me.role == "organizer" { Button("Edit trip", systemImage: "pencil") { editing = true } }
-                            Button("Leave trip", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { leaving = true }
-                            if me.role == "organizer" { Button("Delete trip", systemImage: "trash", role: .destructive) { deleting = true } }
-                        }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("Invite friends", systemImage: "person.badge.plus") { path.append(.people(trip.id)) }
+                    Menu("More", systemImage: "ellipsis") {
+                        if me.role == "organizer" { Button("Edit trip", systemImage: "pencil") { editing = true } }
+                        if trip.chatUrl != nil { Button("Change chat link", systemImage: "ellipsis.bubble") { path.append(.tool(trip.id, .chat)) } }
+                        Button("Leave trip", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { leaving = true }
+                        if me.role == "organizer" { Button("Delete trip", systemImage: "trash", role: .destructive) { deleting = true } }
                     }
-                }
-                if part == .costs {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Add a cost", systemImage: "plus") { adding = true }.buttonStyle(.glassProminent)
-                    }
-                }
-                if part == .dates {
-                    ToolbarItem(placement: .topBarTrailing) { Button("Invite friends", systemImage: "person.badge.plus") { path.append(.people(trip.id)) } }
-                }
-                if part == .places, trip.place == nil {
-                    ToolbarItem(placement: .topBarTrailing) { Button("Suggest a place", systemImage: "plus") { suggesting = true } }
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
             .fullScreenCover(isPresented: $editing) { TripForm(trip: trip) }
             .fullScreenCover(isPresented: $adding) { AddCostView(trip: trip, friends: friends, me: me) }
-            .fullScreenCover(isPresented: $suggesting) { SuggestView(trip: trip) }
-            .fullScreenCover(item: $matching) { MatchView(trip: trip, friends: friends, me: me, kind: $0.kind, start: $0.start, search: $0.search) }
             .alert("Leave \(trip.name)?", isPresented: $leaving) {
                 Button("Leave", role: .destructive) { store.leave(trip) { path = [] } }
                 Button("Cancel", role: .cancel) {}
@@ -63,39 +45,88 @@ struct TripView: View {
             .alert("Delete \(trip.name)?", isPresented: $deleting) {
                 Button("Delete", role: .destructive) { store.deleteTrip(trip) { path = [] } }
                 Button("Cancel", role: .cancel) {}
-            } message: { Text("The trip and its costs are deleted for everyone. This can't be undone.") }
-            #if DEBUG
-            .onAppear {
-                let screen = UserDefaults.standard.string(forKey: "screen") ?? ""
-                if let wanted = Part(rawValue: screen) { part = wanted }
-                if screen == "cost" { part = .costs; adding = true }
-                if screen == "suggest" { part = .places; suggesting = true }
-                if ["picked", "vote", "paused", "ideas", "idea"].contains(screen) { part = .places }
-                if let step = MatchStep(rawValue: screen) { part = .places; matching = Matching(kind: .places, start: step, search: nil) }
-                if screen == "square" { part = .costs }
-            }
-            #endif
+            } message: { Text("The trip and everything in it are deleted for everyone. This can't be undone.") }
         }
-    }
-
-    private struct Matching: Identifiable {
-        let kind: MatchSearch.Kind
-        let start: MatchStep
-        let search: String?
-        var id: String { kind.rawValue + start.rawValue }
     }
 
     private func leaveNote(_ me: Member) -> String {
         guard let next = trip.people.first(where: { $0.id != me.id }) else { return "You're the only one here, so the trip is deleted." }
         return me.role == "organizer"
-            ? "\(next.name) becomes the organizer. Your votes and free days are deleted, and costs you're part of stay."
-            : "Your votes and free days are deleted. Costs you're part of stay, so everyone's sums still add up."
+            ? "\(next.name) becomes the organizer. Your votes, free days and private bookings are deleted. Costs you're part of and things you shared stay."
+            : "Your votes, free days and private bookings are deleted. Costs you're part of and things you shared stay, so everyone's sums still add up."
+    }
+
+    // MARK: Stops
+
+    private func stops(_ sums: TripSums, _ friends: Friends, _ me: Member) -> [Stop] {
+        [peopleStop(friends), datesStop(sums, friends), placeStop, thingsStop, costsStop(sums, me)]
+    }
+
+    private func peopleStop(_ friends: Friends) -> Stop {
+        Stop(icon: "person.2.fill", done: trip.peopleSet,
+             title: trip.peopleSet ? "\(friends.here.count) people in" : "Invite your friends",
+             note: trip.peopleSet ? "" : "It's just you so far. Send them the code and plan it together.",
+             extra: trip.peopleSet ? .people : .none, action: .invite) { path.append(.people(trip.id)) }
+    }
+
+    private func datesStop(_ sums: TripSums, _ friends: Friends) -> Stop {
+        let open = { path.append(.part(trip.id, .dates)) }
+        if let start = trip.startDate {
+            return Stop(icon: "calendar", done: true, title: Day.range(start, nights: trip.nights), note: "Dates are set", open: open)
+        }
+        let best = sums.bestDates.first?.start
+        return Stop(icon: "calendar", done: false, title: "Pick dates",
+                    note: best.map { "Best so far: \(Day.range($0, nights: trip.nights)). \(trip.datesNote(sums, friends))." } ?? "Mark the days that work for you.",
+                    action: .go(best == nil ? "Mark your days" : "See the calendar", open), open: open)
+    }
+
+    private var placeStop: Stop {
+        let open = { path.append(.part(trip.id, .places)) }
+        if let place = trip.place {
+            return Stop(icon: "mappin.and.ellipse", done: true, title: place.name, note: "You're going", extra: .pictures([.of(place.cover ?? trip.cover)]), open: open)
+        }
+        let ranked = store.visiblePlaces(trip).sorted { $0.votes.count > $1.votes.count }
+        let most = ranked.first?.votes.count ?? 0
+        let ahead = ranked.filter { $0.votes.count == most }
+        let tied = most > 0 && ahead.count > 1
+        let note = ranked.isEmpty ? "Suggest the first one."
+            : most == 0 ? "\(plural(ranked.count, "idea")) so far. Vote for the ones you like."
+            : !tied ? "\(ahead[0].name) is ahead with \(plural(most, "vote"))."
+            : ahead.count == 2 ? "\(ahead[0].name) and \(ahead[1].name) have \(plural(most, "vote")) each."
+            : "\(ahead.count) places have \(plural(most, "vote")) each."
+        return Stop(icon: "mappin.and.ellipse", done: false, title: tied ? "Break the tie" : "Pick a place", note: note,
+                    extra: ranked.isEmpty ? .none : .pictures((tied ? ahead : ranked).prefix(2).map { .of($0.cover ?? trip.cover) }),
+                    action: .go(ranked.isEmpty ? "Find a place" : most == 0 || tied ? "Vote" : "See the places", open), open: open)
+    }
+
+    private var thingsStop: Stop {
+        let open = { path.append(.part(trip.id, .things)) }
+        let things = store.visibleThings(trip), wanted = things.count { !$0.votes.isEmpty }
+        return Stop(icon: "ticket", done: trip.todoSet, title: "Things to do",
+                    note: !trip.placeSet ? "After you pick a place" : wanted > 0 ? "\(plural(wanted, "idea")) with someone in"
+                        : things.isEmpty ? "Find some for your dates." : "\(plural(things.count, "idea")) for your dates. Tap the ones you'd join.",
+                    action: .go(things.isEmpty ? "Find things to do" : "See the ideas", open), open: open)
+    }
+
+    private func costsStop(_ sums: TripSums, _ me: Member) -> Stop {
+        let mine = sums.balances.first { $0.memberId == me.id }?.cents ?? 0
+        let count = sums.settlements.count
+        let open = { path.append(.part(trip.id, .costs)) }
+        guard !trip.costs.isEmpty else {
+            return Stop(icon: "receipt", done: false, title: "Add costs", note: "Nothing to split yet", action: .go("Add a cost", { adding = true }), open: open)
+        }
+        return Stop(icon: "receipt", done: trip.costsSet,
+                    title: trip.costsSet ? "All settled up" : mine == 0 ? "You're all square" : "\(trip.balanceWords(mine)) \(money(abs(mine), trip.currency))",
+                    note: trip.costsSet || count == 0 ? "Nobody owes anybody" : "\(plural(count, "payment")) \(count == 1 ? "settles" : "settle") it all",
+                    action: .go("Settle up", { path.append(.settle(trip.id)) }), open: open)
     }
 }
 
 // MARK: Wording
 
 extension Trip {
+    var invite: String { "Join my trip \"\(name)\" on Togetherwhere. Get the app, tap \"I have an invite code\" and enter \(inviteCode)." }
+
     func organizerName(_ friends: Friends) -> String { organizer.map { friends[$0.id].name } ?? "The organizer" }
 
     func datesNote(_ sums: TripSums, _ friends: Friends) -> String {
@@ -110,11 +141,12 @@ extension Trip {
     }
 }
 
-// MARK: Overview
+// MARK: Trail
 
 /// One stop on the trail
 struct Stop: Identifiable {
-    enum Extra { case none, people, days(String), picture(Cover) }
+    enum Extra { case none, people, pictures([Cover]) }
+    enum Action { case none, invite, go(String, () -> Void) }
 
     /// Different for every stop
     let icon: String
@@ -122,154 +154,107 @@ struct Stop: Identifiable {
     let title: String
     let note: String
     var extra = Extra.none
+    /// The button on the stop when it's next
+    var action = Action.none
     let open: () -> Void
     var id: String { icon }
 }
 
-private struct Overview: View {
-    @Environment(Store.self) private var store
-    let trip: Trip
-    let sums: TripSums
-    let friends: Friends
-    let me: Member
-    @Binding var part: Part
-    let openPeople: () -> Void
-
-    var body: some View {
-        let stops = self.stops
-        let left = stops.count { !$0.done }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(trip.name).font(.system(size: 38, weight: .bold)).tracking(-1.1).accessibilityAddTraits(.isHeader)
-                Text("\(plural(trip.nights, "night")), \(left == 0 ? "every stop done" : "\(plural(left, "stop")) to go")").font(.body.weight(.medium))
-                Trail(stops: stops, friends: friends, trip: trip).padding(.top, 34)
-            }
-            .foregroundStyle(Color.ink).padding(.horizontal, 16).padding(.bottom, 24)
-        }
-        .background { Terrain().ignoresSafeArea() }
-    }
-
-    private var stops: [Stop] {
-        let start = trip.startDate ?? sums.bestDates.first?.start
-        let ranked = store.visiblePlaces(trip).sorted { $0.votes.count > $1.votes.count }
-        let top = trip.place ?? ranked.first
-        let tied = trip.place == nil && ranked.count > 1 && ranked[0].votes.count == ranked[1].votes.count
-        let mine = sums.balances.first { $0.memberId == me.id }?.cents ?? 0
-        let count = sums.settlements.count
-        let things = store.visibleThings(trip), wanted = things.count { !$0.votes.isEmpty }
-        return [
-            Stop(icon: "person.2.fill", done: trip.peopleSet,
-                 title: friends.here.count == 1 ? "Just you so far" : "\(friends.here.count) people in",
-                 note: friends.here.count == 1 ? "Invite your friends" : "Invite more anytime", extra: .people, open: openPeople),
-            Stop(icon: "calendar", done: trip.datesSet,
-                 title: start.map { Day.range($0, nights: trip.nights) } ?? "No dates yet",
-                 note: trip.datesSet ? "Dates are set" : trip.datesNote(sums, friends), extra: start.map { .days($0) } ?? .none) { part = .dates },
-            Stop(icon: "mappin.and.ellipse", done: trip.placeSet,
-                 title: top == nil ? "No place yet" : tied ? "Tied vote" : top?.name ?? "",
-                 note: trip.placeSet ? "You're going" : top == nil ? "Suggest the first one" : tied ? "Break the tie" : "Ahead with \(plural(top?.votes.count ?? 0, "vote"))",
-                 extra: top.map { .picture(.of($0.cover ?? trip.cover)) } ?? .none) { part = .places },
-            Stop(icon: "ticket", done: trip.todoSet, title: "Things to do",
-                 note: !trip.placeSet ? "After you pick a place" : wanted > 0 ? "\(plural(wanted, "idea")) with someone in" : things.isEmpty ? "Find some for your dates" : "Tap the ones you'd join") { part = .places },
-            Stop(icon: "receipt", done: trip.costsSet,
-                 title: trip.costs.isEmpty ? "No costs yet" : trip.costsSet ? "All settled up" : mine == 0 ? "You're all square" : "\(trip.balanceWords(mine)) \(money(abs(mine), trip.currency))",
-                 note: trip.costs.isEmpty ? "Add the first one" : trip.costsSet || count == 0 ? "Nobody owes anybody" : "\(plural(count, "payment")) \(count == 1 ? "settles" : "settle") it all") { part = .costs },
-        ]
-    }
-}
-
-/// The stops, with a trail that winds from one to the next and ends at a flag. It takes any number of stops.
+/// The stops in order on a straight line that ends at a flag. The first one left to do is opened up. It takes any number of stops.
 private struct Trail: View {
     let stops: [Stop]
     let friends: Friends
-    let trip: Trip
+    let invite: String
 
-    private struct Marks: PreferenceKey {
-        static let defaultValue: [Int: Anchor<CGPoint>] = [:]
-        static func reduce(value: inout [Int: Anchor<CGPoint>], nextValue: () -> [Int: Anchor<CGPoint>]) { value.merge(nextValue()) { $1 } }
-    }
+    private let column: CGFloat = 46
 
     var body: some View {
-        VStack(spacing: 16) {
+        let next = stops.firstIndex { !$0.done }
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(stops.enumerated()), id: \.element.id) { i, stop in
-                HStack(spacing: 10) {
-                    if i % 2 == 1 { mark(i, stop) ; Spacer(minLength: 0) }
-                    Button(action: stop.open) { card(stop) }.buttonStyle(.plain).frame(maxWidth: 270)
-                    if i % 2 == 0 { Spacer(minLength: 0); mark(i, stop) }
+                Group {
+                    if i == next { card(stop) } else { Button(action: stop.open) { row(stop) }.buttonStyle(.plain) }
                 }
+                .padding(.leading, column + 14).padding(.vertical, 10)
+                .background(alignment: .topLeading) { line(i, stop, isNext: i == next) }
             }
-            HStack(spacing: 6) {
-                TripFlag().anchorPreference(key: Marks.self, value: .bottomLeading) { [stops.count: $0] }
-                if stops.allSatisfy(\.done) { Text("Ready to go").font(.headline) }
+            HStack(spacing: 14) {
+                Image(systemName: "flag.fill").font(.system(size: 22, weight: .semibold)).foregroundStyle(Color.trail).frame(width: column)
+                Text("Ready to go").font(.headline).foregroundStyle(next == nil ? Color.ink : .muted)
             }
-            .frame(maxWidth: .infinity).padding(.top, 6)
-            .accessibilityHidden(!stops.allSatisfy(\.done))
-        }
-        .backgroundPreferenceValue(Marks.self) { marks in
-            GeometryReader { area in
-                let points = [CGPoint(x: area.size.width * 0.5, y: -24)] + (0...stops.count).compactMap { marks[$0].map { area[$0] } }
-                ZStack {
-                    line(points, upTo: points.count).stroke(Color.road, style: StrokeStyle(lineWidth: 15, lineCap: .round))
-                    line(points, upTo: points.count).stroke(Color.trail, style: StrokeStyle(lineWidth: 7, lineCap: .round, dash: [0.5, 14]))
-                    line(points, upTo: walked).stroke(Color.trail, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                }
-            }
-            .accessibilityHidden(true)
+            .padding(.top, 4)
+            .accessibilityHidden(next != nil)
         }
     }
 
-    /// How many points of the trail are behind you
-    private var walked: Int {
-        let first = stops.firstIndex { !$0.done } ?? stops.count
-        return first == stops.count ? first + 2 : first + 1
-    }
-
-    private func line(_ points: [CGPoint], upTo count: Int) -> Path {
-        Path { path in
-            for (i, point) in points.prefix(count).enumerated() {
-                guard i > 0 else { path.move(to: point); continue }
-                let before = points[i - 1], half = (point.y - before.y) * 0.5
-                path.addCurve(to: point, control1: CGPoint(x: before.x, y: before.y + half), control2: CGPoint(x: point.x, y: point.y - half))
-            }
+    /// The mark, with the line from the stop before and to the one after. It is orange once a stop is behind you.
+    private func line(_ i: Int, _ stop: Stop, isNext: Bool) -> some View {
+        VStack(spacing: 4) {
+            bar(i == 0 ? .clear : stops[i - 1].done ? .trail : .track)
+                .frame(maxHeight: isNext ? 18 : .infinity)
+            Image(systemName: stop.done ? "checkmark" : stop.icon).font(.system(size: isNext ? 19 : 16, weight: stop.done ? .bold : .semibold))
+                .foregroundStyle(stop.done ? Color.onTrail : isNext ? .onGo : .muted)
+                .frame(width: isNext ? column : 38, height: isNext ? column : 38)
+                .background(stop.done ? Color.trail : isNext ? .go : .panel, in: .circle)
+            bar(stop.done ? .trail : .track)
         }
+        .frame(width: column)
+        .accessibilityHidden(true)
     }
 
-    private func mark(_ i: Int, _ stop: Stop) -> some View {
-        Image(systemName: stop.done ? "checkmark" : stop.icon).font(.system(size: 20, weight: stop.done ? .bold : .semibold))
-            .foregroundStyle(stop.done ? Color.onTrail : .ink)
-            .frame(width: 52, height: 52)
-            .background(stop.done ? Color.trail : .card, in: .circle)
-            .overlay { Circle().strokeBorder(stop.done ? Color.card : .trail, lineWidth: 4) }
-            .shadow(color: .black.opacity(0.16), radius: 7, y: 4)
-            .anchorPreference(key: Marks.self, value: .center) { [i: $0] }
-            .accessibilityHidden(true)
+    private func bar(_ color: Color) -> some View { Rectangle().fill(color).frame(width: 4) }
+
+    private func row(_ stop: Stop) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(stop.title).font(.headline)
+                if !stop.note.isEmpty { Text(stop.note.hasSuffix(".") ? String(stop.note.dropLast()) : stop.note).font(.subheadline).foregroundStyle(Color.muted) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            extra(stop)
+            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color.muted)
+        }
+        .multilineTextAlignment(.leading).frame(minHeight: 46).contentShape(.rect)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(stop.done ? "Done" : "")
     }
 
     private func card(_ stop: Stop) -> some View {
-        HStack(spacing: 14) {
-            if case .picture(let cover) = stop.extra { Thumb(cover: cover, size: 76) }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(stop.title).font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
-                Text(stop.note).font(.subheadline).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
-                if case .people = stop.extra { Avatars(friends: friends.here, size: 32).padding(.top, 8) }
-                if case .days(let start) = stop.extra {
-                    let days = (0...min(trip.nights, 3)).map { Day.adding($0, to: start) }
-                    // Dates can be set before anyone marks a free day
-                    let marked = trip.people.contains { person in days.contains { person.isFree($0) } }
-                    HStack(spacing: 10) {
-                        ForEach(days, id: \.self) { day in
-                            VStack(spacing: 4) {
-                                Text("\(Day.number(day))").font(.headline)
-                                if marked { Strap(friends: friends.here, on: { trip.member($0.id)?.isFree(day) == true }, gap: 1).frame(height: 8) }
-                            }
-                        }
+        VStack(alignment: .leading, spacing: 14) {
+            Button(action: stop.open) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(stop.title).font(.title3.bold())
+                        Text(stop.note).font(.subheadline).foregroundStyle(Color.muted)
                     }
-                    .padding(.top, 8).accessibilityHidden(true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    extra(stop)
+                }
+                .multilineTextAlignment(.leading).contentShape(.rect)
+                .accessibilityElement(children: .combine)
+            }
+            .buttonStyle(.plain)
+            switch stop.action {
+            case .none: EmptyView()
+            case .invite: ShareLink(item: invite) { BigLabel(title: "Share invite", icon: "square.and.arrow.up") }.pill(.go)
+            case .go(let title, let action): BigButton(title: title, action: action)
+            }
+        }
+        .padding(16).panel()
+    }
+
+    @ViewBuilder private func extra(_ stop: Stop) -> some View {
+        switch stop.extra {
+        case .none: EmptyView()
+        case .people: Avatars(friends: friends.here, size: 32, most: 5, ring: .sheet)
+        case .pictures(let covers):
+            HStack(spacing: -14) {
+                ForEach(Array(covers.enumerated()), id: \.offset) { _, cover in
+                    Thumb(cover: cover, size: 44).padding(2).background(Color.sheet, in: .rect(cornerRadius: 14))
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .multilineTextAlignment(.leading).padding(.horizontal, 16).padding(.vertical, 14).card().contentShape(.rect)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(stop.done ? "Done" : "")
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,7 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +57,10 @@ import com.roopesh.togetherwhere.data.Member
 import com.roopesh.togetherwhere.data.Trip
 import com.roopesh.togetherwhere.data.TripSums
 import com.roopesh.togetherwhere.data.dateRange
+import com.roopesh.togetherwhere.data.nameList
+import com.roopesh.togetherwhere.data.plural
+import com.roopesh.togetherwhere.data.reminder
+import com.roopesh.togetherwhere.data.waitingFor
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -124,6 +131,18 @@ fun DatesView(app: AppViewModel, trip: Trip, sums: TripSums, me: Member) {
                 Text(if (iOrganize || trip.start != null) note else "$note. ${organizerName(trip, app.userId)} sets the dates.", style = Small)
             }
             if (iOrganize) SmallButton(if (trip.start == null) "Set dates" else "Change", { choosing = true })
+        }
+        val context = LocalContext.current
+        if (trip.start != null) BigButton("Add to calendar", { if (!addToCalendar(context, trip)) app.notice = "This phone has no calendar app" }, icon = Icons.Rounded.Event)
+        // A ready-written message for the friends who haven't marked any day
+        val waiting = trip.waitingFor(me).map(friends::of)
+        if (waiting.isNotEmpty()) Panel {
+            Row(Modifier.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Avatars(waiting, 34.dp, Modifier.clearAndSetSemantics {}, most = 3, ring = palette.panel)
+                val names = waiting.map { it.name }
+                Text("Waiting for ${if (names.size > 3) plural(names.size, "friend") else nameList(names)}", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                SmallButton("Remind", { shareText(context, trip.reminder(names)) }, look = Look.Tint)
+            }
         }
     }
     if (choosing) ChooseDates(app, trip, sums) { choosing = false }

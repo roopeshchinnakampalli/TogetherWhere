@@ -1,9 +1,5 @@
 package com.roopesh.togetherwhere.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
 import androidx.navigation.NavHostController
 import com.roopesh.togetherwhere.AppViewModel
 import com.roopesh.togetherwhere.addActivity
@@ -66,17 +61,19 @@ import com.roopesh.togetherwhere.startSearch
 import com.roopesh.togetherwhere.toggleJoined
 import com.roopesh.togetherwhere.visibleThings
 
-private fun openPage(context: Context, link: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, link.toUri()))
-    } catch (e: ActivityNotFoundException) {
-        Log.w("Togetherwhere", "Nothing can open a web page", e)
-    }
-}
-
 /** Things to do at the place that was picked */
 @Composable
-fun ThingsToDo(app: AppViewModel, nav: NavHostController, trip: Trip, me: Member) {
+fun ThingsView(app: AppViewModel, nav: NavHostController, trip: Trip, me: Member) = PanelPage {
+    val place = trip.place
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("Things to do", style = Heading)
+        Text(if (place == null) "Pick a place first, then find things to do there." else "In ${place.name}. Tap the heart on anything you'd join.", style = Body)
+    }
+    if (place == null) BigButton("Pick a place", { nav.navigate("place/${trip.id}") }) else ThingsToDo(app, nav, trip, me)
+}
+
+@Composable
+private fun ThingsToDo(app: AppViewModel, nav: NavHostController, trip: Trip, me: Member) {
     val things = app.visibleThings(trip)
     val status = matchStatus(app, trip)
     val running = trip.lastSearch(SearchKind.Activities)?.isRunning() == true
@@ -107,13 +104,8 @@ fun ThingsToDo(app: AppViewModel, nav: NavHostController, trip: Trip, me: Member
             }
             if (canFind) BigButton(if (running) "Watch" else "Find things to do", find, busy = app.busy)
         }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Things to do", style = Title.copy(fontSize = 22.sp))
-            Text("Tap the heart on anything you'd join.", style = Small.copy(fontSize = 15.sp))
-        }
-        things.forEach { thing -> key(thing.id) { ThingRow(app, trip, thing, me) { open = thing.id } } }
     }
+    things.forEach { thing -> key(thing.id) { ThingRow(app, trip, thing, me) { open = thing.id } } }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.weight(1f)) { Field(own, { own = it.take(60) }, "Add your own idea", "Add your own idea") }
         RoundButton(Icons.Rounded.Add, "Add this idea", { if (own.isNotBlank()) { app.addActivity(trip, own.trim()); own = "" } })

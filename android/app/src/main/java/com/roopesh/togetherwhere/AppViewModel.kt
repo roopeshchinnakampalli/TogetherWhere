@@ -15,6 +15,7 @@ import com.roopesh.togetherwhere.data.Demo
 import com.roopesh.togetherwhere.data.FreeDay
 import com.roopesh.togetherwhere.data.FriendlyException
 import com.roopesh.togetherwhere.data.Member
+import com.roopesh.togetherwhere.data.PayNames
 import com.roopesh.togetherwhere.data.Place
 import com.roopesh.togetherwhere.data.Settlement
 import com.roopesh.togetherwhere.data.Spot
@@ -39,6 +40,10 @@ class AppViewModel : ViewModel() {
     var userId by mutableStateOf<String?>(null)
         private set
     var name by mutableStateOf("")
+        private set
+
+    /** How friends pay you */
+    var pay by mutableStateOf(PayNames())
         private set
 
     /** Null until the first load. */
@@ -109,6 +114,7 @@ class AppViewModel : ViewModel() {
     private fun clear() {
         userId = null
         name = ""
+        pay = PayNames()
         trips = null
         sums.clear()
         blocked = emptySet()
@@ -133,8 +139,12 @@ class AppViewModel : ViewModel() {
             val loaded = Api.trips()
             val worked = openTrip?.takeIf { id -> loaded.any { it.id == id } }?.let { Api.sums(it) }
             if (name.isEmpty()) {
-                userId?.let { name = Api.profile(it).displayName }
+                val me = userId?.let { Api.profile(it) }
                 blocked = Api.blocked()
+                if (me != null) {
+                    pay = me.pay
+                    name = me.displayName
+                }
             }
             if (before == changes && saving == 0) {
                 trips = loaded
@@ -155,14 +165,14 @@ class AppViewModel : ViewModel() {
 
     // Trips
 
-    fun createTrip(name: String, cover: String, nights: Int, done: (String) -> Unit) = work {
-        val id = Api.createTrip(name, cover, nights).id
+    fun createTrip(name: String, cover: String, nights: Int, currency: String, done: (String) -> Unit) = work {
+        val id = Api.createTrip(name, cover, nights, currency).id
         refresh(id)
         done(id)
     }
 
-    fun editTrip(trip: Trip, name: String, cover: String, nights: Int, done: () -> Unit) = work {
-        Api.editTrip(trip.id, name, cover, nights)
+    fun editTrip(trip: Trip, name: String, cover: String, nights: Int, currency: String, done: () -> Unit) = work {
+        Api.editTrip(trip.id, name, cover, nights, currency)
         refresh(trip.id)
         done()
     }
@@ -238,12 +248,13 @@ class AppViewModel : ViewModel() {
 
     // People
 
-    fun rename(newName: String) = work {
+    fun saveAccount(newName: String, newPay: PayNames) = work {
         val id = userId ?: return@work
-        Api.rename(id, newName)
+        Api.saveProfile(id, newName, newPay)
         name = newName
+        pay = newPay
         refresh()
-        notice = "Name saved"
+        notice = "Saved"
     }
 
     fun removeMember(trip: Trip, member: Member) = change(trip.id) {
@@ -323,6 +334,8 @@ class AppViewModel : ViewModel() {
             "too_many_today" in text -> "That's a lot of searches for one day. Try again tomorrow."
             "no_place" in text -> "Pick a place first."
             "too_many_activities" in text -> "This trip already has 100 things to do. Remove one first."
+            "too_many_items" in text -> "This list is full at 100. Remove something first."
+            "has_costs" in text -> "This trip already has costs, so its currency can't change."
             "not_in_trip" in text -> "Someone in that split just left the trip. Check who's in and try again."
             "not_a_member" in text || "not_allowed" in text -> "You can't do that on this trip anymore."
             e is HttpRequestException || e is IOException -> "You're offline. Check your connection and try again."

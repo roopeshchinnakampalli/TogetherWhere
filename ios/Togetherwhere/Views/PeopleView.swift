@@ -7,10 +7,6 @@ struct PeopleView: View {
     @State private var blocking: Member?
     @State private var removing: Member?
 
-    private var invite: String {
-        "Join my trip \"\(trip.name)\" on Togetherwhere. Get the app, tap \"I have an invite code\" and enter \(trip.inviteCode)."
-    }
-
     var body: some View {
         let friends = Friends(trip, me: store.userId)
         let iOrganize = trip.organizer?.userId == store.userId
@@ -21,7 +17,7 @@ struct PeopleView: View {
             }
             CodeBoxes(code: trip.inviteCode)
                 .contextMenu { Button("Copy code", systemImage: "doc.on.doc") { UIPasteboard.general.string = trip.inviteCode } }
-            ShareLink(item: invite) { BigLabel(title: "Share invite", icon: "square.and.arrow.up") }.pill(.go)
+            ShareLink(item: trip.invite) { BigLabel(title: "Share invite", icon: "square.and.arrow.up") }.pill(.go)
             VStack(alignment: .leading, spacing: 4) {
                 Text(friends.here.count == 1 ? "Just you so far" : "\(friends.here.count) people").font(.title3.bold())
                 ForEach(trip.people) { member in

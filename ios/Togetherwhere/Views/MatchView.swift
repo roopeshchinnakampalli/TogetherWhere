@@ -6,7 +6,7 @@ enum MatchStep: String, Identifiable, Hashable {
     var id: String { rawValue }
 }
 
-/// The matchmaker's card on the Place tab
+/// The matchmaker's card on the Place page
 struct MatchCard: View {
     let trip: Trip
     let friends: Friends

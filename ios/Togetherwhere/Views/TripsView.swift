@@ -22,8 +22,10 @@ struct TripsView: View {
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .trip(let id): WithTrip(id: id, path: $path) { TripView(trip: $0, path: $path) }
+                    case .part(let id, let part): WithTrip(id: id, path: $path) { PartView(trip: $0, part: part, path: $path) }
+                    case .tool(let id, let tool): WithTrip(id: id, path: $path) { ToolView(trip: $0, tool: tool, path: $path) }
                     case .people(let id): WithTrip(id: id, path: $path) { PeopleView(trip: $0) }
-                    case .settle(let id): WithTrip(id: id, path: $path) { SettleView(trip: $0) }
+                    case .settle(let id): WithTrip(id: id, path: $path) { SettleView(trip: $0) { path.append(.account) } }
                     case .account: AccountView()
                     }
                 }
@@ -45,8 +47,20 @@ struct TripsView: View {
             case "join": sheet = .join
             case "account": path = [.account]
             case "people": path = [.trip("demo"), .people("demo")]
-            case "settle": path = [.trip("demo"), .settle("demo")]
-            case "allset", "picked", "square", "ideas", "idea": path = [.trip("lake")]
+            case "settle", "pay", "upi": path = [.trip("demo"), .settle("demo")]
+            case "allset": path = [.trip("lake")]
+            case "picked": path = [.trip("lake"), .part("lake", .places)]
+            case "square": path = [.trip("lake"), .part("lake", .costs)]
+            case "ideas", "idea": path = [.trip("lake"), .part("lake", .things)]
+            case "things": path = [.trip("demo"), .part("demo", .things)]
+            case "chat": path = [.trip("demo"), .tool("demo", .chat)]
+            case "nophotos", "photos", "addphoto": path = [.trip("demo"), .tool("demo", .photos)]
+            case "bookings", "booking": path = [.trip("demo"), .tool("demo", .bookings)]
+            case "packing": path = [.trip("demo"), .tool("demo", .packing)]
+            case "dateset": path = [.trip("lake"), .part("lake", .dates)]
+            case "dates", "remind": path = [.trip("demo"), .part("demo", .dates)]
+            case "costs", "cost": path = [.trip("demo"), .part("demo", .costs)]
+            case "places", "suggest", "vote", "paused", "answer", "consent", "group", "searching", "matches": path = [.trip("demo"), .part("demo", .places)]
             default: path = [.trip("demo")]
             }
         }
@@ -162,6 +176,7 @@ struct TripForm: View {
     @State private var name = ""
     @State private var cover = Cover.beach
     @State private var nights = 3
+    @State private var currency = Currency.usual
     @State private var missing = false
 
     init(trip: Trip?, done: @escaping (String) -> Void = { _ in }) {
@@ -171,6 +186,7 @@ struct TripForm: View {
             _name = State(initialValue: trip.name)
             _cover = State(initialValue: .of(trip.cover))
             _nights = State(initialValue: trip.nights)
+            _currency = State(initialValue: Currency(rawValue: trip.currency) ?? .dollars)
         }
     }
 
@@ -215,6 +231,13 @@ struct TripForm: View {
                     .accessibilityElement(children: .ignore).accessibilityLabel("Nights").accessibilityValue("\(nights)")
                     .accessibilityAdjustableAction { nights = $0 == .increment ? min(30, nights + 1) : max(1, nights - 1) }
                 }
+                // Nothing is converted, so it's fixed once there are costs
+                if trip.map({ $0.costs.isEmpty && $0.payments.isEmpty }) ?? true {
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text("Split costs in").font(.headline)
+                        Segments(label: "Split costs in", options: Currency.allCases.map { ($0, $0.label, nil) }, chosen: $currency)
+                    }
+                }
                 BigButton(title: trip == nil ? "Create trip" : "Save changes", busy: store.busy, action: save)
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
@@ -226,9 +249,9 @@ struct TripForm: View {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { missing = true; return }
         if let trip {
-            store.editTrip(trip, name: clean, cover: cover.rawValue, nights: nights) { dismiss() }
+            store.editTrip(trip, name: clean, cover: cover.rawValue, nights: nights, currency: currency) { dismiss() }
         } else {
-            store.createTrip(name: clean, cover: cover.rawValue, nights: nights) { id in dismiss(); done(id) }
+            store.createTrip(name: clean, cover: cover.rawValue, nights: nights, currency: currency) { id in dismiss(); done(id) }
         }
     }
 }
@@ -353,7 +376,18 @@ struct CodeBoxes: View {
 struct AccountView: View {
     @Environment(Store.self) private var store
     @State private var name = ""
+    @State private var venmo = ""
+    @State private var paypal = ""
+    @State private var upi = ""
+    @State private var problem: String?
     @State private var deleting = false
+
+    private var typed: PayNames { PayNames(venmo: PayNames.clean(venmo), paypal: PayNames.clean(paypal), upi: PayNames.clean(upi)) }
+
+    /// Venmo and PayPal are for dollars and UPI is for rupees. People see what fits where they are, their trips, and what they've filled in.
+    private func shows(_ currency: Currency) -> Bool {
+        currency == .usual || store.pay.works(for: currency.rawValue) || (store.trips ?? []).contains { $0.currency == currency.rawValue }
+    }
 
     private var blockedPeople: [Member] {
         var seen = Set<String>()
@@ -372,7 +406,25 @@ struct AccountView: View {
                 TextField("Your name", text: $name).textContentType(.name).submitLabel(.done).modifier(Field())
                     .onChange(of: name) { name = String(name.prefix(40)) }
                 Text("Your friends see this name on every trip.").font(.subheadline).foregroundStyle(Color.muted)
-                if !clean.isEmpty, clean != store.name { BigButton(title: "Save name", busy: store.busy) { store.rename(clean) } }
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("How friends pay you").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                    Text("Optional. Only people on your trips see it.").font(.subheadline).foregroundStyle(Color.muted)
+                }
+                if shows(.rupees) { payField("UPI ID", "name@bank", $upi) }
+                if shows(.dollars) {
+                    payField("Venmo username", "@username", $venmo)
+                    payField("PayPal.Me name", "yourname", $paypal)
+                }
+                if let problem { Text(problem).font(.subheadline.weight(.semibold)).foregroundStyle(Color.danger) }
+            }
+            .padding(.top, 4)
+            if !clean.isEmpty, clean != store.name || typed != store.pay {
+                BigButton(title: "Save", busy: store.busy) {
+                    problem = typed.problem
+                    if problem == nil { store.saveAccount(name: clean, pay: typed) }
+                }
             }
             if !blockedPeople.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -397,8 +449,17 @@ struct AccountView: View {
             Button("Delete account", role: .destructive) { store.deleteAccount() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your name, votes and free days are deleted right away and can't be brought back. Costs you're part of stay, under \"Former member\", so your friends' sums still add up.")
+            Text("Your name, votes, free days, private bookings and payment names are deleted right away and can't be brought back. Costs you're part of and things you shared stay, under \"Former member\", so your friends' sums still add up.")
         }
         .onChange(of: store.name, initial: true) { name = store.name }
+        .onChange(of: store.pay, initial: true) { (venmo, paypal, upi) = (store.pay.venmo ?? "", store.pay.paypal ?? "", store.pay.upi ?? "") }
+    }
+
+    private func payField(_ title: String, _ hint: String, _ text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(title).font(.headline)
+            TextField(title, text: text, prompt: Text(hint)).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done).modifier(Field())
+                .onChange(of: text.wrappedValue) { problem = nil }
+        }
     }
 }

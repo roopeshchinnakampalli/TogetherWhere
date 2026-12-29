@@ -29,6 +29,11 @@ data class Trip(
     val searches: List<MatchSearch> = emptyList(),
     val ideas: List<PlaceIdea> = emptyList(),
     val activities: List<Activity> = emptyList(),
+    /** Where the group chats, once someone has added it */
+    @SerialName("chat_url") val chatUrl: String? = null,
+    val photos: List<PhotoLink> = emptyList(),
+    val bookings: List<Booking> = emptyList(),
+    val packing: List<PackingItem> = emptyList(),
 ) {
     /** The people on the trip now, longest-standing first. [everyone] also has those who left. */
     val people: List<Member> get() = everyone.filter { it.leftAt == null }.sortedWith(compareBy({ it.joinedAt }, { it.id }))
@@ -72,6 +77,8 @@ data class Member(
     @SerialName("joined_at") val joinedAt: String = "",
     @SerialName("left_at") val leftAt: String? = null,
     @SerialName("free_days") val freeDays: List<FreeDay> = emptyList(),
+    /** Empty for deleted accounts. People who left can still be owed money, so theirs stay. */
+    val pay: PayNames? = null,
 ) {
     fun isFree(day: LocalDate): Boolean = freeDays.any { it.day == day.toString() }
 }
@@ -155,7 +162,15 @@ data class TripPreview(
 )
 
 @Serializable
-data class Profile(val id: String, @SerialName("display_name") val displayName: String)
+data class Profile(
+    val id: String,
+    @SerialName("display_name") val displayName: String,
+    val venmo: String? = null,
+    val paypal: String? = null,
+    val upi: String? = null,
+) {
+    val pay: PayNames get() = PayNames(venmo, paypal, upi)
+}
 
 @Serializable
 data class Block(@SerialName("blocked_id") val blockedId: String)
