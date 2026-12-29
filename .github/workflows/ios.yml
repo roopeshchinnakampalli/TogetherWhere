@@ -60,6 +60,8 @@ jobs:
           for look in light dark; do
           xcrun simctl ui "$SIM" appearance "$look"
           for screen in welcome first trips create join people new trip dates places suggest picked allset answer consent group searching matches vote paused things ideas idea costs cost settle chat nophotos photos addphoto bookings booking packing remind dateset pay upi square account; do
+            # A copied link, so that Paste shows in some pictures. The first chat is without one.
+            if [ "$screen" = addphoto ]; then printf 'https://photos.app.goo.gl/b3Lk9' | xcrun simctl pbcopy "$SIM"; fi
             demo=-demo; [ "$screen" = welcome ] && demo=
             xcrun simctl launch --terminate-running-process "$SIM" com.roopesh.togetherwhere $demo -screen "$screen"
             sleep 5

@@ -214,7 +214,7 @@ fun RowScope.Gap() = Spacer(Modifier.weight(1f))
 
 /** One line to type in. [label] is read out by TalkBack. */
 @Composable
-fun Field(value: String, onChange: (String) -> Unit, label: String, hint: String, words: KeyboardCapitalization = KeyboardCapitalization.Sentences) {
+fun Field(value: String, onChange: (String) -> Unit, label: String, hint: String, words: KeyboardCapitalization = KeyboardCapitalization.Sentences, end: (@Composable () -> Unit)? = null) {
     BasicTextField(
         value, onChange,
         Modifier.fillMaxWidth().semantics { contentDescription = label },
@@ -223,9 +223,15 @@ fun Field(value: String, onChange: (String) -> Unit, label: String, hint: String
         cursorBrush = SolidColor(palette.go),
         keyboardOptions = KeyboardOptions(capitalization = words, imeAction = ImeAction.Done),
         decorationBox = { field ->
-            Box(Modifier.clip(RoundedCornerShape(18.dp)).background(palette.field).heightIn(min = 54.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) Text(hint, style = RowTitle, fontWeight = FontWeight.Medium, color = palette.muted)
-                field()
+            Row(
+                Modifier.clip(RoundedCornerShape(18.dp)).background(palette.field).heightIn(min = 54.dp).padding(start = 18.dp, end = if (end == null) 18.dp else 4.dp),
+                Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f), Alignment.CenterStart) {
+                    if (value.isEmpty()) Text(hint, style = RowTitle, fontWeight = FontWeight.Medium, color = palette.muted)
+                    field()
+                }
+                end?.invoke()
             }
         },
     )

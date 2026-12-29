@@ -114,28 +114,77 @@ struct Segments<Value: Hashable>: View {
     }
 }
 
-/// A place for a link, with a button that pastes it
+/// A place for a link. Paste shows inside it only while there is something to paste, then a button that clears it.
 private struct LinkField: View {
+    @Environment(\.scenePhase) private var phase
     let label: String
     @Binding var text: String
+    @State private var canPaste = false
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField(label, text: $text).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done).modifier(Field())
-            PasteButton(supportedContentTypes: [.url, .plainText]) { found in
-                guard let item = found.first else { return }
-                if item.canLoadObject(ofClass: URL.self) {
-                    _ = item.loadObject(ofClass: URL.self) { link, _ in Task { @MainActor in paste(link?.absoluteString) } }
-                } else {
-                    _ = item.loadObject(ofClass: String.self) { words, _ in Task { @MainActor in paste(words) } }
-                }
+            TextField(label, text: $text, prompt: Text(label).foregroundStyle(Color.muted))
+                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
+                .font(.body.weight(.medium)).foregroundStyle(Color.ink).frame(minHeight: 54)
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.body).foregroundStyle(Color.muted).frame(width: 44, height: 44).contentShape(.rect) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear the link")
+            } else if canPaste {
+                PasteControl { text = WebLink.find(in: $0) ?? $0 }.fixedSize()
             }
-            .labelStyle(.titleOnly).buttonBorderShape(.capsule).controlSize(.large).tint(.chosen)
         }
+        .padding(.leading, 18).padding(.trailing, 5).background(Color.field, in: .rect(cornerRadius: 18))
+        .onAppear(perform: look)
+        .onChange(of: phase) { look() }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in look() }
     }
 
-    private func paste(_ found: String?) {
-        if let found { text = WebLink.find(in: found) ?? found }
+    /// Asks only what kind of thing was copied, so iPhone doesn't ask for permission
+    private func look() { canPaste = UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs }
+}
+
+/// Apple's own Paste button, at a size a finger can hit. SwiftUI's PasteButton can't be made taller.
+private struct PasteControl: UIViewRepresentable {
+    let onPaste: (String) -> Void
+
+    func makeCoordinator() -> Receiver { Receiver() }
+
+    func makeUIView(context: Context) -> UIPasteControl {
+        let look = UIPasteControl.Configuration()
+        look.displayMode = .labelOnly
+        look.cornerStyle = .capsule
+        look.baseBackgroundColor = UIColor(Color.chosen)
+        look.baseForegroundColor = .white
+        let control = UIPasteControl(configuration: look)
+        control.target = context.coordinator
+        return control
+    }
+
+    func updateUIView(_ control: UIPasteControl, context: Context) { context.coordinator.onPaste = onPaste }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIPasteControl, context: Context) -> CGSize? {
+        let size = uiView.intrinsicContentSize
+        return CGSize(width: max(size.width, 80), height: max(size.height, 44))
+    }
+
+    final class Receiver: UIResponder {
+        var onPaste: (String) -> Void = { _ in }
+
+        override init() {
+            super.init()
+            pasteConfiguration = UIPasteConfiguration(acceptableTypeIdentifiers: [UTType.url.identifier, UTType.plainText.identifier])
+        }
+
+        override func paste(itemProviders: [NSItemProvider]) {
+            guard let item = itemProviders.first else { return }
+            if item.canLoadObject(ofClass: URL.self) {
+                _ = item.loadObject(ofClass: URL.self) { link, _ in Task { @MainActor in self.take(link?.absoluteString) } }
+            } else {
+                _ = item.loadObject(ofClass: String.self) { words, _ in Task { @MainActor in self.take(words) } }
+            }
+        }
+
+        private func take(_ found: String?) { if let found { onPaste(found) } }
     }
 }
 

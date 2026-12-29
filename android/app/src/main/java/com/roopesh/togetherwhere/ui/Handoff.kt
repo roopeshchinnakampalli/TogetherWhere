@@ -60,8 +60,12 @@ fun copy(context: Context, label: String, text: String): Boolean {
     return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
 }
 
+private fun isText(kind: ClipDescription) = kind.hasMimeType("text/*") || kind.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)
+
+/** Looks only at the kind of thing that was copied, so the phone doesn't say that the app read it. */
+fun hasTextToPaste(context: Context): Boolean = context.getSystemService(ClipboardManager::class.java).primaryClipDescription?.let(::isText) == true
+
 fun pasted(context: Context): String? {
     val clip = context.getSystemService(ClipboardManager::class.java).primaryClip ?: return null
-    val isText = clip.description.hasMimeType("text/*") || clip.description.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)
-    return if (isText && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context)?.toString() else null
+    return if (isText(clip.description) && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context)?.toString() else null
 }

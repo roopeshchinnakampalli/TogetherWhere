@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -182,15 +183,20 @@ fun <T> Segments(options: List<Triple<T, String, ImageVector?>>, chosen: T, choo
     }
 }
 
-/** A place for a link, with a button that pastes it */
+/** A place for a link. Paste shows inside it only while there is something to paste, then a button that clears it. */
 @Composable
 private fun LinkField(value: String, onChange: (String) -> Unit, label: String) {
     val context = LocalContext.current
     val link = findLink(value)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Field(value, onChange, label, label, KeyboardCapitalization.None) }
-        SmallButton("Paste", { pasted(context)?.let { onChange(findLink(it) ?: it) } }, look = Look.Tint)
+    // Android only says what was copied while the app is in front, so look again on every return
+    val inFront = LocalWindowInfo.current.isWindowFocused
+    val canPaste = remember(inFront, value.isEmpty()) { inFront && hasTextToPaste(context) }
+    val end: (@Composable () -> Unit)? = when {
+        value.isNotEmpty() -> { { IconButton({ onChange("") }) { Icon(Icons.Rounded.Close, "Clear the link", tint = palette.muted) } } }
+        canPaste -> { { SmallButton("Paste", { pasted(context)?.let { onChange(findLink(it) ?: it) } }, look = Look.Tint) } }
+        else -> null
     }
+    Field(value, onChange, label, label, KeyboardCapitalization.None, end)
     // What the link opens, once it is one
     if (link != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), palette.muted)
