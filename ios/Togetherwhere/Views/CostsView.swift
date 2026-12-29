@@ -341,6 +341,8 @@ struct SettleView: View {
             pair(from, to)
             Text(words).foregroundStyle(Color.muted).multilineTextAlignment(.center).padding(.top, 10)
             Text(money(cents, trip.currency)).font(.system(size: 40, weight: .bold)).tracking(-1).lineLimit(1).minimumScaleFactor(0.5)
+                // Only a long amount may shrink. Without this a tall row squeezes it too.
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
