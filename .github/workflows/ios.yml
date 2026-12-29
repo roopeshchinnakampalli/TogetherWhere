@@ -63,6 +63,8 @@ jobs:
             demo=-demo; [ "$screen" = welcome ] && demo=
             xcrun simctl launch --terminate-running-process "$SIM" com.roopesh.togetherwhere $demo -screen "$screen"
             sleep 5
+            # The booking form slides up over the list, which is slow on the Intel Mac
+            if [ "$screen" = booking ]; then sleep 12; fi
             [ "$look" = dark ] && screen="dark-$screen"
             xcrun simctl io "$SIM" screenshot "shots/$screen.png"
             # A picture this small is a blank screen: say what the app is doing, then look again
