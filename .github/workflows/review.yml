@@ -1,0 +1,101 @@
+name: Review
+on:
+  push:
+    branches: [claude/project-thread-um6bw2]
+permissions:
+  contents: write
+jobs:
+  iphone:
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, macos-26-intel]
+        part: [testAudit, testWalk, text]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 90
+    env:
+      OUT: ../review/${{ matrix.mac }}
+      GIT_NAME: ${{ matrix.mac }}-${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        working-directory: ios
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/x.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/x.zip" -d "$RUNNER_TEMP"; "$RUNNER_TEMP/xcodegen/bin/xcodegen"
+          id=$(xcrun simctl list devices available --json | python3 -c "
+          import json, sys
+          found = [d for r, ds in json.load(sys.stdin)['devices'].items() if 'iOS-26' in r for d in ds if d['name'].startswith('iPhone')]
+          print(next((d for d in found if d['name'] == 'iPhone 17'), found[-1])['udid'])")
+          echo "SIM=$id" >> "$GITHUB_ENV"; xcrun simctl boot "$id"; mkdir -p "$OUT"
+          set -o pipefail
+          xcodebuild build-for-testing -project Togetherwhere.xcodeproj -scheme Audit -destination "id=$id" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E "error:|BUILD"
+      - name: Audit and walk
+        if: matrix.part != 'text'
+        working-directory: ios
+        continue-on-error: true
+        run: |
+          xcodebuild test-without-building -project Togetherwhere.xcodeproj -scheme Audit -only-testing:Audit/AuditTests/${{ matrix.part }} -destination "id=$SIM" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "AUDIT|WALK|error:|Test Case|Executed" | tee "$OUT/${{ matrix.part }}.txt"
+      - name: Large text
+        if: matrix.part == 'text'
+        working-directory: ios
+        run: |
+          xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/Togetherwhere.app
+          xcrun simctl ui "$SIM" content_size accessibility-large
+          for screen in welcome trips create join people trip dates places picked answer consent group matches ideas idea costs cost settle pay account; do
+            demo=-demo; [ "$screen" = welcome ] && demo=
+            xcrun simctl launch --terminate-running-process "$SIM" com.roopesh.togetherwhere $demo -screen "$screen"
+            sleep 6
+            xcrun simctl io "$SIM" screenshot "$OUT/$screen.png"
+            sips -Z 1100 "$OUT/$screen.png" >/dev/null
+          done
+      - name: Save
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add review; git commit -qm "Review results: $GIT_NAME"
+          for i in 1 2 3 4 5; do git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && break; sleep 5; done
+  android:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [release, text]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Release build and lint
+        if: matrix.part == 'release'
+        working-directory: android
+        run: |
+          mkdir -p ../review/android
+          ./gradlew assembleRelease > ../review/android/release.txt 2>&1 || true
+          tail -30 ../review/android/release.txt
+          ./gradlew lintDebug > ../review/android/lint-run.txt 2>&1 || true
+          find app/build -name 'lint-results-debug.txt' -exec cp {} ../review/android/lint.txt \; || true
+      - name: Build
+        if: matrix.part == 'text'
+        working-directory: android
+        run: |
+          ./gradlew assembleDebug
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        if: matrix.part == 'text'
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          working-directory: android
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: sh ./audit.sh
+      - name: Save
+        if: always()
+        run: |
+          mkdir -p review/android; rm -f android/shots/early-*; cp -r android/shots/. review/android/ || true
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add review; git commit -qm "Review results: android ${{ matrix.part }}"
+          for i in 1 2 3 4 5; do git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && break; sleep 5; done

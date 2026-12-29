@@ -36,7 +36,6 @@ final class AuditTests: XCTestCase {
         say("Trip opens", app.staticTexts["Spring getaway"].exists)
         let title = app.staticTexts["Spring getaway"].firstMatch
         let before = title.frame.minY
-        title.press(forDuration: 0.1, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.9)).referencedElement); sleep(1)
         title.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: title.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 14))); sleep(1)
         say("Trip card stays down after dragging it (from \(before) to \(title.frame.minY))", title.frame.minY > before + 40)
         for (stop, expect) in [("5 people in", "Invite friends"), ("Pick a place", "Where to?"), ("Things to do", "Things to do"), ("owed", "Shared costs")] {
