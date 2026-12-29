@@ -437,6 +437,7 @@ fun PeopleScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
 
 @Composable
 fun AccountScreen(app: AppViewModel, nav: NavHostController) {
+    val context = LocalContext.current
     var name by remember(app.name) { mutableStateOf(app.name) }
     var venmo by remember(app.pay) { mutableStateOf(app.pay.venmo.orEmpty()) }
     var paypal by remember(app.pay) { mutableStateOf(app.pay.paypal.orEmpty()) }
