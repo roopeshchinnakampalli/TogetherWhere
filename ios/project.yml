@@ -31,6 +31,7 @@ targets:
       path: Togetherwhere/Togetherwhere.entitlements
       properties:
         com.apple.developer.applesignin: [Default]
+        com.apple.developer.associated-domains: ["applinks:www.togetherwhere.com"]
     info:
       path: Togetherwhere/Info.plist
       properties:

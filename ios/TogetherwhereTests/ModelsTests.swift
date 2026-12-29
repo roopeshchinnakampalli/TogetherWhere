@@ -22,6 +22,18 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(evenShares(1, 4).reduce(0, +), 1)
     }
 
+    func testInvites() throws {
+        XCTAssertEqual(InviteCode.link("ABC234").absoluteString, "https://www.togetherwhere.com/join/ABC234")
+        for link in ["https://www.togetherwhere.com/join/ABC234", "https://togetherwhere.com/join/abc234?from=text", "togetherwhere://join/ABC234"] {
+            XCTAssertEqual(InviteCode.find(in: try XCTUnwrap(URL(string: link))), "ABC234", link)
+        }
+        for link in ["https://www.togetherwhere.com/help", "https://www.togetherwhere.com/join", "https://example.com/join/ABC234", "togetherwhere://join/ABC", "togetherwhere://other/ABC234"] {
+            XCTAssertNil(InviteCode.find(in: try XCTUnwrap(URL(string: link))), link)
+        }
+        XCTAssertEqual(InviteCode.clean(" abc-234 "), "ABC234")
+        XCTAssertEqual(InviteCode.clean("Join my trip \"Lake\" on Togetherwhere: https://www.togetherwhere.com/join/ABC234"), "ABC234")
+    }
+
     func testDays() {
         XCTAssertEqual(Day.adding(3, to: "2027-04-29"), "2027-05-02")
         XCTAssertEqual(Day.string(Day.date("2028-02-29")), "2028-02-29")

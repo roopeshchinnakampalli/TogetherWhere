@@ -165,7 +165,7 @@ struct TripView: View {
 // MARK: Wording
 
 extension Trip {
-    var invite: String { "Join my trip \"\(name)\" on Togetherwhere. Get the app, tap \"I have an invite code\" and enter \(inviteCode)." }
+    var invite: String { "Join my trip \"\(name)\" on Togetherwhere: \(InviteCode.link(inviteCode))" }
 
     func organizerName(_ friends: Friends) -> String { organizer.map { friends[$0.id].name } ?? "The organizer" }
 

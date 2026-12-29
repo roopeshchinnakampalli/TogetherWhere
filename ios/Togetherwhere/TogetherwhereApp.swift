@@ -10,18 +10,27 @@ struct TogetherwhereApp: App {
                 .environment(store)
                 .tint(.go)
                 .task { await store.start() }
-                .onOpenURL { url in
-                    // togetherwhere://join/ABC234
-                    guard url.scheme == "togetherwhere", url.host() == "join" else { return }
-                    store.pendingCode = InviteCode.clean(url.lastPathComponent)
-                }
+                .onOpenURL { if let code = InviteCode.find(in: $0) { store.pendingCode = code } }
         }
     }
 }
 
 enum InviteCode {
+    /// Opens the app at the trip, or a page that says how to get the app
+    static func link(_ code: String) -> URL { URL(string: "https://www.togetherwhere.com/join/\(code)")! }
+
+    /// The code in https://www.togetherwhere.com/join/ABC234 or togetherwhere://join/ABC234
+    static func find(in url: URL) -> String? {
+        let site = ["www.togetherwhere.com", "togetherwhere.com"].contains(url.host()?.lowercased() ?? "") && url.pathComponents.dropFirst().first == "join"
+        guard site && url.pathComponents.count == 3 || url.scheme == "togetherwhere" && url.host() == "join" else { return nil }
+        let code = clean(url.lastPathComponent)
+        return code.count == 6 ? code : nil
+    }
+
+    /// What someone types or pastes, which can be a whole invite message with a link in it
     static func clean(_ text: String) -> String {
-        String(text.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(6))
+        if let link = text.firstMatch(of: /(?i)togetherwhere(?:\.com\/|:\/\/)join\/([a-z0-9]{6})(?![a-z0-9])/) { return link.1.uppercased() }
+        return String(text.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(6))
     }
 }
 

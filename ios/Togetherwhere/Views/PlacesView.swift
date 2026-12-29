@@ -1,6 +1,8 @@
 import SwiftUI
 
 extension Place {
+    var removeNote: String { votes.isEmpty ? "It leaves the vote for everyone." : "It leaves the vote for everyone, with its \(plural(votes.count, "vote"))." }
+
     /// Maps finds the place by its name, which works better than a dot in the middle of it
     var mapsLink: URL {
         var link = URLComponents(string: "https://maps.apple.com/")!
@@ -23,11 +25,27 @@ struct PlacesView: View {
     let suggest: () -> Void
     let match: (MatchStep) -> Void
     let things: () -> Void
+    /// Everyone sees these right away, so they are asked about first
+    @State private var picking: Place?
+    @State private var removing: Place?
+    @State private var reopening = false
 
     private var iOrganize: Bool { me.role == "organizer" }
 
     var body: some View {
-        if let place = trip.place { picked(place) } else { voting }
+        Group { if let place = trip.place { picked(place) } else { voting } }
+            .alert("Go to \(picking?.name ?? "")?", isPresented: .init(get: { picking != nil }, set: { if !$0 { picking = nil } }), presenting: picking) { place in
+                Button("Pick this place") { store.setPlace(trip, place) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("This ends the vote for everyone on the trip. You can change it later.") }
+            .alert("Remove \(removing?.name ?? "")?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { place in
+                Button("Remove", role: .destructive) { store.deletePlace(trip, place) }
+                Button("Cancel", role: .cancel) {}
+            } message: { place in Text(place.removeNote) }
+            .alert("Change the place?", isPresented: $reopening) {
+                Button("Go back to the vote") { store.setPlace(trip, nil) }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("The vote opens again for everyone, with the votes it had.") }
     }
 
     // MARK: Picked
@@ -40,7 +58,7 @@ struct PlacesView: View {
                     if let region = place.region { Text(region).foregroundStyle(Color.muted) }
                 }
                 Spacer(minLength: 0)
-                if iOrganize { SmallButton(title: "Change", look: .tint) { store.setPlace(trip, nil) } }
+                if iOrganize { SmallButton(title: "Change", look: .tint) { reopening = true } }
             }
         } content: { _ in
             HStack(spacing: 12) {
@@ -78,7 +96,7 @@ struct PlacesView: View {
                     .font(.subheadline).foregroundStyle(Color.muted)
                 }
                 Spacer(minLength: 0)
-                if iOrganize, let lead { SmallButton(title: lead.name.count > 12 ? "Pick this" : "Pick \(lead.name)") { store.setPlace(trip, lead) } }
+                if iOrganize, let lead { SmallButton(title: lead.name.count > 12 ? "Pick this" : "Pick \(lead.name)") { picking = lead } }
             }
         } content: { _ in
             MatchCard(trip: trip, friends: friends, me: me, status: store.sums[trip.id]?.match ?? MatchStatus()) { match($0) }
@@ -100,8 +118,8 @@ struct PlacesView: View {
         return HStack(spacing: 13) {
             Menu {
                 Button("Open in Apple Maps", systemImage: "map") { openURL(place.mapsLink) }
-                if iOrganize { Button("Make this the place", systemImage: "checkmark") { store.setPlace(trip, place) } }
-                if iOrganize || by.isMe { Button("Remove suggestion", systemImage: "trash", role: .destructive) { store.deletePlace(trip, place) } }
+                if iOrganize { Button("Make this the place", systemImage: "checkmark") { picking = place } }
+                if iOrganize || by.isMe { Button("Remove suggestion", systemImage: "trash", role: .destructive) { removing = place } }
             } label: {
                 HStack(spacing: 13) {
                     Thumb(cover: .of(place.cover ?? trip.cover), size: 62)
