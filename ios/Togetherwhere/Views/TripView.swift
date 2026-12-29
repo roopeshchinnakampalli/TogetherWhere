@@ -3,6 +3,7 @@ import SwiftUI
 /// The trip at a glance: a map with the places, and a card you can pull. Half open it has the next step, all the way up every stop.
 struct TripView: View {
     @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
     let trip: Trip
     @Binding var path: [Route]
     @State private var editing = false
@@ -10,6 +11,7 @@ struct TripView: View {
     @State private var leaving = false
     @State private var deleting = false
     @State private var chatting = false
+    @State private var now = Clock.now
 
     var body: some View {
         let friends = Friends(trip, me: store.userId)
@@ -17,16 +19,23 @@ struct TripView: View {
             let stops = self.stops(store.sums[trip.id] ?? TripSums(), friends, me)
             let done = stops.count { $0.done }
             let next = stops.first { !$0.done }
+            // Only on a day with something booked
+            let plan = DayPlan(store.shown(trip, trip.bookings), now: now)
             MapPage(pins: pins, zoom: trip.place == nil ? 4.1 : 4.8, tap: { _ in path.append(.part(trip.id, .places)) }, unfolds: true) { height in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(trip.name).font(.system(.title, weight: .bold)).tracking(-0.6).lineLimit(2).accessibilityAddTraits(.isHeader)
-                    Text(height == .low ? next.map { "Next: \($0.next)" } ?? "Ready to go"
-                         : "\(plural(trip.nights, "night")), \(done == 0 ? "\(stops.count) stops to go" : done == stops.count ? "every stop done" : "\(done) of \(stops.count) stops done")")
+                    Text(plan.map { soon($0, lowered: height == .low) } ?? summary(next, done: done, of: stops.count, lowered: height == .low))
                         .foregroundStyle(Color.muted).id(height == .low).transition(.takesOver)
                 }
             } content: { height in
-                ToolTiles(trip: trip) { if $0 == .chat { chatting = true } else { path.append(.tool(trip.id, $0)) } }
-                if height == .full {
+                if let plan { TravelDay(plan: plan, friends: friends, now: now) { path.append(.tool(trip.id, .bookings)) } }
+                // On a travel day the rest waits until the card is pulled all the way up
+                if plan == nil || height == .full {
+                    ToolTiles(trip: trip) { if $0 == .chat { chatting = true } else { path.append(.tool(trip.id, $0)) } }.transition(.takesOver)
+                }
+                if plan != nil, height != .full {
+                    EmptyView()
+                } else if height == .full {
                     Trail(stops: stops, friends: friends, invite: trip.invite).transition(.takesOver)
                 } else if let next {
                     NextStop(stop: next, friends: friends, invite: trip.invite).transition(.takesOver)
@@ -44,8 +53,15 @@ struct TripView: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Invite friends", systemImage: "person.badge.plus") { path.append(.people(trip.id)) }
+                    if plan != nil {
+                        Button("Group chat", systemImage: "ellipsis.bubble") {
+                            if let link = trip.chatUrl.flatMap(URL.init) { openURL(link) } else { chatting = true }
+                        }
+                    } else {
+                        Button("Invite friends", systemImage: "person.badge.plus") { path.append(.people(trip.id)) }
+                    }
                     Menu("More", systemImage: "ellipsis") {
+                        if plan != nil { Button("Invite friends", systemImage: "person.badge.plus") { path.append(.people(trip.id)) } }
                         if me.role == "organizer" { Button("Edit trip", systemImage: "pencil") { editing = true } }
                         if trip.chatUrl != nil { Button("Change chat link", systemImage: "ellipsis.bubble") { chatting = true } }
                         Button("Leave trip", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { leaving = true }
@@ -54,6 +70,7 @@ struct TripView: View {
                 }
             }
             .pageName(trip.name)
+            .eachMinute($now)
             .sheet(isPresented: $editing) { TripForm(trip: trip).asSheet() }
             .sheet(isPresented: $adding) { AddCostView(trip: trip, friends: friends, me: me).asSheet() }
             .sheet(isPresented: $chatting) { ChatSheet(trip: trip) }
@@ -83,6 +100,18 @@ struct TripView: View {
         var pin = pin
         pin?.named = true
         return pin
+    }
+
+    /// Under the trip's name: how far along it is, or what's next when the card is lowered
+    private func summary(_ next: Stop?, done: Int, of count: Int, lowered: Bool) -> String {
+        if lowered { return next.map { "Next: \($0.next)" } ?? "Ready to go" }
+        return "\(plural(trip.nights, "night")), \(done == 0 ? "\(count) stops to go" : done == count ? "every stop done" : "\(done) of \(count) stops done")"
+    }
+
+    /// The same on a travel day: the date, or the next booking when the card is lowered
+    private func soon(_ plan: DayPlan, lowered: Bool) -> String {
+        if lowered, let next = plan.next, let time = next.timeWords { return "\(time), \(next.title)" }
+        return "Today, \(now.formatted(.dateTime.weekday(.wide).month(.wide).day()))"
     }
 
     private func leaveNote(_ me: Member) -> String {

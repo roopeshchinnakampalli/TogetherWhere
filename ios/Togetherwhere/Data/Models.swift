@@ -44,7 +44,9 @@ struct Trip: Decodable, Identifiable, Hashable {
     /// More than one person paid or shares a cost. A cost that's all yours has nothing to settle.
     var costsShared: Bool { Set(costs.flatMap { [$0.paidBy] + $0.shares.map(\.memberId) }).count > 1 }
     /// People split costs, and nobody owes anybody
-    var costsSet: Bool {
+    var costsSet: Bool { costsShared && net.values.allSatisfy { $0 == 0 } }
+    /// What each person is owed, or owes when it's below zero. Only confirmed payments count.
+    var net: [String: Int] {
         var net: [String: Int] = [:]
         for cost in costs {
             net[cost.paidBy, default: 0] += cost.amountCents
@@ -54,10 +56,9 @@ struct Trip: Decodable, Identifiable, Hashable {
             net[payment.from, default: 0] += payment.amountCents
             net[payment.to, default: 0] -= payment.amountCents
         }
-        return costsShared && net.values.allSatisfy { $0 == 0 }
+        return net
     }
     var setCount: Int { [peopleSet, datesSet, placeSet, todoSet, costsSet].count { $0 } }
-    static let stops = 5
 
     func me(_ userId: String?) -> Member? { people.first { $0.userId == userId } }
     func member(_ id: String) -> Member? { everyone.first { $0.id == id } }
@@ -288,6 +289,9 @@ enum Day {
     static func adding(_ days: Int, to day: String) -> String {
         string(calendar.date(byAdding: .day, value: days, to: date(day)) ?? .now)
     }
+
+    /// Days from one day to another, below zero when the other is earlier
+    static func between(_ from: String, _ to: String) -> Int { calendar.dateComponents([.day], from: date(from), to: date(to)).day ?? 0 }
 
     static func number(_ day: String) -> Int { calendar.component(.day, from: date(day)) }
 

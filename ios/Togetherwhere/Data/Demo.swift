@@ -3,6 +3,16 @@ import Foundation
 
 /// A made-up trip for checking the screens without a server. Debug builds only: launch with "-demo".
 enum Demo {
+    /// The day some screens are looked at: the morning the trip starts, and a few days before another one
+    static var now: Date? {
+        let day: (String, Int, Int)? = switch UserDefaults.standard.string(forKey: "screen") {
+        case "today", "todaylow", "todayfull": ("2027-04-15", 8, 40)
+        case "trips": ("2027-06-06", 10, 0)
+        default: nil
+        }
+        return day.flatMap { Day.calendar.date(bySettingHour: $0.1, minute: $0.2, second: 0, of: Day.date($0.0)) }
+    }
+
     /// The sample trips, changed to suit the screen being looked at
     static var everything: (String?, String, [Trip]?, [String: TripSums]) {
         var (user, name, trips, sums) = basics
@@ -59,7 +69,13 @@ enum Demo {
                 sums["demo"]?.settlements = [mine, friends]
             }
         }
+        if screen.hasPrefix("today") { (trip.startDate, trip.placeId) = ("2027-04-15", "2") }
         trips = [trip, lake]
+        if screen == "trips" {
+            // One a few days away with a friend who still owes, one without dates, one far off
+            lake.payments.removeAll { $0.from == "sofia" }
+            trips = [trip, lake, Trip(id: "lights", name: "Holiday lights", cover: "city", nights: 2, currency: "USD", inviteCode: "LIGHT8", startDate: "2027-12-10", placeId: nil, everyone: trip.everyone, places: [], costs: [], payments: [])]
+        }
         return (user, name, trips, sums)
     }
 

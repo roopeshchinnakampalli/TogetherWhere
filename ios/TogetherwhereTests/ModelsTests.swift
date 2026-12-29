@@ -161,6 +161,88 @@ final class ModelsTests: XCTestCase {
         XCTAssertFalse(lake.costsSet, "no costs yet")
     }
 
+    func testDaysToGo() throws {
+        var lake = try XCTUnwrap(Demo.everything.2)[1]   // June 11, 2 nights
+        XCTAssertEqual(lake.time(on: "2027-06-06"), .before(days: 5))
+        XCTAssertEqual(lake.time(on: "2027-06-10"), .before(days: 1))
+        XCTAssertEqual(lake.time(on: "2027-06-11"), .during(day: 1))
+        XCTAssertEqual(lake.time(on: "2027-06-13"), .during(day: 3), "the day you go home")
+        XCTAssertEqual(lake.time(on: "2027-06-14"), .past)
+        XCTAssertEqual(lake.time(on: "2026-12-29"), .before(days: 164), "over New Year and the change to summer time")
+        lake.startDate = nil
+        XCTAssertEqual(lake.time(on: "2027-06-06"), .undated)
+    }
+
+    func testTheSoonestTripComesFirst() throws {
+        let lake = try XCTUnwrap(Demo.everything.2)[1]
+        let trips = ["2027-05-01", nil, "2027-08-01", "2027-06-11", "2027-04-01"].map { day in var trip = lake; trip.startDate = day; return trip }
+        XCTAssertEqual(trips.soonestFirst(on: "2027-06-12").map(\.startDate), ["2027-06-11", "2027-08-01", nil, "2027-05-01", "2027-04-01"])
+    }
+
+    func testTheNextThing() throws {
+        let trips = try XCTUnwrap(Demo.everything.2)
+        func next(_ trip: Trip, on today: String = "2027-01-01") throws -> String? {
+            trip.nextThing(Friends(trip, me: "u-you"), me: try XCTUnwrap(trip.me("u-you")), places: trip.places, on: today)
+        }
+        var spring = trips[0]
+        XCTAssertEqual(try next(spring), "pick dates")
+        spring.everyone[3].freeDays = []
+        XCTAssertEqual(try next(spring), "Sofia to mark their days")
+        spring.everyone[4].freeDays = []
+        XCTAssertEqual(try next(spring), "2 friends to mark their days")
+        spring.everyone[0].freeDays = []
+        XCTAssertEqual(try next(spring), "mark your days")
+        spring.startDate = "2027-04-15"
+        XCTAssertEqual(try next(spring), "pick a place", "you voted")
+        spring.places.removeLast()
+        XCTAssertEqual(try next(spring), "vote for a place")
+        spring.places = []
+        XCTAssertEqual(try next(spring), "find a place")
+        spring.everyone = [spring.everyone[0]]
+        XCTAssertEqual(try next(spring), "invite your friends")
+
+        var lake = trips[1]
+        XCTAssertNil(try next(lake), "all done")
+        lake.payments.removeAll { $0.from == "sofia" }
+        XCTAssertEqual(try next(lake), "Sofia still owes \(money(10000, "USD"))")
+        XCTAssertEqual(try next(lake, on: "2027-07-01"), "Sofia still owes \(money(10000, "USD"))", "money still matters when it's over")
+        lake.payments.removeAll { $0.from == "mia" }
+        XCTAssertEqual(try next(lake), "you're owed \(money(20000, "USD"))")
+        lake.payments[0].state = .waiting
+        XCTAssertEqual(try next(lake), "confirm a payment")
+        lake.costs[0].paidBy = "maya"
+        lake.payments = []
+        XCTAssertEqual(try next(lake), "you owe \(money(10000, "USD"))")
+        lake.payments = ["you", "dev", "sofia", "mia"].map { Payment(id: $0, from: $0, to: "maya", amountCents: 10000, recordedBy: $0, createdAt: "1", state: .waiting) }
+        XCTAssertEqual(try next(lake), "a payment to be confirmed")
+        lake.costs = []
+        lake.payments = []
+        XCTAssertEqual(try next(lake), "add costs")
+        XCTAssertNil(try next(lake, on: "2027-07-01"), "nothing to plan once it's over")
+    }
+
+    func testThePlanForToday() throws {
+        let bookings = try XCTUnwrap(Demo.everything.2?.first).bookings
+        func at(_ day: String, _ hour: Int, _ minute: Int) throws -> Date {
+            try XCTUnwrap(Day.calendar.date(bySettingHour: hour, minute: minute, second: 0, of: Day.date(day)))
+        }
+        let morning = try at("2027-04-15", 8, 40)
+        let plan = try XCTUnwrap(DayPlan(bookings, now: morning))
+        XCTAssertEqual(plan.items.map(\.title), ["Flight to Norfolk", "Van from Norfolk airport", "Check in to Nags Head house"])
+        XCTAssertEqual(plan.items.map(\.done), [true, false, false])
+        XCTAssertNil(plan.items[2].time, "a stay has no time, so there's none to count down to")
+        let next = try XCTUnwrap(plan.next)
+        XCTAssertEqual(next.booking.id, "2")
+        XCTAssertEqual(DayPlan.minutes(to: try XCTUnwrap(next.time), from: morning), 170)
+        XCTAssertNil(try XCTUnwrap(DayPlan(bookings, now: at("2027-04-15", 11, 30))).next)
+        XCTAssertNil(DayPlan(bookings, now: try at("2027-04-14", 23, 59)))
+        XCTAssertNil(DayPlan(bookings, now: try at("2027-04-16", 9, 0)), "in the middle of a stay")
+        XCTAssertEqual(DayPlan(bookings, now: try at("2027-04-18", 9, 0))?.items.map(\.title), ["Check out of Nags Head house"])
+
+        XCTAssertEqual([170, 50, 120, 0].map(DayPlan.countdown), ["2 h 50 min", "50 min", "2 h", "0 min"])
+        XCTAssertEqual([170, 61, 120, 0].map(DayPlan.spoken), ["2 hours 50 minutes", "1 hour 1 minute", "2 hours", "0 minutes"])
+    }
+
     func testSearches() throws {
         func search(_ status: String, _ secondsAgo: Double) -> MatchSearch {
             MatchSearch(id: "s", kind: .places, status: status, createdAt: Date(timeIntervalSinceNow: -secondsAgo).ISO8601Format().replacingOccurrences(of: "Z", with: ".278231+00:00"))

@@ -6,6 +6,7 @@ struct TripsView: View {
     @State private var sheet: Sheet?
     /// Room for the trip and a page next to each other
     @State private var wide = false
+    @State private var now = Clock.now
 
     private enum Sheet: String, Identifiable { case create, join; var id: String { rawValue } }
 
@@ -40,6 +41,7 @@ struct TripsView: View {
                         }
                     }
                     .task { await store.keepFresh() }
+                    .eachMinute($now)
             }
         }
         .onGeometryChange(for: Bool.self) { $0.isWide } action: { wide = $0 }
@@ -107,9 +109,10 @@ struct TripsView: View {
                         BigButton(title: "Join with a code", look: .tint) { sheet = .join }
                     }
                 } else {
-                    ForEach(trips) { trip in
-                        Button { path = [.trip(trip.id)] } label: { TripRow(trip: trip) }.buttonStyle(.plain)
-                        if trip.id != trips.last?.id { Rectangle().fill(Color.line).frame(height: 1) }
+                    let sorted = trips.soonestFirst(on: Day.string(now))
+                    ForEach(sorted) { trip in
+                        Button { path = [.trip(trip.id)] } label: { TripRow(trip: trip, now: now) }.buttonStyle(.plain)
+                        if trip.id != sorted.last?.id { Rectangle().fill(Color.line).frame(height: 1) }
                     }
                     BigButton(title: "Join with a code", look: .tint) { sheet = .join }
                 }
@@ -131,34 +134,6 @@ struct TripsView: View {
                 return MapPin(id: place.id, name: "\(place.name), \(trip.name)", lat: lat, lon: lon, cover: trip.place == nil ? nil : .of(trip.cover))
             }
         }
-    }
-}
-
-private struct TripRow: View {
-    let trip: Trip
-
-    private var note: String {
-        if trip.place != nil || trip.startDate != nil {
-            return [trip.place?.name, trip.startDate.map { Day.range($0, nights: trip.nights) }].compactMap(\.self).joined(separator: ", ")
-        }
-        return trip.places.isEmpty ? "\(plural(trip.nights, "night")), just getting started" : "\(plural(trip.places.count, "place")) in the running"
-    }
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Thumb(cover: .of(trip.cover), size: 84)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(trip.name).font(.title3.bold()).lineLimit(2)
-                Text(note).font(.subheadline).foregroundStyle(Color.muted).lineLimit(2)
-                HStack(spacing: 4) {
-                    ForEach(0..<Trip.stops, id: \.self) { Capsule().fill($0 < trip.setCount ? Color.trail : .notYet).frame(height: 7) }
-                    Text("\(trip.setCount) of \(Trip.stops) set").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).fixedSize().padding(.leading, 6)
-                }
-                .padding(.top, 8)
-            }
-        }
-        .multilineTextAlignment(.leading).contentShape(.rect)
-        .accessibilityElement(children: .combine)
     }
 }
 
