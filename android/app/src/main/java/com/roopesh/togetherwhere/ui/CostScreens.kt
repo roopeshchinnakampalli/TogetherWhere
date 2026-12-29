@@ -82,6 +82,7 @@ fun CostsView(app: AppViewModel, nav: NavHostController, trip: Trip, sums: TripS
     val friends = trip.friends(app.userId)
     val mine = sums.balances.firstOrNull { it.memberId == me.id }?.cents ?: 0
     var opened by remember { mutableStateOf<Cost?>(null) }
+    var deleting by remember { mutableStateOf<Cost?>(null) }
     PanelPage {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
@@ -130,8 +131,11 @@ fun CostsView(app: AppViewModel, nav: NavHostController, trip: Trip, sums: TripS
                 }
             },
             confirmButton = { TextButton({ opened = null }) { Text("Done") } },
-            dismissButton = { if (canDelete) TextButton({ opened = null; app.deleteCost(trip, cost.id) }) { Text("Delete cost", color = palette.danger) } },
+            dismissButton = { if (canDelete) TextButton({ opened = null; deleting = cost }) { Text("Delete cost", color = palette.danger) } },
         )
+    }
+    deleting?.let { cost ->
+        Confirm("Delete ${cost.what}?", "What everyone owes changes.", "Delete cost", { deleting = null }) { app.deleteCost(trip, cost.id) }
     }
 }
 

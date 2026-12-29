@@ -99,6 +99,7 @@ private struct CostSheet: View {
     let cost: Cost
     let friends: Friends
     let me: Member
+    @State private var deleting = false
 
     var body: some View {
         NavigationStack {
@@ -108,7 +109,10 @@ private struct CostSheet: View {
                     ForEach(cost.shares, id: \.memberId) { LabeledContent(friends[$0.memberId].name, value: money($0.cents, trip.currency)) }
                 }
                 if me.role == "organizer" || me.id == cost.addedBy || me.id == cost.paidBy {
-                    Button("Delete cost", role: .destructive) { store.deleteCost(trip, cost); dismiss() }
+                    Button("Delete cost", role: .destructive) { deleting = true }
+                        .confirmationDialog("Delete \(cost.what)?", isPresented: $deleting, titleVisibility: .visible) {
+                            Button("Delete cost", role: .destructive) { store.deleteCost(trip, cost); dismiss() }
+                        } message: { Text("What everyone owes changes.") }
                 }
             }
             .navigationTitle(cost.what).navigationBarTitleDisplayMode(.inline)
