@@ -78,7 +78,7 @@ private struct ReportSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("What happened?", text: $reason, axis: .vertical).lineLimit(4...8)
+                    TextField("What happened?", text: $reason, prompt: .hint("What happened?"), axis: .vertical).lineLimit(4...8)
                         .onChange(of: reason) { reason = String(reason.prefix(1000)) }
                 } footer: { Text("Reports go to the Togetherwhere team. \(member.name) isn't told.") }
             }

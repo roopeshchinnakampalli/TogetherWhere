@@ -13,6 +13,7 @@ extension Color {
     // Words and surfaces
     static let ink = Color(0x0D2340, 0xF5F5F7)
     static let muted = Color(0x4B5F7A, 0xA6A6AD)
+    static let hint = Color(0x5F6E83, 0x9A9AA1)
     static let sheet = Color(0xFFFFFF, 0x1C1C1E)
     static let card = Color(0xFFFFFF, 0x2C2C2E)
     static let panel = Color(0xEFF5FC, 0x2C2C2E)
@@ -26,13 +27,13 @@ extension Color {
     static let danger = Color(0xB3261E, 0xFF6961)
 
     // Buttons: the main one, the quiet one, and a vote you've given
-    static let go = Color(0x0B57C9, 0x2A7AF2)
+    static let go = Color(0x0B57C9, 0x2270EA)
     static let onGo = Color(0xFFFFFF, 0xFFFFFF)
     static let tint = Color(0xE1EDFD, 0x3A3A3C)
     static let onTint = Color(0x0B57C9, 0x8CC4FF)
     static let hot = Color(0xFFE4DC, 0x4F261C)
     static let onHot = Color(0xA8280F, 0xFFB3A1)
-    static let chosen = Color(0x0B57C9, 0x2A7AF2)
+    static let chosen = Color(0x0B57C9, 0x2270EA)
 
     // The trail and the map
     static let trail = Color(0xFF5A3D, 0xFF6A4A)

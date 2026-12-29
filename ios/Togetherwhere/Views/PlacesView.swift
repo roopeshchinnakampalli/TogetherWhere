@@ -172,7 +172,7 @@ struct SuggestView: View {
                         .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Close")
                     HStack(spacing: 9) {
                         Image(systemName: "magnifyingglass").accessibilityHidden(true)
-                        TextField("Suggest a place", text: $query).textInputAutocapitalization(.words).autocorrectionDisabled().submitLabel(.search).focused($typing)
+                        TextField("Suggest a place", text: $query, prompt: .hint("Suggest a place")).textInputAutocapitalization(.words).autocorrectionDisabled().submitLabel(.search).focused($typing)
                             .onChange(of: query) { query = String(query.prefix(60)) }
                         if !query.isEmpty {
                             Button("Clear", systemImage: "xmark.circle.fill") { query = ""; typing = true }.labelStyle(.iconOnly).foregroundStyle(Color.muted)

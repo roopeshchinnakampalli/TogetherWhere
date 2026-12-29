@@ -65,7 +65,7 @@ struct WelcomeView: View {
         .onGeometryChange(for: Bool.self) { $0.isWide } action: { wide = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { side = $0 }
         .alert("Your invite code", isPresented: $askForCode) {
-            TextField("ABC234", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
+            TextField("ABC234", text: $code, prompt: .hint("ABC234")).textInputAutocapitalization(.characters).autocorrectionDisabled()
             Button("Save") {
                 let clean = InviteCode.clean(code)
                 store.pendingCode = clean.count == 6 ? clean : nil

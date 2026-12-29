@@ -162,7 +162,7 @@ struct AddCostView: View {
                 }
                 VStack(alignment: .leading, spacing: 9) {
                     Text("What was it for?").font(.headline)
-                    TextField("What was it for?", text: $what, prompt: Text("Groceries")).submitLabel(.done).modifier(Field())
+                    TextField("What was it for?", text: $what, prompt: .hint("Groceries")).submitLabel(.done).modifier(Field())
                         .onChange(of: what) { what = String(what.prefix(60)); problem = nil }
                 }
                 VStack(alignment: .leading, spacing: 9) {
