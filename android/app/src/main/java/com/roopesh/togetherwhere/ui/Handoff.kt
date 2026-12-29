@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.CalendarContract
 import android.util.Log
+import android.view.textclassifier.TextClassifier
 import androidx.core.net.toUri
 import com.roopesh.togetherwhere.data.Trip
 import java.time.ZoneOffset
@@ -62,8 +63,13 @@ fun copy(context: Context, label: String, text: String): Boolean {
 
 private fun isText(kind: ClipDescription) = kind.hasMimeType("text/*") || kind.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)
 
-/** Looks only at the kind of thing that was copied, so the phone doesn't say that the app read it. */
-fun hasTextToPaste(context: Context): Boolean = context.getSystemService(ClipboardManager::class.java).primaryClipDescription?.let(::isText) == true
+/** Looks only at what kind of thing was copied, so the phone doesn't say that the app read it. Newer phones can tell a link from other words. */
+fun hasLinkToPaste(context: Context): Boolean {
+    val kind = context.getSystemService(ClipboardManager::class.java).primaryClipDescription ?: return false
+    if (!isText(kind)) return false
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || kind.classificationStatus != ClipDescription.CLASSIFICATION_COMPLETE) return true
+    return kind.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST) || kind.getConfidenceScore(TextClassifier.TYPE_URL) > 0.3f
+}
 
 fun pasted(context: Context): String? {
     val clip = context.getSystemService(ClipboardManager::class.java).primaryClip ?: return null

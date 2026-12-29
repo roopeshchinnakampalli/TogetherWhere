@@ -177,12 +177,19 @@ private struct ThingSheet: View {
                     if thing.addedBy == nil { Button("Report") { store.reportSuggestion(thing.id); dismiss() }.foregroundStyle(Color.muted) }
                     if thing.addedBy == me.id || me.role == "organizer" { Button("Remove") { store.deleteActivity(trip, thing); dismiss() }.foregroundStyle(Color.danger) }
                 }
-                .font(.subheadline.weight(.semibold)).buttonStyle(.plain).frame(minHeight: 44)
+                .font(.subheadline.weight(.semibold)).buttonStyle(TallText())
                 if thing.addedBy == nil { Text("Suggested by AI. Check times and prices before you go.").font(.footnote).foregroundStyle(Color.muted) }
             }
             .foregroundStyle(Color.ink).padding(20).padding(.top, 8)
         }
         .background(Color.sheet)
         .presentationDetents([.large]).presentationDragIndicator(.visible)
+    }
+}
+
+/// Words to tap, with room around them for a finger
+private struct TallText: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.frame(minWidth: 44, minHeight: 44).contentShape(.rect).opacity(configuration.isPressed ? 0.5 : 1)
     }
 }

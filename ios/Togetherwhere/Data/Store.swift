@@ -202,6 +202,9 @@ final class Store {
     func undoPayment(_ trip: Trip, _ payment: Payment) { change(trip) { _ in } save: { try await API.delete("payments", payment.id) } }
 
     func markPaid(_ trip: Trip, _ payment: Settlement, _ me: Member) {
+        // What's owed goes from the list at once, so a second tap can't record it twice
+        guard let i = sums[trip.id]?.settlements.firstIndex(of: payment) else { return }
+        if !isDemo { sums[trip.id]?.settlements.remove(at: i) }
         change(trip) { _ in } save: { try await API.addPayment(trip.id, payment, recordedBy: me.id) }
     }
 

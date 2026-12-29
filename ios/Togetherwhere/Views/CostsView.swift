@@ -208,6 +208,7 @@ struct AddCostView: View {
 struct SettleView: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var textSize
     let trip: Trip
     /// Opens Your account, to say how friends pay you
     let account: () -> Void
@@ -278,13 +279,15 @@ struct SettleView: View {
     }
 
     private func row(_ payment: Settlement, _ from: Friend, _ to: Friend, _ me: Member) -> some View {
-        HStack(spacing: 13) {
+        // The button goes under the words when the phone's text is large
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 13))
+        return layout {
             HStack(spacing: -8) { Avatar(friend: from, size: 40, ring: .cell); Avatar(friend: to, size: 40, ring: .cell) }.accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(money(payment.amountCents, trip.currency)).font(.body.weight(.semibold))
                 Text("\(from.name) pays \(to.isMe ? "you" : to.name)").font(.subheadline).foregroundStyle(Color.muted)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if to.isMe || me.role == "organizer" {
                 Button("Mark paid") { store.markPaid(trip, payment, me) }.buttonStyle(.borderless).fontWeight(.semibold).foregroundStyle(Color.onTint).frame(minHeight: 44)
                     .accessibilityLabel("Mark \(from.name) to \(to.name) as paid")

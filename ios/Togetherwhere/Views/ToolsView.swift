@@ -30,12 +30,14 @@ struct ToolView: View {
 struct ToolTiles: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var textSize
     let trip: Trip
     let open: (Tool) -> Void
 
     var body: some View {
         let needed = store.shown(trip, trip.packing).count { $0.broughtBy == nil }
-        HStack(spacing: 9) {
+        // Two rows when the phone's text is large, so the names fit
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: textSize > .xxLarge ? 2 : 4), spacing: 9) {
             tile("Chat", "ellipsis.bubble") {
                 // Straight to the group once its link is there
                 if let link = trip.chatUrl.flatMap(URL.init) { openURL(link) } else { open(.chat) }

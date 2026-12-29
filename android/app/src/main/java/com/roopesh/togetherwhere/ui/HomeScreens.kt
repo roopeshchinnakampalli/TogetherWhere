@@ -151,12 +151,16 @@ fun TripsScreen(app: AppViewModel, nav: NavHostController) {
         if (trips == null) Loading(app) else MapPage(
             remember(trips, app.blocked) { tripPins(app, trips) }, zoom = 4.1,
             tap = { pin -> trips.firstOrNull { trip -> trip.places.any { it.id == pin } }?.let { nav.navigate("trip/${it.id}") } },
-        ) {
+            head = {
             if (trips.isEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Where to first?", style = Heading)
                     Text("Start a trip and invite your friends, or join one with a code.", style = Body)
                 }
+            } else Text(plural(trips.size, "trip"), style = Title)
+            },
+        ) {
+            if (trips.isEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     BigButton("Start a trip", { nav.navigate("create") })
                     BigButton("Join with a code", { nav.navigate("join") }, look = Look.Tint)
@@ -483,6 +487,7 @@ fun AccountScreen(app: AppViewModel, nav: NavHostController) {
             }
             PanelRow("Sign out", app::signOut)
             PanelRow("Delete account", { deleting = true }, palette.danger)
+            PanelRow("Privacy policy", { openPage(context, "https://www.togetherwhere.com/privacy") })
             Text("Map data from Natural Earth, drawn with MapLibre. Place names from GeoNames (CC BY 4.0).", style = Small)
         }
         TopButtons { RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back to trips", { nav.popBackStack() }) }

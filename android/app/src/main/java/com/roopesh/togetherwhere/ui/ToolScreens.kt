@@ -5,33 +5,35 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backpack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ConfirmationNumber
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Hotel
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.AlertDialog
@@ -42,17 +44,19 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,17 +67,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
@@ -103,12 +108,14 @@ import java.time.format.DateTimeFormatter
 
 /** Four tiles under the trip's name */
 @Composable
-fun ToolTiles(app: AppViewModel, nav: NavHostController, trip: Trip) {
+fun ToolTiles(app: AppViewModel, nav: NavHostController, trip: Trip, chat: () -> Unit) {
     val context = LocalContext.current
     val needed = app.shown(trip, trip.packing).count { it.broughtBy == null }
-    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+    // Two rows when the phone's text is large, so the names fit
+    val large = LocalDensity.current.fontScale > 1.25f
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp), maxItemsInEachRow = if (large) 2 else 4) {
         // Straight to the group once its link is there
-        Tile("Chat", Icons.Rounded.Sms) { trip.chatUrl?.let { openPage(context, it) } ?: nav.navigate("chat/${trip.id}") }
+        Tile("Chat", Icons.Rounded.Sms) { trip.chatUrl?.let { openPage(context, it) } ?: chat() }
         Tile("Photos", Icons.Rounded.Photo) { nav.navigate("photos/${trip.id}") }
         Tile("Bookings", Icons.Rounded.Flight) { nav.navigate("bookings/${trip.id}") }
         Tile("Packing", Icons.Rounded.Backpack, needed) { nav.navigate("packing/${trip.id}") }
@@ -138,28 +145,6 @@ private fun RowScope.Tile(title: String, icon: ImageVector, count: Int = 0, onCl
 // Pieces
 
 @Composable
-private fun ToolPage(nav: NavHostController, title: String, note: String, close: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize()) {
-        PanelPage {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = Heading)
-                Text(note, style = Body)
-            }
-            content()
-        }
-        TopButtons {
-            RoundButton(if (close) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack, if (close) "Close" else "Back", { nav.popBackStack() })
-        }
-    }
-}
-
-@Composable
-private fun Labelled(title: String, content: @Composable ColumnScope.() -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-    Text(title, style = RowTitle)
-    content()
-}
-
-@Composable
 fun Problem(text: String?) {
     if (text != null) Text(text, color = palette.danger, fontWeight = FontWeight.SemiBold)
 }
@@ -183,43 +168,45 @@ fun <T> Segments(options: List<Triple<T, String, ImageVector?>>, chosen: T, choo
     }
 }
 
-/** A place for a link. Paste shows inside it only while there is something to paste, then a button that clears it. */
+/** A place for a link, with a button that pastes one or clears it. [pastes] is off when the page has a big Paste button of its own. */
 @Composable
-private fun LinkField(value: String, onChange: (String) -> Unit, label: String) {
+private fun LinkField(value: String, onChange: (String) -> Unit, label: String, canPaste: Boolean, pastes: Boolean = true) {
     val context = LocalContext.current
-    val link = findLink(value)
-    // Android only says what was copied while the app is in front, so look again on every return
-    val inFront = LocalWindowInfo.current.isWindowFocused
-    val canPaste = remember(inFront, value.isEmpty()) { inFront && hasTextToPaste(context) }
     val end: (@Composable () -> Unit)? = when {
         value.isNotEmpty() -> { { IconButton({ onChange("") }) { Icon(Icons.Rounded.Close, "Clear the link", tint = palette.muted) } } }
-        canPaste -> { { SmallButton("Paste", { pasted(context)?.let { onChange(findLink(it) ?: it) } }, look = Look.Tint) } }
+        canPaste && pastes -> { { TextButton({ pasted(context)?.let { onChange(findLink(it) ?: it) } }, Modifier.padding(end = 4.dp)) { Text("Paste", fontWeight = FontWeight.SemiBold) } } }
         else -> null
     }
-    Field(value, onChange, label, label, KeyboardCapitalization.None, end)
-    // What the link opens, once it is one
-    if (link != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), palette.muted)
-        Text(linkService(link), style = Small.copy(fontSize = 15.sp))
+    BoxField(value, onChange, label, "Paste or type it", KeyboardCapitalization.None, KeyboardType.Uri, end = end)
+    if (value.isNotEmpty() && findLink(value) == null) GroupNote("That isn't a link yet. It starts with https://", palette.danger)
+}
+
+/** Whether there is something to paste. Android only says so while the app is in front, so this looks again on every return. */
+@Composable
+private fun canPaste(empty: Boolean): Boolean {
+    val context = LocalContext.current
+    val inFront = LocalWindowInfo.current.isWindowFocused
+    return remember(inFront, empty) { inFront && hasLinkToPaste(context) }
+}
+
+/** A row's symbol, with whoever added the thing on its corner */
+@Composable
+private fun Badge(icon: ImageVector, friend: Friend) {
+    Box(Modifier.padding(end = 4.dp).clearAndSetSemantics {}) {
+        RowIcon(icon, 48.dp)
+        Avatar(friend, 24.dp, Modifier.align(Alignment.BottomEnd).offset(6.dp, 4.dp), ring = palette.panel)
     }
 }
 
-/** A tinted square with an icon, and whoever added the thing on its corner */
 @Composable
-private fun Badge(icon: ImageVector, friend: Friend, size: Dp, ring: Color) {
-    Box(Modifier.clearAndSetSemantics {}) {
-        Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(palette.tint), Alignment.Center) { Icon(icon, null, Modifier.size(size * 0.52f), palette.onTint) }
-        Avatar(friend, 26.dp, Modifier.align(Alignment.BottomEnd).offset(6.dp, 4.dp), ring = ring)
-    }
-}
+private fun Chevron() = Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = palette.muted)
 
-/** What else can be done with something. Each action has a name, and whether it takes something away. */
+/** A row that shows what else can be done with it when it's held. Each action has a name, and whether it takes something away. */
 @Composable
-private fun MoreMenu(name: String, actions: List<Triple<String, Boolean, () -> Unit>>) {
-    if (actions.isEmpty()) return
+private fun WithMenu(actions: List<Triple<String, Boolean, () -> Unit>>, row: @Composable (hold: (() -> Unit)?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton({ open = true }) { Icon(Icons.Rounded.MoreHoriz, "More for $name", tint = palette.muted) }
+        row(if (actions.isEmpty()) null else { { open = true } })
         DropdownMenu(open, { open = false }) {
             actions.forEach { (title, removes, act) -> DropdownMenuItem({ Text(title, color = if (removes) palette.danger else palette.ink) }, { open = false; act() }) }
         }
@@ -228,55 +215,66 @@ private fun MoreMenu(name: String, actions: List<Triple<String, Boolean, () -> U
 
 // Chat
 
-private val chatApps = listOf("WhatsApp" to "com.whatsapp", "Telegram" to "org.telegram.messenger", "Signal" to "org.thoughtcrime.securesms")
+/** An app a group can chat in, and where its invite link is */
+private class ChatApp(val name: String, val id: String, val how: String)
 
+private val chatApps = listOf(
+    ChatApp("WhatsApp", "com.whatsapp", "In WhatsApp, open the group's info, choose Invite via link, then Copy link."),
+    ChatApp("Telegram", "org.telegram.messenger", "In Telegram, open the group's info, then copy its invite link."),
+    ChatApp("Signal", "org.thoughtcrime.securesms", "In Signal, open the group's settings, turn on Group link, then copy it."),
+    ChatApp("Another app", "", "In your group's app, look for the group's invite link and copy it."),
+)
+
+/** Picks the app the group chats in */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
+fun ChatSheet(app: AppViewModel, nav: NavHostController, trip: Trip, close: () -> Unit) {
     val context = LocalContext.current
-    var text by rememberSaveable { mutableStateOf(trip.chatUrl.orEmpty()) }
-    var missing by remember { mutableStateOf(false) }
-    val done: () -> Unit = { nav.popBackStack() }
-    ToolPage(nav, "Group chat", "Add your group's link once. After that, Chat opens the group for everyone.") {
-        ChatStep(1, "Make a group", "Or use one you already have.") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                chatApps.forEach { (name, id) ->
-                    Surface({ openApp(context, id) }, Modifier.weight(1f).semantics { contentDescription = "Open $name" }, shape = CircleShape, color = palette.tint, contentColor = palette.onTint) {
-                        Box(Modifier.heightIn(min = 44.dp), Alignment.Center) { Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-                    }
+    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = palette.sheet, contentColor = palette.ink) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp), Arrangement.spacedBy(10.dp)) {
+            Text("Group chat", Modifier.padding(horizontal = 16.dp), style = Small.copy(fontSize = 15.sp))
+            Text("Where does your group chat?", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp).semantics { heading() }, style = Title.copy(fontSize = 22.sp, lineHeight = 28.sp))
+            RowGroup(chatApps, 68.dp) { one ->
+                GroupRow(one.name, start = { ServiceIcon(one.name, Icons.Rounded.Link) }, end = { Chevron() }) { close(); nav.navigate("chat/${trip.id}/${one.name}") }
+            }
+            GroupTitle("No group link needed")
+            RowGroup(listOf(Unit)) {
+                GroupRow("Messages", notes = listOf("Start a new group text"), start = { RowIcon(Icons.Rounded.Sms) }, end = { Chevron() }) {
+                    if (!startGroupText(context, inviteText(trip))) app.notice = "This phone can't send texts"
                 }
             }
-        }
-        ChatStep(2, "Copy its invite link", "Look in the group's info.") {}
-        ChatStep(3, "Paste the link here", null) {
-            LinkField(text, { text = it; missing = false }, "Group link")
-            Problem("That isn't a link yet. It starts with https://".takeIf { missing })
-        }
-        BigButton("Save for everyone", { findLink(text)?.let { app.setChatLink(trip, it, done) } ?: run { missing = true } }, busy = app.busy)
-        if (trip.chatUrl != null) PanelRow("Remove the link", { app.setChatLink(trip, null, done) }, palette.danger)
-        Surface({ if (!startGroupText(context, inviteText(trip))) app.notice = "This phone can't send texts" }, shape = RoundedCornerShape(24.dp), color = palette.panel, contentColor = palette.ink) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Sms, null, tint = palette.muted)
-                Column(Modifier.weight(1f)) {
-                    Text("Start a group text instead", style = RowTitle)
-                    Text("You add your friends in Messages.", style = Small.copy(fontSize = 15.sp))
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = palette.muted)
-            }
+            if (trip.chatUrl != null) TextButton({ app.setChatLink(trip, null, close) }) { Text("Remove the chat link", color = palette.danger) }
         }
     }
 }
 
+/** One page whose big button is always the next thing to do: open the app, paste the link, add it */
 @Composable
-private fun ChatStep(number: Int, title: String, note: String?, content: @Composable ColumnScope.() -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(palette.panel).clearAndSetSemantics {}, Alignment.Center) { Text("$number", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-        Column(Modifier.weight(1f).padding(top = 5.dp), Arrangement.spacedBy(10.dp)) {
-            Column {
-                Text(title, style = RowTitle)
-                if (note != null) Text(note, style = Small.copy(fontSize = 15.sp))
+fun ChatLinkScreen(app: AppViewModel, nav: NavHostController, trip: Trip, name: String) {
+    val context = LocalContext.current
+    val chat = chatApps.firstOrNull { it.name == name } ?: chatApps.last()
+    var text by rememberSaveable { mutableStateOf(if (app.demoScreen == "chatadd") "https://chat.whatsapp.com/Kd82h" else "") }
+    val link = findLink(text)
+    val copied = canPaste(text.isEmpty()) || app.demoScreen == "chatpaste"
+    BarPage(chat.name, { nav.popBackStack() }, foot = {
+        when {
+            text.isNotEmpty() -> BigButton("Add for everyone", { link?.let { app.setChatLink(trip, it) { nav.popBackStack() } } }, busy = app.busy, enabled = link != null)
+            copied -> {
+                if (chat.id.isNotEmpty()) TextButton({ openApp(context, chat.id) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Open ${chat.name} again", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                BigButton("Paste", { pasted(context)?.let { text = findLink(it) ?: it } }, icon = Icons.Rounded.ContentPaste)
             }
-            content()
+            chat.id.isNotEmpty() -> BigButton("Open ${chat.name}", { openApp(context, chat.id) }, icon = Icons.AutoMirrored.Rounded.OpenInNew)
         }
+    }) {
+        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 24.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            ServiceIcon(chat.name, Icons.Rounded.Link, 76.dp)
+            Text(if (link != null) "Ready to add" else if (copied) "Link copied" else "Copy your group's link", Modifier.padding(top = 18.dp, bottom = 6.dp), style = Title.copy(fontSize = 24.sp, lineHeight = 30.sp), textAlign = TextAlign.Center)
+            Text(
+                if (link != null) "Everyone on the trip can then open the group from Chat." else if (copied) "Paste it to add your group." else chat.how,
+                style = Body.copy(fontSize = 17.sp, lineHeight = 23.sp), textAlign = TextAlign.Center,
+            )
+        }
+        LinkField(text, { text = it }, "Group link", copied, pastes = false)
     }
 }
 
@@ -288,39 +286,24 @@ fun PhotosScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
     val me = trip.me(app.userId) ?: return
     val friends = trip.friends(app.userId)
     val albums = app.shown(trip, trip.photos).sortedWith(compareBy({ it.createdAt }, { it.id }))
-    val add = { nav.navigate("addphoto/${trip.id}") }
-    ToolPage(nav, "Photos", if (albums.isEmpty()) "Everyone's albums from this trip, in one place." else "Tap an album to open it.") {
-        if (albums.isEmpty()) Panel {
-            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(76.dp).clip(RoundedCornerShape(24.dp)).background(palette.tint), Alignment.Center) { Icon(Icons.Rounded.Photo, null, Modifier.size(40.dp), palette.onTint) }
-                Text("No albums yet", Modifier.padding(top = 16.dp, bottom = 4.dp), style = Title)
-                Text("Make a shared album in Google Photos, iCloud or anywhere else, then add its link here.", style = Body, textAlign = TextAlign.Center)
-                BigButton("Add photo link", add, Modifier.padding(top = 20.dp), icon = Icons.Rounded.Add)
-            }
-        } else {
-            albums.forEach { album ->
-                key(album.id) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(
-                            Modifier.weight(1f).clickable(onClickLabel = "Open the album") { openPage(context, album.url) },
-                            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-                        ) {
-                            Badge(Icons.Rounded.Photo, friends.of(album.addedBy), 58.dp, palette.sheet)
-                            Column {
-                                Text(album.name, style = RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("${friends.of(album.addedBy).name}, on ${linkService(album.url)}", style = Small.copy(fontSize = 15.sp))
-                            }
-                        }
-                        MoreMenu(album.name, listOfNotNull(
-                            Triple("Copy link", false) { if (copy(context, "Album link", album.url)) app.notice = "Link copied" },
-                            if (album.addedBy == me.id || me.role == "organizer") Triple("Remove", true) { app.deletePhotos(trip, album) } else null,
-                        ))
-                    }
+    BarPage("Photos", { nav.popBackStack() }, fab = "Add photo link" to { nav.navigate("addphoto/${trip.id}") }) {
+        if (albums.isEmpty()) EmptyPage(Icons.Rounded.Photo, "No albums yet", "Make a shared album in Google Photos, iCloud or anywhere else, then add its link here.")
+        else {
+            RowGroup(albums, 78.dp) { album ->
+                val service = linkService(album.url)
+                val who = friends.of(album.addedBy)
+                WithMenu(listOfNotNull(
+                    Triple("Copy link", false) { if (copy(context, "Album link", album.url)) app.notice = "Link copied" },
+                    if (album.addedBy == me.id || me.role == "organizer") Triple("Remove", true) { app.deletePhotos(trip, album) } else null,
+                )) { hold ->
+                    GroupRow(
+                        album.name, notes = listOf("${who.name}, on $service"), start = { ServiceIcon(service, Icons.Rounded.Photo, 48.dp) },
+                        end = { Row(verticalAlignment = Alignment.CenterVertically) { Avatar(who, 28.dp, Modifier.clearAndSetSemantics {}); Chevron() } }, hold = hold, clickLabel = "Open the album",
+                    ) { openPage(context, album.url) }
                 }
             }
-            BigButton("Add photo link", add, look = Look.Tint, icon = Icons.Rounded.Add)
+            GroupNote("Hold yours to remove it. Photos stay in their own albums.")
         }
-        Text("Photos stay in their own albums. Togetherwhere only keeps the links.", style = Small)
     }
 }
 
@@ -329,21 +312,18 @@ fun AddPhotosScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
     val me = trip.me(app.userId) ?: return
     var text by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
-    var problem by remember { mutableStateOf<String?>(null) }
     if (app.demoScreen == "addphoto") LaunchedEffect(Unit) { text = "https://photos.app.goo.gl/b3Lk9"; name = "Beach day" }
-    ToolPage(nav, "Add photo link", "It shows up for everyone on the trip.", close = true) {
-        Labelled("Album link") { LinkField(text, { text = it; problem = null }, "Album link") }
-        Labelled("Name") { Field(name, { name = it.take(60); problem = null }, "Name", "Beach day") }
-        Problem(problem)
-        BigButton("Add for everyone", {
-            val link = findLink(text)
-            when {
-                link == null -> problem = "Paste the album's link first."
-                name.isBlank() -> problem = "Give the album a name."
-                else -> app.addPhotos(trip, me, name.trim(), link) { nav.popBackStack() }
-            }
-        }, busy = app.busy)
-        Text("Check that link sharing is on in the album, so your friends can open it. Anyone who gets the link can see the photos.", style = Small)
+    val link = findLink(text)
+    BarPage("Add photo link", { nav.popBackStack() }, close = true, action = {
+        BarAction("Add", link != null && name.isNotBlank(), app.busy) { if (link != null) app.addPhotos(trip, me, name.trim(), link) { nav.popBackStack() } }
+    }) {
+        if (link != null) Row(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            ServiceIcon(linkService(link), Icons.Rounded.Photo)
+            Text(linkService(link), style = RowTitle)
+        }
+        LinkField(text, { text = it }, "Album link", canPaste(text.isEmpty()))
+        BoxField(name, { name = it.take(60) }, "Name", "Beach day")
+        GroupNote("Turn on link sharing in the album so your friends can open it. Anyone with the link can see the photos.")
     }
 }
 
@@ -358,44 +338,39 @@ private val BookingKind.icon: ImageVector get() = when (this) {
 
 @Composable
 fun BookingsScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
+    val context = LocalContext.current
     val me = trip.me(app.userId) ?: return
     val friends = trip.friends(app.userId)
     val bookings = app.shown(trip, trip.bookings).sortedWith(compareBy({ it.startDay }, { it.startTime.orEmpty() }, { it.id }))
-    ToolPage(nav, "Bookings", if (bookings.isEmpty()) "Keep stays, flights and cars here, for everyone or just for you." else "Everything you've booked, in one place.") {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { bookings.forEach { key(it.id) { BookingRow(app, nav, trip, it, friends, me) } } }
-        BigButton("Add booking", { nav.navigate("booking/${trip.id}") }, look = if (bookings.isEmpty()) Look.Go else Look.Tint, icon = Icons.Rounded.Add)
-    }
-}
-
-@Composable
-private fun BookingRow(app: AppViewModel, nav: NavHostController, trip: Trip, booking: Booking, friends: Map<String, Friend>, me: Member) {
-    val context = LocalContext.current
-    val mine = booking.addedBy == me.id
-    Panel {
-        Row(
-            (if (mine) Modifier.clickable(onClickLabel = "Change it") { nav.navigate("booking/${trip.id}?booking=${booking.id}") } else Modifier).padding(start = 14.dp, end = if (mine) 14.dp else 4.dp, top = 14.dp, bottom = 14.dp),
-            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-        ) {
-            Badge(booking.kind.icon, friends.of(booking.addedBy), 54.dp, palette.panel)
-            Column(Modifier.weight(1f)) {
-                Text(booking.name, style = RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(booking.whenText(), style = Small.copy(fontSize = 15.sp))
-                if (booking.confirmation.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Confirmation", style = Small.copy(fontSize = 15.sp))
-                    Text(booking.confirmation, style = Small.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, color = palette.ink)
-                }
-                if (!booking.everyone) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Icon(Icons.Rounded.Lock, null, Modifier.size(15.dp), palette.muted)
-                    Text("Only you see this", style = Small.copy(fontSize = 15.sp))
-                }
-            }
-            if (mine) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = palette.muted)
-            else MoreMenu(booking.name, listOfNotNull(
+    var reading by remember { mutableStateOf<Booking?>(null) }
+    BarPage("Bookings", { nav.popBackStack() }, fab = "Add booking" to { nav.navigate("booking/${trip.id}") }) {
+        if (bookings.isEmpty()) EmptyPage(Icons.Rounded.Flight, "No bookings yet", "Keep stays, flights and cars here, for everyone or just for you.")
+        else RowGroup(bookings, 82.dp) { booking ->
+            val mine = booking.addedBy == me.id
+            WithMenu(listOfNotNull(
                 if (booking.confirmation.isEmpty()) null
                 else Triple("Copy confirmation number", false) { if (copy(context, "Confirmation number", booking.confirmation)) app.notice = "Confirmation number copied" },
-                if (me.role == "organizer") Triple("Remove", true) { app.deleteBooking(trip, booking) } else null,
-            ))
+                if (mine || me.role == "organizer") Triple("Remove", true) { app.deleteBooking(trip, booking) } else null,
+            )) { hold ->
+                GroupRow(
+                    booking.name,
+                    notes = listOfNotNull(booking.whenText(), "Confirmation ${booking.confirmation}".takeIf { booking.confirmation.isNotEmpty() }, "Only you see this".takeIf { !booking.everyone }),
+                    start = { Badge(booking.kind.icon, friends.of(booking.addedBy)) }, end = { Chevron() }, hold = hold, clickLabel = if (mine) "Change it" else "Show it",
+                ) { if (mine) nav.navigate("booking/${trip.id}?booking=${booking.id}") else reading = booking }
+            }
         }
+    }
+    // One that a friend added
+    reading?.let { booking ->
+        AlertDialog(
+            onDismissRequest = { reading = null },
+            title = { Text(booking.name) },
+            text = { Text(listOfNotNull(booking.whenText(), "Confirmation ${booking.confirmation}".takeIf { booking.confirmation.isNotEmpty() }, "Added by ${friends.of(booking.addedBy).name}").joinToString("\n")) },
+            confirmButton = { TextButton({ reading = null }) { Text("Done") } },
+            dismissButton = {
+                if (booking.confirmation.isNotEmpty()) TextButton({ if (copy(context, "Confirmation number", booking.confirmation)) app.notice = "Confirmation number copied" }) { Text("Copy number") }
+            },
+        )
     }
 }
 
@@ -415,16 +390,26 @@ fun BookingScreen(app: AppViewModel, nav: NavHostController, trip: Trip, id: Str
     var everyone by rememberSaveable { mutableStateOf(old?.everyone ?: true) }
     // Once someone has said who sees it, the kind no longer changes that
     var saidWho by rememberSaveable { mutableStateOf(old != null) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    ToolPage(nav, if (old == null) "Add booking" else "Edit booking", "Copy it from your confirmation email.", close = true) {
-        Segments(BookingKind.entries.map { Triple(it, it.label, it.icon.takeIf { _ -> it != BookingKind.Other }) }, kind) {
-            kind = it
-            if (!saidWho) everyone = it != BookingKind.Flight
+    var choosing by remember { mutableStateOf(false) }
+    val stay = kind == BookingKind.Stay
+    BarPage(if (old == null) "Add booking" else "Edit booking", { nav.popBackStack() }, close = true, action = {
+        BarAction(if (old == null) "Add" else "Save", name.isNotBlank(), app.busy) {
+            app.saveBooking(
+                trip, Booking(old?.id.orEmpty(), me.id, kind, name.trim(), start, time.takeIf { !stay }, maxOf(start, end).takeIf { stay }, confirmation.trim(), everyone),
+            ) { nav.popBackStack() }
         }
-        Labelled("What") { Field(name, { name = it.take(60); problem = null }, "What", kind.example) }
+    }) {
         Panel {
-            Column(Modifier.padding(start = 18.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
-                if (kind == BookingKind.Stay) {
+            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
+                Box {
+                    PickRow("Kind", kind.label) { choosing = true }
+                    DropdownMenu(choosing, { choosing = false }) {
+                        BookingKind.entries.forEach { one ->
+                            DropdownMenuItem({ Text(one.label) }, { choosing = false; kind = one; if (!saidWho) everyone = one != BookingKind.Flight }, leadingIcon = { Icon(one.icon, null) })
+                        }
+                    }
+                }
+                if (stay) {
                     DayRow("Check in", start) { start = it; if (end < it) end = it }
                     DayRow("Check out", end, first = start) { end = it }
                 } else {
@@ -433,20 +418,20 @@ fun BookingScreen(app: AppViewModel, nav: NavHostController, trip: Trip, id: Str
                 }
             }
         }
-        Labelled("Confirmation number") { Field(confirmation, { confirmation = it.take(40) }, "Confirmation number", "Optional", KeyboardCapitalization.Characters) }
-        Labelled("Who can see it") {
-            Segments(listOf(Triple(true, "Everyone", Icons.Rounded.Group), Triple(false, "Only me", Icons.Rounded.Lock)), everyone) { everyone = it; saidWho = true }
+        BoxField(name, { name = it.take(60) }, "Name", kind.example)
+        BoxField(confirmation, { confirmation = it.take(40) }, "Confirmation number (optional)", words = KeyboardCapitalization.Characters)
+        GroupNote("Use the confirmation number from your email. Leave out passport and card numbers.")
+        Panel {
+            Row(
+                Modifier.toggleable(!everyone, role = Role.Switch) { everyone = !it; saidWho = true }.heightIn(min = 56.dp).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Only I can see it", Modifier.weight(1f), style = RowTitle, fontWeight = FontWeight.Medium)
+                Switch(!everyone, null)
+            }
         }
-        Problem(problem)
-        BigButton(if (old == null) "Add booking" else "Save changes", {
-            val stay = kind == BookingKind.Stay
-            if (name.isBlank()) problem = "Say what it is first."
-            else app.saveBooking(
-                trip, Booking(old?.id.orEmpty(), me.id, kind, name.trim(), start, time.takeIf { !stay }, maxOf(start, end).takeIf { stay }, confirmation.trim(), everyone),
-            ) { nav.popBackStack() }
-        }, busy = app.busy)
-        if (old != null) PanelRow("Remove booking", { app.deleteBooking(trip, old); nav.popBackStack() }, palette.danger)
-        Text("A confirmation number can be enough to change a booking. Leave out passport and card numbers.", style = Small)
+        GroupNote(if (everyone) "Everyone on the trip can see it." else "Turn this off to share it with everyone on the trip.")
+        if (old != null) TextButton({ app.deleteBooking(trip, old); nav.popBackStack() }) { Text("Remove booking", color = palette.danger, fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -504,31 +489,35 @@ fun PackingScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
     val items = app.shown(trip, trip.packing).sortedWith(compareBy({ it.createdAt }, { it.id }))
     val (needed, taken) = items.partition { it.broughtBy == null }
     var new by rememberSaveable { mutableStateOf("") }
-    ToolPage(nav, "Who brings what", if (items.isEmpty()) "List what the group needs. Friends tap the things they can bring." else "Tap the things you can bring.") {
-        listOf("Still needed" to needed, "Taken care of" to taken).forEach { (title, list) ->
-            if (list.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = palette.muted)
-                list.forEach { key(it.id) { PackingRow(app, trip, it, friends, me) } }
-            }
+    val add = { if (new.isNotBlank()) { app.addPacking(trip, me, new.trim()); new = "" } }
+    BarPage("Packing", { nav.popBackStack() }) {
+        if (needed.isNotEmpty()) {
+            GroupTitle("Still needed")
+            RowGroup(needed) { PackingRow(app, trip, it, friends, me) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) { Field(new, { new = it.take(60) }, "Add something", "Add something") }
-            RoundButton(Icons.Rounded.Add, "Add", { if (new.isNotBlank()) { app.addPacking(trip, me, new.trim()); new = "" } })
+        BoxField(new, { new = it.take(60) }, "Add something", done = add, end = if (new.isBlank()) null else { { IconButton(add) { Icon(Icons.Rounded.Add, "Add", tint = palette.onTint) } } })
+        if (items.isEmpty()) GroupNote("List what the group needs. Friends tap the things they can bring.")
+        if (taken.isNotEmpty()) {
+            GroupTitle("Taken care of")
+            RowGroup(taken, 62.dp) { PackingRow(app, trip, it, friends, me) }
+            GroupNote("Hold something to change or remove it.")
         }
     }
 }
 
 @Composable
 private fun PackingRow(app: AppViewModel, trip: Trip, item: PackingItem, friends: Map<String, Friend>, me: Member) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        val who = item.broughtBy?.let(friends::of)
-        if (who != null) Avatar(who, 34.dp, Modifier.clearAndSetSemantics {})
-        Text(item.name, Modifier.weight(1f), style = RowTitle)
-        if (who != null) Text(who.name, style = Small.copy(fontSize = 15.sp))
-        else SmallButton("I'll bring it", { app.setBringing(trip, item, me) }, Modifier.semantics { contentDescription = "I'll bring: ${item.name}" }, look = Look.Tint)
-        MoreMenu(item.name, listOfNotNull(
-            if (item.broughtBy == me.id) Triple("I can't bring it", false) { app.setBringing(trip, item, null) } else null,
-            if (item.addedBy == me.id || me.role == "organizer") Triple("Remove", true) { app.deletePacking(trip, item) } else null,
-        ))
+    val who = item.broughtBy?.let(friends::of)
+    WithMenu(listOfNotNull(
+        if (item.broughtBy == me.id) Triple("I can't bring it", false) { app.setBringing(trip, item, null) } else null,
+        if (item.addedBy == me.id || me.role == "organizer") Triple("Remove", true) { app.deletePacking(trip, item) } else null,
+    )) { hold ->
+        GroupRow(
+            item.name, start = if (who == null) null else { { Avatar(who, 32.dp, Modifier.clearAndSetSemantics {}) } }, hold = hold,
+            end = {
+                if (who != null) Text(who.name, style = Body)
+                else SmallButton("I'll bring it", { app.setBringing(trip, item, me) }, Modifier.semantics { contentDescription = "I'll bring: ${item.name}" }, look = Look.Tint)
+            },
+        )
     }
 }
