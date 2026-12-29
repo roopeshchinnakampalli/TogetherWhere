@@ -236,6 +236,11 @@ private fun thingsStop(app: AppViewModel, trip: Trip, open: () -> Unit): Stop {
 private fun costsStop(trip: Trip, sums: TripSums, me: Member, go: (String) -> () -> Unit): Stop {
     val icon = Icons.AutoMirrored.Rounded.ReceiptLong
     if (trip.costs.isEmpty()) return Stop(icon, false, "Add costs", "Nothing to split yet", button = "Add a cost", act = go("cost"), open = go("costs"))
+    if (!trip.costsShared) return Stop(
+        icon, false, "${money(trip.costs.sumOf { it.amountCents }, trip.currency)} so far",
+        if (trip.peopleSet) "Not split with anyone yet" else "Split it when your friends join",
+        button = "See the costs", act = go("costs"), open = go("costs"),
+    )
     val mine = sums.balances.firstOrNull { it.memberId == me.id }?.cents ?: 0
     val count = sums.settlements.size
     return Stop(

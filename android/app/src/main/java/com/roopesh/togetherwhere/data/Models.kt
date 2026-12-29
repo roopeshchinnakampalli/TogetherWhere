@@ -49,7 +49,9 @@ data class Trip(
     /** Someone is in for at least one thing */
     val todoSet: Boolean get() = placeSet && thingsToDo.any { it.votes.isNotEmpty() }
 
-    /** Somebody added a cost, and nobody owes anybody */
+    /** More than one person paid or shares a cost. A cost that's all yours has nothing to settle. */
+    val costsShared: Boolean get() = costs.flatMap { cost -> cost.shares.map { it.memberId } + cost.paidBy }.distinct().size > 1
+    /** People split costs, and nobody owes anybody */
     val costsSet: Boolean get() {
         val net = mutableMapOf<String, Long>()
         fun add(who: String, cents: Long) { net[who] = (net[who] ?: 0) + cents }
@@ -58,7 +60,7 @@ data class Trip(
             cost.shares.forEach { add(it.memberId, -it.cents) }
         }
         payments.forEach { add(it.from, it.amountCents); add(it.to, -it.amountCents) }
-        return costs.isNotEmpty() && net.values.all { it == 0L }
+        return costsShared && net.values.all { it == 0L }
     }
     val setCount: Int get() = listOf(peopleSet, datesSet, placeSet, todoSet, costsSet).count { it }
 

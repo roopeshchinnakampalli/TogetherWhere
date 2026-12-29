@@ -115,6 +115,10 @@ struct TripView: View {
         guard !trip.costs.isEmpty else {
             return Stop(icon: "receipt", done: false, title: "Add costs", note: "Nothing to split yet", action: .go("Add a cost", { adding = true }), open: open)
         }
+        guard trip.costsShared else {
+            return Stop(icon: "receipt", done: false, title: "\(money(trip.costs.reduce(0) { $0 + $1.amountCents }, trip.currency)) so far",
+                        note: trip.peopleSet ? "Not split with anyone yet" : "Split it when your friends join", action: .go("See the costs", open), open: open)
+        }
         return Stop(icon: "receipt", done: trip.costsSet,
                     title: trip.costsSet ? "All settled up" : mine == 0 ? "You're all square" : "\(trip.balanceWords(mine)) \(money(abs(mine), trip.currency))",
                     note: trip.costsSet || count == 0 ? "Nobody owes anybody" : "\(plural(count, "payment")) \(count == 1 ? "settles" : "settle") it all",

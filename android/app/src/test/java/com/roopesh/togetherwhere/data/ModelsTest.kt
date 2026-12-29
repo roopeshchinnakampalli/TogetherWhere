@@ -40,6 +40,8 @@ class ModelsTest {
     fun `a trip counts what is set`() {
         assertEquals(listOf(1, 5), listOf(Demo.trip, Demo.lake).map { it.setCount })
         assertFalse("someone still owes", Demo.lake.copy(payments = Demo.lake.payments.drop(1)).costsSet)
+        val mine = Demo.lake.costs.first().let { it.copy(shares = listOf(Share(it.paidBy, it.amountCents))) }
+        assertFalse("a cost that's all yours has nothing to settle", Demo.lake.copy(costs = listOf(mine), payments = emptyList()).costsSet)
         assertFalse("no costs yet", Demo.lake.copy(costs = emptyList(), payments = emptyList()).costsSet)
     }
 }

@@ -106,6 +106,11 @@ final class ModelsTests: XCTestCase {
         var lake = trips[1]
         lake.payments.removeLast()
         XCTAssertFalse(lake.costsSet, "someone still owes")
+        let mine = lake.costs[0].paidBy
+        lake.costs = [lake.costs[0]]
+        lake.costs[0].shares = [Share(memberId: mine, cents: lake.costs[0].amountCents)]
+        lake.payments = []
+        XCTAssertFalse(lake.costsSet, "a cost that's all yours has nothing to settle")
         lake.costs = []
         lake.payments = []
         XCTAssertFalse(lake.costsSet, "no costs yet")
