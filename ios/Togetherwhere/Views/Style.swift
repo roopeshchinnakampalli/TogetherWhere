@@ -312,6 +312,48 @@ struct PanelPage<Content: View>: View {
 /// How far the card on a map is pulled up
 enum CardHeight: Int { case low, half, full }
 
+/// How far the card is pulled right now. It has its own object so that only the card's place is worked out
+/// again as the finger moves, and not everything on the card and the map.
+@MainActor @Observable private final class CardPull {
+    var by: CGFloat = 0
+    /// What the card shows while it's pulled
+    var shows: CardHeight?
+    /// The heights when the pull began. They stay the same until it ends.
+    @ObservationIgnored var stops: [CardHeight: CGFloat]?
+    @ObservationIgnored var start: CGFloat = 0
+
+    /// Past the lowest and the highest place the card follows less and less
+    func tall(_ stops: [CardHeight: CGFloat], _ height: CardHeight) -> CGFloat {
+        let stops = self.stops ?? stops
+        let low = stops[.low, default: 0], full = stops[.full, default: 0], tall = stops[height, default: 0] - by
+        func give(_ past: CGFloat) -> CGFloat { 36 * (1 - 1 / (past * 0.55 / 36 + 1)) }
+        return tall < low ? low - give(low - tall) : tall > full ? full + give(tall - full) : tall
+    }
+}
+
+/// The card always has its full size and slides down behind the bottom of the screen, so nothing on it is laid out again as it moves.
+private struct CardPlace: ViewModifier {
+    let pull: CardPull
+    let stops: [CardHeight: CGFloat]
+    let height: CardHeight
+
+    func body(content: Content) -> some View { content.offset(y: stops[.full, default: 0] - pull.tall(stops, height)) }
+}
+
+/// What's under the name fades as the card comes down
+private struct CardFade: ViewModifier {
+    let pull: CardPull
+    let stops: [CardHeight: CGFloat]
+    let height: CardHeight
+
+    func body(content: Content) -> some View {
+        let low = stops[.low, default: 0]
+        // Fully there when the card is half open, however short it is
+        let way = max(min(60, stops[.half, default: 0] - low), 1)
+        return content.opacity(min(max((pull.tall(stops, height) - low) / way, 0), 1))
+    }
+}
+
 /// A map you can move, with a card at the bottom that you can pull down to its title or up over the whole screen.
 /// On a wide screen the card stands at the left instead, with everything in it.
 struct MapPage<Head: View, Content: View>: View {
@@ -328,8 +370,12 @@ struct MapPage<Head: View, Content: View>: View {
     @ViewBuilder let content: (CardHeight) -> Content
     @State private var height = CardHeight.half
     @State private var headTall: CGFloat = 90
+    /// The lowered card has other words, so it can be taller or shorter. Kept apart, or the heights would change under the finger.
+    @State private var lowTall: CGFloat?
     @State private var folded: CGFloat = 260
-    @GestureState(resetTransaction: Transaction(animation: .snappy)) private var pulled: CGFloat = 0
+    @State private var pull = CardPull()
+    @GestureState private var isPulling = false
+    @State private var scrolled = ScrollPosition(edge: .top)
 
     var body: some View {
         if pageBeside != nil {
@@ -378,9 +424,8 @@ struct MapPage<Head: View, Content: View>: View {
     private func bottomCard(_ area: GeometryProxy) -> some View {
         Group {
             let stops = self.stops(area.size.height)
-            let tall = min(max(stops[height, default: 0] - pulled, stops[.low, default: 0] - 12), stops[.full, default: 0])
             // While it's pulled up, the longer content shows as soon as there is room for it
-            let shows: CardHeight = tall < stops[.low, default: 0] + 30 ? .low : unfolds && tall > stops[.half, default: 0] + 40 ? .full : .half
+            let shows = pull.shows ?? (height == .full && !unfolds ? .half : height)
             // A closed iPhone Duo has the buttons at the side, not over the top of the map
             let aside = area.safeAreaInsets.trailing
             ZStack(alignment: .bottom) {
@@ -392,33 +437,38 @@ struct MapPage<Head: View, Content: View>: View {
                         head(shows).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.bottom, 14)
                     }
                     .contentShape(.rect)
-                    .highPriorityGesture(pull(stops), isEnabled: !isSheet)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headTall = $0 }
+                    .highPriorityGesture(drag(stops), isEnabled: !isSheet)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if shows == .low { lowTall = $0 } else { headTall = $0 } }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) { content(shows) }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 16)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !unfolds || shows != .full { folded = $0 } }
                     }
+                    .scrollPosition($scrolled)
                     .scrollBounceBehavior(height == .full ? .always : .basedOnSize)
                     .scrollDisabled(height != .full && !isSheet)
-                    .highPriorityGesture(pull(stops), isEnabled: height != .full && !isSheet)
+                    .highPriorityGesture(drag(stops), isEnabled: height != .full && !isSheet)
                     // Pulling down from the top of a full card lowers it
                     .onScrollPhaseChange { old, new, page in
                         guard height == .full, old == .interacting, new != .interacting, page.geometry.contentOffset.y + page.geometry.contentInsets.top < -56 else { return }
-                        withAnimation(.snappy) { height = .half }
+                        settle(.half)
                     }
                     // A long list goes on to the bottom edge of the screen, and never over the name
                     .scrollClipDisabled()
                     .mask { Rectangle().padding(.bottom, -area.safeAreaInsets.bottom) }
-                    .opacity(shows == .low ? 0 : 1).accessibilityHidden(shows == .low)
+                    .modifier(CardFade(pull: pull, stops: stops, height: height))
+                    .accessibilityHidden(shows == .low)
                 }
                 .foregroundStyle(Color.ink)
-                .frame(height: max(tall, 60), alignment: .top)
-                .mask { Rectangle().padding(.bottom, -area.safeAreaInsets.bottom) }
-                .background { sheetShape.fill(Color.sheet).shadow(color: .black.opacity(0.16), radius: 14, y: -6).ignoresSafeArea(edges: .bottom) }
+                .frame(height: max(stops[.full, default: 0], 60), alignment: .top)
+                // A little longer than the screen, so there's no gap when it's pulled past the top
+                .background { sheetShape.fill(Color.sheet).padding(.bottom, -60).shadow(color: .black.opacity(0.16), radius: 14, y: -6).ignoresSafeArea(edges: .bottom) }
+                .modifier(CardPlace(pull: pull, stops: stops, height: height))
             }
         }
+        // The drag was taken away, by a call for example
+        .onChange(of: isPulling) { if !isPulling, pull.stops != nil { settle(height) } }
         .sensoryFeedback(.selection, trigger: height)
         #if DEBUG
         .onAppear {
@@ -431,18 +481,38 @@ struct MapPage<Head: View, Content: View>: View {
     private func stops(_ room: CGFloat) -> [CardHeight: CGFloat] {
         let half = min(headTall + folded, room * (isSheet ? 0.62 : 0.66))
         let most = max(room - 8, half)
-        return [.low: headTall, .half: half, .full: isSheet ? half : unfolds ? most : min(headTall + folded, most)]
+        return [.low: lowTall ?? headTall, .half: half, .full: isSheet ? half : unfolds ? most : min(headTall + folded, most)]
     }
 
-    private func pull(_ stops: [CardHeight: CGFloat]) -> some Gesture {
+    private func drag(_ stops: [CardHeight: CGFloat]) -> some Gesture {
         // Measured on the screen, because the card itself moves
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
-            .updating($pulled) { drag, pulled, _ in pulled = drag.translation.height }
-            .onEnded { drag in
-                let end = stops[height, default: 0] - drag.predictedEndTranslation.height
-                let nearest = usable(stops).min { abs(stops[$0, default: 0] - end) < abs(stops[$1, default: 0] - end) }
-                withAnimation(.snappy) { height = nearest ?? .half }
+            .updating($isPulling) { _, pulling, _ in pulling = true }
+            .onChanged { drag in
+                if pull.stops == nil { (pull.stops, pull.start) = (stops, drag.translation.height) }
+                // Lets the card go on at the speed of the finger when it's let go
+                var moving = Transaction()
+                moving.tracksVelocity = true
+                withTransaction(moving) { pull.by = drag.translation.height - pull.start }
+                let set = pull.stops ?? stops, tall = pull.tall(set, height)
+                let shows: CardHeight = tall < set[.low, default: 0] + 30 ? .low : unfolds && tall > set[.half, default: 0] + 40 ? .full : .half
+                if shows != pull.shows { withAnimation(.snappy(duration: 0.2)) { pull.shows = shows } }
             }
+            .onEnded { drag in
+                let set = pull.stops ?? stops
+                let end = set[height, default: 0] - (drag.predictedEndTranslation.height - pull.start)
+                settle(usable(set).min { abs(set[$0, default: 0] - end) < abs(set[$1, default: 0] - end) } ?? .half)
+            }
+    }
+
+    private func settle(_ to: CardHeight) {
+        pull.stops = nil
+        withAnimation(.snappy) {
+            if height == .full, to != .full { scrolled.scrollTo(edge: .top) }
+            height = to
+            pull.by = 0
+            pull.shows = nil
+        }
     }
 
     private func usable(_ stops: [CardHeight: CGFloat]) -> [CardHeight] {
@@ -452,7 +522,7 @@ struct MapPage<Head: View, Content: View>: View {
     private func handle(_ stops: [CardHeight: CGFloat]) -> some View {
         let all = usable(stops)
         return Button {
-            withAnimation(.snappy) { height = height == all.last ? (all.count > 2 ? .half : .low) : CardHeight(rawValue: height.rawValue + 1) ?? .half }
+            settle(height == all.last ? (all.count > 2 ? .half : .low) : CardHeight(rawValue: height.rawValue + 1) ?? .half)
         } label: {
             Capsule().fill(Color.track).frame(width: 36, height: 5).frame(maxWidth: .infinity).padding(.top, 7).padding(.bottom, 12).contentShape(.rect.inset(by: -10))
         }
@@ -461,7 +531,7 @@ struct MapPage<Head: View, Content: View>: View {
         .accessibilityValue(height == .low ? "Lowered" : height == .full ? "Full screen" : "Half open")
         .accessibilityAdjustableAction { way in
             let next = CardHeight(rawValue: height.rawValue + (way == .increment ? 1 : -1))
-            if let next, all.contains(next) { height = next }
+            if let next, all.contains(next) { settle(next) }
         }
     }
 }
