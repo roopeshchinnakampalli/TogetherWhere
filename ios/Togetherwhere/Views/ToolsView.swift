@@ -402,7 +402,7 @@ private struct PhotosView: View {
                 } description: {
                     Text("Make a shared album in Google Photos, iCloud or anywhere else, then add its link here.")
                 } actions: {
-                    BigButton(title: "Add photo link") { adding = true }.padding(.horizontal, 20)
+                    SmallButton(title: "Add photo link") { adding = true }
                 }
             }
         }
@@ -519,7 +519,7 @@ private struct BookingsView: View {
                 } description: {
                     Text("Keep stays, flights and cars here, for everyone or just for you.")
                 } actions: {
-                    BigButton(title: "Add booking") { editing = blank }.padding(.horizontal, 20)
+                    SmallButton(title: "Add booking") { editing = blank }
                 }
             }
         }

@@ -307,10 +307,14 @@ struct MapPage<Head: View, Content: View>: View {
                         guard height == .full, old == .interacting, new != .interacting, page.geometry.contentOffset.y + page.geometry.contentInsets.top < -56 else { return }
                         withAnimation(.snappy) { height = .half }
                     }
+                    // A long list goes on to the bottom edge of the screen, and never over the name
+                    .scrollClipDisabled()
+                    .mask { Rectangle().padding(.bottom, -area.safeAreaInsets.bottom) }
                     .opacity(shows == .low ? 0 : 1).accessibilityHidden(shows == .low)
                 }
                 .foregroundStyle(Color.ink)
-                .frame(height: max(tall, 60), alignment: .top).clipped()
+                .frame(height: max(tall, 60), alignment: .top)
+                .mask { Rectangle().padding(.bottom, -area.safeAreaInsets.bottom) }
                 .background { sheetShape.fill(Color.sheet).shadow(color: .black.opacity(0.16), radius: 14, y: -6).ignoresSafeArea(edges: .bottom) }
             }
         }
