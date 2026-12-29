@@ -1,6 +1,6 @@
 import Foundation
 
-struct Trip: Codable, Identifiable, Hashable {
+struct Trip: Decodable, Identifiable, Hashable {
     let id: String
     var name: String
     var cover: String
