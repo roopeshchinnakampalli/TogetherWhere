@@ -4,34 +4,45 @@ struct TripsView: View {
     @Environment(Store.self) private var store
     @State private var path: [Route] = []
     @State private var sheet: Sheet?
+    /// Room for the trip and a page next to each other
+    @State private var wide = false
 
     private enum Sheet: String, Identifiable { case create, join; var id: String { rawValue } }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            content
-                .pageName("Trips")
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Text("Trips").font(.largeTitle.bold()).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
+        HStack(spacing: 0) {
+            // On a wide screen the trip stays at the left while one of its pages is open. The stack is the same in every shape, so folding keeps the page and what was typed.
+            if wide, path.count > 1, case .trip(let id) = path[0], let trip = store.trip(id) {
+                TripView(trip: trip, path: Binding { Array(path.prefix(1)) } set: { path = $0 })
+                    .environment(\.pageBeside, path[1])
+                    .frame(width: SidePanel.whole).background(Color.page)
+            }
+            NavigationStack(path: $path) {
+                content
+                    .pageName("Trips")
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Text("Trips").font(.largeTitle.bold()).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                        ToolbarItem(placement: .topBarTrailing) { Button("Your account", systemImage: "person") { path = [.account] } }
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                        ToolbarItem(placement: .topBarTrailing) { Button("Start a trip", systemImage: "plus") { sheet = .create } }
                     }
-                    .sharedBackgroundVisibility(.hidden)
-                    ToolbarItem(placement: .topBarTrailing) { Button("Your account", systemImage: "person") { path = [.account] } }
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                    ToolbarItem(placement: .topBarTrailing) { Button("Start a trip", systemImage: "plus") { sheet = .create } }
-                }
-                .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .trip(let id): WithTrip(id: id, path: $path) { TripView(trip: $0, path: $path) }
-                    case .part(let id, let part): WithTrip(id: id, path: $path) { PartView(trip: $0, part: part, path: $path) }
-                    case .tool(let id, let tool): WithTrip(id: id, path: $path) { ToolView(trip: $0, tool: tool, path: $path) }
-                    case .people(let id): WithTrip(id: id, path: $path) { PeopleView(trip: $0) }
-                    case .settle(let id): WithTrip(id: id, path: $path) { SettleView(trip: $0) { path.append(.account) } }
-                    case .account: AccountView()
+                    .navigationDestination(for: Route.self) { route in
+                        switch route {
+                        case .trip(let id): WithTrip(id: id, path: $path) { TripView(trip: $0, path: $path) }
+                        case .part(let id, let part): WithTrip(id: id, path: $path) { PartView(trip: $0, part: part, path: $path) }
+                        case .tool(let id, let tool): WithTrip(id: id, path: $path) { ToolView(trip: $0, tool: tool, path: $path) }
+                        case .people(let id): WithTrip(id: id, path: $path) { PeopleView(trip: $0) }
+                        case .settle(let id): WithTrip(id: id, path: $path) { SettleView(trip: $0) { path.append(.account) } }
+                        case .account: AccountView()
+                        }
                     }
-                }
-                .task { await store.keepFresh() }
+                    .task { await store.keepFresh() }
+            }
         }
+        .onGeometryChange(for: Bool.self) { $0.isWide } action: { wide = $0 }
         .sheet(item: $sheet) { which in
             switch which {
             case .create: TripForm(trip: nil) { path = [.trip($0), .people($0)] }.asSheet()

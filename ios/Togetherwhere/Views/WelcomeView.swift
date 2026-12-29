@@ -8,6 +8,7 @@ struct WelcomeView: View {
     @State private var askForCode = false
     @State private var code = ""
     @State private var covered: CGFloat = 0
+    @State private var wide = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -47,13 +48,19 @@ struct WelcomeView: View {
         }
         .foregroundStyle(Color.ink)
         .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 12)
+        .padding(.bottom, wide ? 16 : 0)
         .background {
-            UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34).fill(Color.sheet)
-                .shadow(color: .black.opacity(0.16), radius: 14, y: -6).ignoresSafeArea(edges: .bottom)
+            UnevenRoundedRectangle(topLeadingRadius: 34, bottomLeadingRadius: wide ? 34 : 0, bottomTrailingRadius: wide ? 34 : 0, topTrailingRadius: 34).fill(Color.sheet)
+                .shadow(color: .black.opacity(0.16), radius: 14, y: -6).ignoresSafeArea(edges: wide ? [] : .bottom)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.bottom } action: { covered = $0 }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .background(alignment: .top) { Gathering(covered: covered).ignoresSafeArea() }
+        // At the left of a wide screen, with the picture beside it
+        .frame(maxWidth: wide ? SidePanel.width : .infinity).padding(.leading, wide ? SidePanel.edge : 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wide ? .leading : .bottom)
+        .background(alignment: .top) {
+            Gathering(covered: wide ? 0 : covered).padding(.leading, wide ? SidePanel.width - 20 : 0).background(Color.land).ignoresSafeArea()
+        }
+        .onGeometryChange(for: Bool.self) { $0.isWide } action: { wide = $0 }
         .alert("Your invite code", isPresented: $askForCode) {
             TextField("ABC234", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
             Button("Save") {
@@ -79,7 +86,7 @@ private struct Gathering: View {
         GeometryReader { area in
             let scale = area.size.width / 390
             // On a short screen the ways get shorter, so that the flag stays above the sheet
-            let squeeze = min(1, max(0.5, ((area.size.height - covered) / scale - 14 - 72) / (478 - 72)))
+            let squeeze = min(1, max(0.36, ((area.size.height - covered) / scale - 14 - 72) / (478 - 72)))
             let fit = CGAffineTransform(a: 1, b: 0, c: 0, d: squeeze, tx: 0, ty: 72 * (1 - squeeze))
             ZStack(alignment: .topLeading) {
                 Terrain(lakes: ["M -10 250 C 60 262 92 300 80 336 C 66 372 20 380 -10 372 Z"],

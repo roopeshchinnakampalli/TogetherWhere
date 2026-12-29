@@ -4,6 +4,7 @@ name: iPhone Duo
 on:
   push:
     paths:
+      - "ios/**"
       - ".github/workflows/duo.yml"
   workflow_dispatch:
 
@@ -56,12 +57,11 @@ jobs:
         run: |
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/Togetherwhere.app
           mkdir -p shots
-          for screen in trip trips tripfull places costs chat welcome; do
-            demo=-demo; card=
+          for screen in trip trips dates places things costs settle photos bookings packing people account chat addphoto welcome; do
+            demo=-demo;
             [ "$screen" = welcome ] && demo=
-            [ "$screen" = tripfull ] && card="-card full"
-            xcrun simctl launch --terminate-running-process "$SIM" com.roopesh.togetherwhere $demo -screen "$screen" $card
-            sleep 10
+            xcrun simctl launch --terminate-running-process "$SIM" com.roopesh.togetherwhere $demo -screen "$screen"
+            sleep 7
             for display in internal external; do
               xcrun simctl io "$SIM" screenshot --display="$display" "shots/$screen-$display.png" || true
             done

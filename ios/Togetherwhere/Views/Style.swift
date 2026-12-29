@@ -215,6 +215,33 @@ private let sheetShape = UnevenRoundedRectangle(topLeadingRadius: 34, topTrailin
 extension EnvironmentValues {
     /// True on a page that came up from the bottom, over another one
     @Entry var isSheet = false
+    /// Set on the trip at the left of a wide screen: the page that is open beside it
+    @Entry var pageBeside: Route?
+}
+
+extension GeometryProxy {
+    /// Room for the trip and a page next to each other, such as on an open iPhone Duo. The keyboard doesn't change it.
+    var isWide: Bool {
+        let tall = size.height + safeAreaInsets.top + safeAreaInsets.bottom
+        return size.width >= 700 && tall >= 500 && size.width > tall
+    }
+}
+
+/// The trip at the left of a wide screen
+enum SidePanel {
+    static let width: CGFloat = 384
+    static let edge: CGFloat = 12
+    static let whole = width + 2 * edge
+}
+
+/// Keeps lines from getting too long on a wide page
+private struct Readable: ViewModifier {
+    @State private var margin: CGFloat?
+
+    func body(content: Content) -> some View {
+        content.contentMargins(.horizontal, margin, for: .scrollContent)
+            .onGeometryChange(for: CGFloat?.self) { $0.size.width > 660 ? ($0.size.width - 620) / 2 : nil } action: { margin = $0 }
+    }
 }
 
 extension View {
@@ -236,7 +263,8 @@ struct PanelPage<Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) { content }
                 .foregroundStyle(Color.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: 620, alignment: .leading)
+                .frame(maxWidth: .infinity)
                 .padding(.horizontal, 20).padding(.top, plain ? 8 : 26).padding(.bottom, 28)
                 .background(Color.sheet, in: sheetShape)
                 .padding(.top, plain ? 0 : cover == nil ? 10 : 168)
@@ -260,8 +288,10 @@ struct PanelPage<Content: View>: View {
 enum CardHeight: Int { case low, half, full }
 
 /// A map you can move, with a card at the bottom that you can pull down to its title or up over the whole screen.
+/// On a wide screen the card stands at the left instead, with everything in it.
 struct MapPage<Head: View, Content: View>: View {
     @Environment(\.isSheet) private var isSheet
+    @Environment(\.pageBeside) private var pageBeside
     var pins: [MapPin]
     var top: CGFloat = 120
     var zoom = 4.6
@@ -277,7 +307,45 @@ struct MapPage<Head: View, Content: View>: View {
     @GestureState(resetTransaction: Transaction(animation: .snappy)) private var pulled: CGFloat = 0
 
     var body: some View {
-        GeometryReader { area in
+        if pageBeside != nil {
+            side
+        } else {
+            GeometryReader { area in
+                if area.isWide, !isSheet {
+                    ZStack(alignment: .leading) {
+                        WorldMap(pins: pins, top: 20, left: SidePanel.whole, zoom: zoom, tap: tap).ignoresSafeArea()
+                        side
+                    }
+                } else {
+                    bottomCard(area)
+                }
+            }
+        }
+    }
+
+    /// The card at the left of a wide screen
+    private var side: some View {
+        VStack(spacing: 0) {
+            head(unfolds ? .full : .half).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) { content(unfolds ? .full : .half) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 20)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .foregroundStyle(Color.ink)
+        .frame(width: SidePanel.width)
+        .background(Color.sheet)
+        .clipShape(.rect(cornerRadius: 34))
+        .background { RoundedRectangle(cornerRadius: 34).fill(Color.sheet).shadow(color: .black.opacity(0.16), radius: 14, y: 4) }
+        .padding(SidePanel.edge)
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    /// The card at the bottom, at the height the person pulled it to
+    private func bottomCard(_ area: GeometryProxy) -> some View {
+        Group {
             let stops = self.stops(area.size.height)
             let tall = min(max(stops[height, default: 0] - pulled, stops[.low, default: 0] - 12), stops[.full, default: 0])
             // While it's pulled up, the longer content shows as soon as there is room for it
@@ -384,7 +452,7 @@ struct PanelRow: View {
 extension View {
     /// The background behind a list of white cards
     func listPage(_ name: String) -> some View {
-        listStyle(.insetGrouped).scrollContentBackground(.hidden).background(Color.page)
+        listStyle(.insetGrouped).modifier(Readable()).scrollContentBackground(.hidden).background(Color.page)
             .foregroundStyle(Color.ink).navigationTitle(name)
     }
 }

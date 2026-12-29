@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct TogetherwhereApp: App {
+    @UIApplicationDelegateAdaptor(Turning.self) private var turning
     @State private var store = Store()
 
     var body: some Scene {
@@ -16,6 +17,14 @@ struct TogetherwhereApp: App {
                     store.pendingCode = InviteCode.clean(url.lastPathComponent)
                 }
         }
+    }
+}
+
+/// The app turns with the phone only on a screen as large as the inside of iPhone Duo. Other iPhones stay upright.
+final class Turning: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        guard let size = window?.bounds.size else { return .portrait }
+        return min(size.width, size.height) >= 600 ? .all : .portrait
     }
 }
 

@@ -31,6 +31,7 @@ struct ToolTiles: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.pageBeside) private var pageBeside
     let trip: Trip
     let open: (Tool) -> Void
 
@@ -42,9 +43,9 @@ struct ToolTiles: View {
                 // Straight to the group once its link is there
                 if let link = trip.chatUrl.flatMap(URL.init) { openURL(link) } else { open(.chat) }
             }
-            tile("Photos", "photo") { open(.photos) }
-            tile("Bookings", "airplane") { open(.bookings) }
-            tile("Packing", "backpack") { open(.packing) }
+            tile("Photos", "photo", .photos) { open(.photos) }
+            tile("Bookings", "airplane", .bookings) { open(.bookings) }
+            tile("Packing", "backpack", .packing) { open(.packing) }
                 .overlay(alignment: .topTrailing) {
                     if needed > 0 {
                         Text("\(needed)").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.onHot)
@@ -57,16 +58,20 @@ struct ToolTiles: View {
         }
     }
 
-    private func tile(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func tile(_ title: String, _ icon: String, _ tool: Tool? = nil, action: @escaping () -> Void) -> some View {
+        // Marked while its page is open beside the trip
+        let shown = tool != nil && pageBeside == tool.map { Route.tool(trip.id, $0) }
+        return Button(action: action) {
             VStack(spacing: 5) {
                 Image(systemName: icon).font(.system(size: 21, weight: .semibold)).foregroundStyle(Color.onTint).frame(height: 26)
                 Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 72)
             .background(Color.tint, in: .rect(cornerRadius: 20)).contentShape(.rect)
+            .overlay { if shown { RoundedRectangle(cornerRadius: 20).strokeBorder(Color.go, lineWidth: 2.5) } }
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(shown ? .isSelected : [])
     }
 }
 
