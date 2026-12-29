@@ -22,14 +22,14 @@ struct TripView: View {
                     Text(trip.name).font(.system(.title, weight: .bold)).tracking(-0.6).lineLimit(2).accessibilityAddTraits(.isHeader)
                     Text(height == .low ? next.map { "Next: \($0.next)" } ?? "Ready to go"
                          : "\(plural(trip.nights, "night")), \(done == 0 ? "\(stops.count) stops to go" : done == stops.count ? "every stop done" : "\(done) of \(stops.count) stops done")")
-                        .foregroundStyle(Color.muted)
+                        .foregroundStyle(Color.muted).id(height == .low).transition(.takesOver)
                 }
             } content: { height in
                 ToolTiles(trip: trip) { if $0 == .chat { chatting = true } else { path.append(.tool(trip.id, $0)) } }
                 if height == .full {
-                    Trail(stops: stops, friends: friends, invite: trip.invite)
+                    Trail(stops: stops, friends: friends, invite: trip.invite).transition(.takesOver)
                 } else if let next {
-                    NextStop(stop: next, friends: friends, invite: trip.invite)
+                    NextStop(stop: next, friends: friends, invite: trip.invite).transition(.takesOver)
                 } else {
                     HStack(spacing: 14) {
                         Image(systemName: "flag.fill").font(.title2.weight(.semibold)).foregroundStyle(Color.trail).accessibilityHidden(true)
@@ -39,7 +39,7 @@ struct TripView: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(16).panel()
+                    .padding(16).panel().transition(.takesOver)
                 }
             }
             .toolbar {

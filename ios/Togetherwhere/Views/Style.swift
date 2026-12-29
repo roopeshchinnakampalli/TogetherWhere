@@ -312,6 +312,11 @@ struct PanelPage<Content: View>: View {
 /// How far the card on a map is pulled up
 enum CardHeight: Int { case low, half, full }
 
+extension AnyTransition {
+    /// For words that take each other's place on a card: the old ones go at once, so the two are never drawn over each other
+    static var takesOver: AnyTransition { .asymmetric(insertion: .opacity, removal: .identity) }
+}
+
 /// How far the card is pulled right now. It has its own object so that only the card's place is worked out
 /// again as the finger moves, and not everything on the card and the map.
 @MainActor @Observable private final class CardPull {
@@ -336,8 +341,9 @@ private struct CardPlace: ViewModifier {
     let pull: CardPull
     let stops: [CardHeight: CGFloat]
     let height: CardHeight
+    let size: CGFloat
 
-    func body(content: Content) -> some View { content.offset(y: stops[.full, default: 0] - pull.tall(stops, height)) }
+    func body(content: Content) -> some View { content.offset(y: size - pull.tall(stops, height)) }
 }
 
 /// What's under the name fades as the card comes down
@@ -376,6 +382,7 @@ struct MapPage<Head: View, Content: View>: View {
     @State private var pull = CardPull()
     @GestureState private var isPulling = false
     @State private var scrolled = ScrollPosition(edge: .top)
+    @State private var isScrolled = false
 
     var body: some View {
         if pageBeside != nil {
@@ -424,6 +431,8 @@ struct MapPage<Head: View, Content: View>: View {
     private func bottomCard(_ area: GeometryProxy) -> some View {
         Group {
             let stops = self.stops(area.size.height)
+            // From the top of the screen to the bottom. It never changes, so sliding is all the card ever does.
+            let size = isSheet ? stops[.full, default: 0] : area.size.height + area.safeAreaInsets.top
             // While it's pulled up, the longer content shows as soon as there is room for it
             let shows = pull.shows ?? (height == .full && !unfolds ? .half : height)
             // A closed iPhone Duo has the buttons at the side, not over the top of the map
@@ -445,10 +454,13 @@ struct MapPage<Head: View, Content: View>: View {
                             .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 16)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !unfolds || shows != .full { folded = $0 } }
                     }
+                    // What's below the bottom of the screen when the card is all the way up
+                    .contentMargins(.bottom, max(size - stops[.full, default: 0], 0), for: .scrollContent)
                     .scrollPosition($scrolled)
                     .scrollBounceBehavior(height == .full ? .always : .basedOnSize)
                     .scrollDisabled(height != .full && !isSheet)
                     .highPriorityGesture(drag(stops), isEnabled: height != .full && !isSheet)
+                    .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { isScrolled = $1 }
                     // Pulling down from the top of a full card lowers it
                     .onScrollPhaseChange { old, new, page in
                         guard height == .full, old == .interacting, new != .interacting, page.geometry.contentOffset.y + page.geometry.contentInsets.top < -56 else { return }
@@ -461,10 +473,12 @@ struct MapPage<Head: View, Content: View>: View {
                     .accessibilityHidden(shows == .low)
                 }
                 .foregroundStyle(Color.ink)
-                .frame(height: max(stops[.full, default: 0], 60), alignment: .top)
+                .frame(height: max(size, 60), alignment: .top)
                 // A little longer than the screen, so there's no gap when it's pulled past the top
                 .background { sheetShape.fill(Color.sheet).padding(.bottom, -60).shadow(color: .black.opacity(0.16), radius: 14, y: -6).ignoresSafeArea(edges: .bottom) }
-                .modifier(CardPlace(pull: pull, stops: stops, height: height))
+                .modifier(CardPlace(pull: pull, stops: stops, height: height, size: size))
+                // The card is taller than the room for it, and stands on the bottom
+                .frame(height: area.size.height, alignment: .bottom)
             }
         }
         // The drag was taken away, by a call for example
@@ -508,7 +522,7 @@ struct MapPage<Head: View, Content: View>: View {
     private func settle(_ to: CardHeight) {
         pull.stops = nil
         withAnimation(.snappy) {
-            if height == .full, to != .full { scrolled.scrollTo(edge: .top) }
+            if height == .full, to != .full, isScrolled { scrolled.scrollTo(edge: .top) }
             height = to
             pull.by = 0
             pull.shows = nil
