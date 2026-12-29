@@ -449,7 +449,8 @@ struct MapPage<Head: View, Content: View>: View {
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         if isSheet { Color.clear.frame(height: 24) } else { handle(stops) }
-                        head(shows).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.bottom, 14)
+                        // Never squeezed, however large the text is
+                        head(shows).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.bottom, 14)
                     }
                     .contentShape(.rect)
                     .highPriorityGesture(drag(stops), isEnabled: !isSheet)
@@ -482,6 +483,8 @@ struct MapPage<Head: View, Content: View>: View {
                 .frame(height: max(size, 60), alignment: .top)
                 // A little longer than the screen, so there's no gap when it's pulled past the top
                 .background { sheetShape.fill(Color.sheet).padding(.bottom, -60).shadow(color: .black.opacity(0.16), radius: 14, y: -6).ignoresSafeArea(edges: .bottom) }
+                // Everything on the card moves as one
+                .geometryGroup()
                 .modifier(CardPlace(pull: pull, stops: stops, height: height, size: size))
                 // The card is taller than the room for it, and stands on the bottom
                 .frame(height: area.size.height, alignment: .bottom)
