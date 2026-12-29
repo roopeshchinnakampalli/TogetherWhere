@@ -49,7 +49,7 @@ struct TripsView: View {
             case .join: JoinView { path = [.trip($0)] }.asSheet()
             }
         }
-        .onChange(of: store.pendingCode, initial: true) { if store.pendingCode != nil { sheet = .join } }
+        .onChange(of: store.pendingCode, initial: true) { openInvite() }
         #if DEBUG
         .onAppear {
             // "-screen people" and so on, for checking one screen at a time with "-demo"
@@ -59,7 +59,7 @@ struct TripsView: View {
             case "join": sheet = .join
             case "account": path = [.account]
             case "people": path = [.trip("demo"), .people("demo")]
-            case "settle", "pay", "upi": path = [.trip("demo"), .settle("demo")]
+            case "settle", "pay", "upi", "payask", "paywait", "paydeclined": path = [.trip("demo"), .settle("demo")]
             case "allset": path = [.trip("lake")]
             case "picked": path = [.trip("lake"), .part("lake", .places)]
             case "square": path = [.trip("lake"), .part("lake", .costs)]
@@ -76,6 +76,17 @@ struct TripsView: View {
             }
         }
         #endif
+    }
+
+    /// An invite link opens over the trips. Anything open over another page has to close first.
+    private func openInvite() {
+        guard store.pendingCode != nil, sheet != .join else { return }
+        guard !path.isEmpty else { sheet = .join; return }
+        path = []
+        Task {
+            try? await Task.sleep(for: .seconds(0.7))
+            if store.pendingCode != nil { sheet = .join }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -294,6 +305,8 @@ struct JoinView: View {
     @State private var found: TripPreview?
     @State private var looking = false
     @State private var wrong: String?
+    /// The code couldn't be checked, so it may still be right
+    @State private var failed = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -301,7 +314,7 @@ struct JoinView: View {
             PanelPage {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Got a code?").heading()
-                    Text("Type the 6 characters your friend sent you.").foregroundStyle(Color.muted)
+                    Text("Type or paste the 6 characters your friend sent you.").foregroundStyle(Color.muted)
                 }
                 CodeBoxes(code: code)
                     .overlay {
@@ -328,13 +341,14 @@ struct JoinView: View {
                     ProgressView().frame(maxWidth: .infinity)
                 } else if let wrong {
                     Text(wrong).font(.headline).foregroundStyle(Color.danger)
+                    if failed { BigButton(title: "Try again", look: .tint) { Task { await look() } } }
                 }
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
         }
         .overlay(alignment: .top) { SheetNotice() }
         .onAppear {
-            if let pending = store.pendingCode { code = pending; store.pendingCode = nil } else { typing = true }
+            if store.pendingCode == nil { typing = true }
             #if DEBUG
             if UserDefaults.standard.string(forKey: "screen") == "join" {
                 (code, typing) = ("SPRNG7", false)
@@ -342,6 +356,8 @@ struct JoinView: View {
             }
             #endif
         }
+        // Also when a second link is tapped while this is open
+        .onChange(of: store.pendingCode, initial: true) { if let pending = store.pendingCode { (code, typing) = (pending, false); store.pendingCode = nil } }
         .task(id: code) { await look() }
     }
 
@@ -349,7 +365,7 @@ struct JoinView: View {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-demo") { return }
         #endif
-        (found, wrong) = (nil, nil)
+        (found, wrong, failed) = (nil, nil, false)
         guard code.count == 6 else { return }
         looking = true
         defer { looking = false }
@@ -359,7 +375,7 @@ struct JoinView: View {
             found = trip
             if trip == nil { wrong = "That code doesn't match a trip. Check it with your friend." } else { typing = false }
         } catch {
-            if !Task.isCancelled { wrong = store.explain(error) }
+            if !Task.isCancelled { (wrong, failed) = (store.explain(error), true) }
         }
     }
 
@@ -458,26 +474,29 @@ struct AccountView: View {
             }
             PanelRow(title: "Sign out") { store.signOut() }.padding(.horizontal, 18).panel()
             PanelRow(title: "Delete account", color: .danger) { deleting = true }.padding(.horizontal, 18).panel()
-            Link(destination: URL(string: "https://www.togetherwhere.com/privacy")!) {
-                HStack {
-                    Text("Privacy policy").font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                    Spacer()
-                    Image(systemName: "arrow.up.right").font(.footnote.weight(.bold)).foregroundStyle(Color.muted).accessibilityHidden(true)
-                }
-                .frame(minHeight: 54).contentShape(.rect)
+            VStack(spacing: 0) {
+                webLink("Help", "help")
+                Divider()
+                webLink("Privacy policy", "privacy")
             }
             .padding(.horizontal, 18).panel()
             Text("Map data from Natural Earth, drawn with MapLibre. Place names from GeoNames (CC BY 4.0).").font(.footnote).foregroundStyle(Color.muted)
         }
         .pageName("Your account")
-        .alert("Delete your account?", isPresented: $deleting) {
-            Button("Delete account", role: .destructive) { store.deleteAccount() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your name, votes, free days, private bookings and payment names are deleted right away and can't be brought back. Costs you're part of and things you shared stay, under \"Former member\", so your friends' sums still add up.")
-        }
+        .deletesAccount(asking: $deleting)
         .onChange(of: store.name, initial: true) { name = store.name }
         .onChange(of: store.pay, initial: true) { (venmo, paypal, upi) = (store.pay.venmo ?? "", store.pay.paypal ?? "", store.pay.upi ?? "") }
+    }
+
+    private func webLink(_ title: String, _ page: String) -> some View {
+        Link(destination: URL(string: "https://www.togetherwhere.com/\(page)")!) {
+            HStack {
+                Text(title).font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                Spacer()
+                Image(systemName: "arrow.up.right").font(.footnote.weight(.bold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+            }
+            .frame(minHeight: 54).contentShape(.rect)
+        }
     }
 
     private func payField(_ title: String, _ hint: String, _ text: Binding<String>) -> some View {

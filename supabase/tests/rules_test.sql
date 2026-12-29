@@ -84,8 +84,17 @@ select public.leave_trip(pg_temp.id('trip'));
 select pg_temp.ok((select count(*) = 0 from public.trips), 'you lose access once you leave');
 select pg_temp.act(1);
 select pg_temp.ok((select net_cents = -6250 from public.trip_balances(pg_temp.id('trip')) where name = 'Mia'), 'someone who left still owes their share');
-insert into public.payments (trip_id, from_member, to_member, amount_cents, recorded_by)
-  select pg_temp.id('trip'), from_member, to_member, amount_cents, pg_temp.id('ana') from public.trip_settlements(pg_temp.id('trip'));
+do $$
+begin
+  -- Each friend who is owed something says they got it
+  for i in 1..3 loop
+    perform pg_temp.act(i);
+    insert into public.payments (trip_id, from_member, to_member, amount_cents, recorded_by)
+      select pg_temp.id('trip'), from_member, to_member, amount_cents, to_member from public.trip_settlements(pg_temp.id('trip'))
+      where to_member = (select id from public.trip_members where user_id = auth.uid());
+  end loop;
+  perform pg_temp.act(1);
+end $$;
 select pg_temp.ok((select bool_and(net_cents = 0) from public.trip_balances(pg_temp.id('trip')))
   and (select count(*) = 0 from public.trip_settlements(pg_temp.id('trip'))), 'the suggested payments make everyone square');
 

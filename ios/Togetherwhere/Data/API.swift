@@ -106,11 +106,17 @@ enum API {
         try await client.rpc("add_cost", params: params).execute()
     }
 
-    static func addPayment(_ trip: String, _ payment: Settlement, recordedBy: String) async throws {
-        try await insert("payments", [
+    static func answerPayment(_ id: String, arrived: Bool) async throws {
+        try await client.rpc("answer_payment", params: ["p_payment": AnyJSON.string(id), "p_arrived": .bool(arrived)]).execute()
+    }
+
+    static func addPayment(_ trip: String, _ payment: Settlement, recordedBy: String, cash: Bool) async throws {
+        var row: [String: AnyJSON] = [
             "trip_id": .string(trip), "from_member": .string(payment.from), "to_member": .string(payment.to),
             "amount_cents": .integer(payment.amountCents), "recorded_by": .string(recordedBy),
-        ])
+        ]
+        if cash { row["cash"] = .bool(true) }
+        try await insert("payments", row)
     }
 
     // MARK: People
@@ -168,9 +174,19 @@ enum API {
 
     static func report(_ userId: String, trip: String, reason: String) async throws {
         try await insert("reports", ["reported_id": .string(userId), "trip_id": .string(trip), "reason": .string(reason)])
+        await alertUs()
     }
 
-    static func deleteAccount() async throws {
+    /// Emails us about new reports. The report itself is already saved, so a failure here is not the person's problem.
+    static func alertUs() async { try? await client.functions.invoke("report-alert") }
+
+    /// The code is from a fresh Sign in with Apple. It ends our access there first, because that needs the account.
+    /// Apple wants the account deleted even if that part fails.
+    static func deleteAccount(appleCode: String?) async throws {
+        if let appleCode {
+            do { try await client.functions.invoke("revoke-apple", options: FunctionInvokeOptions(body: ["code": appleCode])) }
+            catch { print("Apple wasn't told: \(error)") }
+        }
         try await client.rpc("delete_my_account").execute()
         try? await client.auth.signOut(scope: .local)
     }

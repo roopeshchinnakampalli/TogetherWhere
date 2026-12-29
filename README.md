@@ -10,6 +10,7 @@ An iPhone and Android app that helps a group of friends plan a trip: invite ever
 - `supabase/spots`: the places people can search for, and the script that makes the list
 - `map`: the script that makes the world map inside both apps, and the map's style
 - `website`: togetherwhere.com, as plain web pages. `vercel.json` says how it's served
+- `api`: a small step on togetherwhere.com that forwards mail sent to support@togetherwhere.com
 - `ios`: the iPhone app (SwiftUI, iOS 26 and later)
 - `android`: the Android app (Kotlin and Jetpack Compose, Android 9 and later)
 

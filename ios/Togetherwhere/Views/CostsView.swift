@@ -21,6 +21,13 @@ struct CostsView: View {
                 Spacer(minLength: 8)
                 if !trip.costs.isEmpty || !trip.payments.isEmpty { SmallButton(title: "Settle up", action: settle) }
             }
+            let waiting = trip.payments.filter { $0.state == .waiting }
+            if waiting.contains(where: { trip.mayConfirm(me, to: $0.to) }) {
+                Button(action: settle) { Label("A friend says you've been paid. Did it arrive?", systemImage: "questionmark.circle").font(.callout.weight(.semibold)).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect) }
+                    .buttonStyle(.plain).foregroundStyle(Color.onTint)
+            } else if waiting.contains(where: { $0.from == me.id }) {
+                Label("Your payment is waiting to be confirmed", systemImage: "clock").font(.callout).foregroundStyle(Color.muted)
+            }
             if trip.costs.isEmpty {
                 Text("Add the first thing someone paid for. Everyone's share is worked out for you.").foregroundStyle(Color.muted)
                 BigButton(title: "Add a cost", action: add)
@@ -209,6 +216,7 @@ struct AddCostView: View {
     }
 }
 
+/// What people owe each other. A payment counts once the person who was owed confirms it.
 struct SettleView: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
@@ -219,21 +227,54 @@ struct SettleView: View {
 
     var body: some View {
         let friends = Friends(trip, me: store.userId)
-        let sums = store.sums[trip.id] ?? TripSums()
+        let owed = (store.sums[trip.id] ?? TripSums()).settlements
         if let me = trip.me(store.userId) {
-            let mine = sums.settlements.filter { $0.from == me.id }, others = sums.settlements.filter { $0.from != me.id }
+            let mine = owed.filter { $0.from == me.id }
+            let toMe = owed.filter { $0.from != me.id && trip.mayConfirm(me, to: $0.to) }
+            let others = owed.filter { !mine.contains($0) && !toMe.contains($0) }
+            let waiting = trip.payments.filter { $0.state == .waiting }.sorted { $0.createdAt > $1.createdAt }
+            let asking = waiting.filter { trip.mayConfirm(me, to: $0.to) }, waitingForOthers = waiting.filter { !trip.mayConfirm(me, to: $0.to) }
+            let done = trip.payments.filter { $0.state == .confirmed }.sorted { $0.createdAt > $1.createdAt }
             List {
-                ForEach(mine, id: \.self) { payment in
-                    Section { yours(payment, friends[payment.from], friends[payment.to], me) } footer: { if let note = note(payment) { Text(note) } }
+                ForEach(asking) { payment in
+                    Section { ask(payment, friends[payment.from], friends[payment.to]) } footer: { if !payment.cash { Text("Check \(isRupees ? "your UPI app" : "your Venmo, PayPal") or bank first.") } }
                         .listRowBackground(Color.cell)
                 }
-                if !others.isEmpty {
-                    Section(mine.isEmpty ? "To settle" : "Still to settle") {
-                        ForEach(others, id: \.self) { payment in row(payment, friends[payment.from], friends[payment.to], me) }
+                ForEach(mine, id: \.self) { payment in
+                    Section { yours(payment, friends[payment.from], friends[payment.to], me) } footer: { Text(note(payment, friends[payment.to])) }
+                        .listRowBackground(Color.cell)
+                }
+                if !waitingForOthers.isEmpty {
+                    Section {
+                        ForEach(waitingForOthers) { waits($0, friends, me) }
+                    } header: { Text("Waiting to be confirmed") } footer: {
+                        if waitingForOthers.contains(where: { $0.from == me.id }) { Text("Your balance changes once it's confirmed.") }
                     }
                     .listRowBackground(Color.cell)
                 }
-                if others.contains(where: { $0.to == me.id }), !store.pay.works(for: trip.currency) {
+                if !toMe.isEmpty {
+                    Section("Owed to you") {
+                        ForEach(toMe, id: \.self) { payment in
+                            row(friends[payment.from], friends[payment.to], payment.amountCents, "\(friends[payment.from].name) pays \(friends[payment.to].isMe ? "you" : friends[payment.to].name)") {
+                                Menu {
+                                    Button("In cash", systemImage: "banknote") { store.markPaid(trip, payment, me, cash: true) }
+                                    Button("Another way", systemImage: "checkmark") { store.markPaid(trip, payment, me) }
+                                } label: { Text("Mark received").fontWeight(.semibold).foregroundStyle(Color.onTint).frame(minHeight: 44).contentShape(.rect) }
+                                .buttonStyle(.borderless).accessibilityLabel("Mark \(money(payment.amountCents, trip.currency)) from \(friends[payment.from].name) as received")
+                            }
+                        }
+                    }
+                    .listRowBackground(Color.cell)
+                }
+                if !others.isEmpty {
+                    Section("Between your friends") {
+                        ForEach(others, id: \.self) { payment in
+                            row(friends[payment.from], friends[payment.to], payment.amountCents, "\(friends[payment.from].name) pays \(friends[payment.to].name)") {}
+                        }
+                    }
+                    .listRowBackground(Color.cell)
+                }
+                if !toMe.isEmpty, !store.pay.works(for: trip.currency) {
                     Section {
                         Button(action: account) {
                             HStack {
@@ -250,11 +291,31 @@ struct SettleView: View {
                     }
                     .listRowBackground(Color.cell)
                 }
-                if !trip.payments.isEmpty { Section("Paid") { paid(friends, me) }.listRowBackground(Color.cell) }
+                if owed.isEmpty, waiting.isEmpty, !done.isEmpty {
+                    Section {
+                        VStack(spacing: 10) {
+                            Image(systemName: "checkmark.circle").font(.system(size: 46)).foregroundStyle(Color.onTint).accessibilityHidden(true)
+                            Text("You're all settled up").font(.title2.bold()).multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                    }
+                    .listRowBackground(Color.cell)
+                }
+                if !done.isEmpty {
+                    Section("Paid") {
+                        ForEach(done) { payment in
+                            let to = friends[payment.to]
+                            row(friends[payment.from], to, payment.amountCents, "\(friends[payment.from].name) paid \(to.isMe ? "you" : to.name)\(payment.cash ? " in cash" : "")") {
+                                if trip.mayConfirm(me, to: payment.to) { rowButton("Undo") { store.undoPayment(trip, payment) } }
+                            }
+                        }
+                    }
+                    .listRowBackground(Color.cell)
+                }
             }
             .listPage("Settle up").navigationBarTitleDisplayMode(.large)
             .overlay {
-                if sums.settlements.isEmpty, trip.payments.isEmpty {
+                if owed.isEmpty, waiting.isEmpty, done.isEmpty {
                     ContentUnavailableView("All settled up", systemImage: "checkmark.circle", description: Text("Nobody owes anybody anything."))
                 }
             }
@@ -263,39 +324,90 @@ struct SettleView: View {
 
     private var isRupees: Bool { trip.currency == Currency.rupees.rawValue }
 
-    private func note(_ payment: Settlement) -> String? {
+    private func note(_ payment: Settlement, _ to: Friend) -> String {
         let pay = trip.member(payment.to)?.pay
-        if isRupees { return pay?.upi == nil ? nil : "Paste the UPI ID in Google Pay, PhonePe or any other UPI app, and check the name before you pay." }
-        guard let pay, pay.works(for: trip.currency) else { return "Pay however you like, then mark it paid. Togetherwhere never moves money." }
-        return "\(pay.venmo != nil ? "Venmo" : "PayPal") opens with the amount filled in. You check it and send it there."
+        let confirm = "\(to.name) confirms it before your balance changes."
+        if isRupees, pay?.upi != nil { return "Paste the UPI ID in Google Pay, PhonePe or any other UPI app, and check the name before you pay. \(confirm)" }
+        guard let pay, pay.works(for: trip.currency) else { return "Pay however you like, then say so here. \(confirm)" }
+        return "\(pay.venmo != nil ? "Venmo" : "PayPal") opens with the amount filled in. \(confirm)"
+    }
+
+    private func pair(_ from: Friend, _ to: Friend) -> some View {
+        HStack(spacing: -8) { Avatar(friend: from, size: 40, ring: .cell); Avatar(friend: to, size: 40, ring: .cell) }.accessibilityHidden(true)
+    }
+
+    private func top(_ from: Friend, _ to: Friend, _ words: String, _ cents: Int) -> some View {
+        VStack(spacing: 0) {
+            pair(from, to)
+            Text(words).foregroundStyle(Color.muted).multilineTextAlignment(.center).padding(.top, 10)
+            Text(money(cents, trip.currency)).font(.system(size: 40, weight: .bold)).tracking(-1).lineLimit(1).minimumScaleFactor(0.5)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func rowButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(.borderless).fontWeight(.semibold).foregroundStyle(Color.onTint).frame(minHeight: 44)
+    }
+
+    /// A friend says they paid you
+    private func ask(_ payment: Payment, _ from: Friend, _ to: Friend) -> some View {
+        VStack(spacing: 0) {
+            top(from, to, (to.isMe ? "\(from.name) says you've been paid" : "\(from.name) says they paid \(to.name)") + (payment.cash ? " in cash" : ""), payment.amountCents)
+            BigButton(title: to.isMe ? "I got it" : "\(to.name) got it") { store.answerPayment(trip, payment, arrived: true) }.padding(.top, 14)
+            Button { store.answerPayment(trip, payment, arrived: false) } label: { Text(to.isMe ? "I haven't received it" : "It didn't arrive").frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect) }
+                .buttonStyle(.plain).font(.headline).foregroundStyle(Color.onTint)
+        }
+        .frame(maxWidth: .infinity).padding(.top, 10)
+        .buttonStyle(.borderless)
+    }
+
+    @ViewBuilder private func waits(_ payment: Payment, _ friends: Friends, _ me: Member) -> some View {
+        let to = friends[payment.to]
+        if payment.from == me.id {
+            VStack(alignment: .leading, spacing: 4) {
+                row(friends[payment.from], to, payment.amountCents, payment.cash ? "Cash, waiting for \(to.name) to confirm" : "Waiting for \(to.name) to confirm") {}
+                Divider()
+                HStack {
+                    rowButton("Take it back") { store.undoPayment(trip, payment) }
+                    Spacer()
+                    ShareLink(item: "\(to.name), I paid you \(money(payment.amountCents, trip.currency)) \(payment.cash ? "in cash " : "")for \"\(trip.name)\". Can you confirm it in Togetherwhere, under Settle up?") {
+                        Text("Remind \(to.name)").frame(minHeight: 44)
+                    }
+                    .buttonStyle(.borderless).fontWeight(.semibold).foregroundStyle(Color.onTint)
+                }
+            }
+        } else {
+            row(friends[payment.from], to, payment.amountCents, "\(friends[payment.from].name) paid \(to.name)\(payment.cash ? " in cash" : "")") {}
+        }
     }
 
     /// Something you owe, with the ways to pay it
     private func yours(_ payment: Settlement, _ from: Friend, _ to: Friend, _ me: Member) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: -8) { Avatar(friend: from, size: 40, ring: .cell); Avatar(friend: to, size: 40, ring: .cell) }.accessibilityHidden(true)
-            Text("You pay \(to.name)").foregroundStyle(Color.muted).padding(.top, 10)
-            Text(money(payment.amountCents, trip.currency)).font(.system(size: 40, weight: .bold)).tracking(-1).lineLimit(1).minimumScaleFactor(0.5)
+            top(from, to, "You pay \(to.name)", payment.amountCents)
+            if trip.payments.contains(where: { $0.state == .declined && $0.from == payment.from && $0.to == payment.to }) {
+                Label("\(to.name) hasn't received your payment yet. Check that it went through, then mark it paid again.", systemImage: "exclamationmark.circle")
+                    .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12).background(Color.field, in: .rect(cornerRadius: 16)).padding(.top, 12)
+            }
             VStack(spacing: 0) { ways(payment, trip.member(payment.to)?.pay ?? PayNames(), me) }.padding(.top, 14)
         }
         .frame(maxWidth: .infinity).padding(.top, 10)
         .buttonStyle(.borderless)
     }
 
-    private func row(_ payment: Settlement, _ from: Friend, _ to: Friend, _ me: Member) -> some View {
+    private func row(_ from: Friend, _ to: Friend, _ cents: Int, _ words: String, @ViewBuilder button: () -> some View) -> some View {
         // The button goes under the words when the phone's text is large
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 13))
         return layout {
-            HStack(spacing: -8) { Avatar(friend: from, size: 40, ring: .cell); Avatar(friend: to, size: 40, ring: .cell) }.accessibilityHidden(true)
+            pair(from, to)
             VStack(alignment: .leading, spacing: 1) {
-                Text(money(payment.amountCents, trip.currency)).font(.body.weight(.semibold))
-                Text("\(from.name) pays \(to.isMe ? "you" : to.name)").font(.subheadline).foregroundStyle(Color.muted)
+                Text(money(cents, trip.currency)).font(.body.weight(.semibold))
+                Text(words).font(.subheadline).foregroundStyle(Color.muted)
             }
+            .accessibilityElement(children: .combine)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if to.isMe || me.role == "organizer" {
-                Button("Mark paid") { store.markPaid(trip, payment, me) }.buttonStyle(.borderless).fontWeight(.semibold).foregroundStyle(Color.onTint).frame(minHeight: 44)
-                    .accessibilityLabel("Mark \(from.name) to \(to.name) as paid")
-            }
+            button()
         }
         .padding(.vertical, 3)
     }
@@ -317,30 +429,22 @@ struct SettleView: View {
             BigButton(title: "Pay with PayPal", icon: "arrow.up.right") { openURL(paypal) }
         }
         let hasWay = upi != nil || venmo != nil || paypal != nil
-        if hasWay {
-            HStack(spacing: 0) {
-                if venmo != nil, let paypal { Button { openURL(paypal) } label: { Text("Use PayPal").frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect) } }
-                Button { store.markPaid(trip, payment, me) } label: { Text("Mark paid").frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect) }
-            }
-            .buttonStyle(.plain).font(.headline).foregroundStyle(Color.onTint)
-        } else {
-            BigButton(title: "Mark paid") { store.markPaid(trip, payment, me) }.padding(.bottom, 10)
+        if !hasWay { BigButton(title: "I've paid") { store.markPaid(trip, payment, me) } }
+        if venmo != nil, let paypal { link("Use PayPal instead") { openURL(paypal) } }
+        // Side by side while they fit
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) { said(payment, me, hasWay: hasWay) }
+            VStack(spacing: 0) { said(payment, me, hasWay: hasWay) }
         }
     }
 
-    private func paid(_ friends: Friends, _ me: Member) -> some View {
-        ForEach(trip.payments.sorted { $0.createdAt > $1.createdAt }) { payment in
-            let to = friends[payment.to]
-            HStack {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(money(payment.amountCents, trip.currency)).font(.body.weight(.semibold))
-                    Text("\(friends[payment.from].name) to \(to.isMe ? "you" : to.name)").font(.subheadline).foregroundStyle(Color.muted)
-                }
-                Spacer()
-                if me.role == "organizer" || [payment.from, payment.to, payment.recordedBy].contains(me.id) {
-                    Button("Undo") { store.undoPayment(trip, payment) }.buttonStyle(.borderless).foregroundStyle(Color.onTint).frame(minHeight: 44)
-                }
-            }
-        }
+    @ViewBuilder private func said(_ payment: Settlement, _ me: Member, hasWay: Bool) -> some View {
+        link("Paid in cash") { store.markPaid(trip, payment, me, cash: true) }
+        if hasWay { link("I've paid") { store.markPaid(trip, payment, me) } }
+    }
+
+    private func link(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).lineLimit(1).fixedSize().frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect) }
+            .buttonStyle(.plain).font(.headline).foregroundStyle(Color.onTint)
     }
 }

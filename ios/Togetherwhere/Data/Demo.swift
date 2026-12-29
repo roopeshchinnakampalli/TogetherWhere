@@ -41,6 +41,24 @@ enum Demo {
             sums["demo"]?.settlements = [Settlement(from: "you", to: "maya", amountCents: 1800 * scale), Settlement(from: "dev", to: "you", amountCents: 950 * scale), Settlement(from: "mia", to: "sofia", amountCents: 420 * scale)]
             if screen == "upi" { trip.currency = "INR" }
         }
+        // Payments that wait for an answer: yours to Maya, Dev's to you, and one Maya didn't get
+        if ["payask", "paywait", "paydeclined"].contains(screen) {
+            let mine = Settlement(from: "you", to: "maya", amountCents: 1800), friends = Settlement(from: "mia", to: "sofia", amountCents: 420)
+            func payment(_ from: String, _ to: String, _ cents: Int, _ state: Payment.State, cash: Bool = false) -> Payment {
+                Payment(id: from + to, from: from, to: to, amountCents: cents, recordedBy: from, createdAt: "1", state: state, cash: cash)
+            }
+            switch screen {
+            case "payask":
+                trip.payments = [payment("dev", "you", 3300, .waiting), payment("maya", "you", 1200, .confirmed, cash: true)]
+                sums["demo"]?.settlements = [Settlement(from: "sofia", to: "you", amountCents: 1400), friends]
+            case "paywait":
+                trip.payments = [payment("you", "maya", 1800, .waiting)]
+                sums["demo"]?.settlements = [friends]
+            default:
+                trip.payments = [payment("you", "maya", 1800, .declined)]
+                sums["demo"]?.settlements = [mine, friends]
+            }
+        }
         trips = [trip, lake]
         return (user, name, trips, sums)
     }

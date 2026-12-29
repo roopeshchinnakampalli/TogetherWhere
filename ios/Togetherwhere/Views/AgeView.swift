@@ -93,15 +93,12 @@ private struct TooYoungView: View {
                     BigButton(title: "Change my answer", action: change)
                 }
                 Button("Delete my account") { deleting = true }.font(.headline).foregroundStyle(Color.danger).frame(minHeight: 48)
-                Text("Deleting removes your name and everything you added.").font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center)
+                Text("Costs you shared with friends stay, without your name.").font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center)
             }
             .frame(maxWidth: 620).padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity)
         }
         .background(Color.page)
-        .alert("Delete your account?", isPresented: $deleting) {
-            Button("Delete", role: .destructive) { store.deleteAccount() }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("This can't be undone.") }
+        .deletesAccount(asking: $deleting)
     }
 }
 

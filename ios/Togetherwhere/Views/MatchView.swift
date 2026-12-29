@@ -328,6 +328,7 @@ private struct MatchesPage: View {
     let me: Member
     let again: (() -> Void)?
     let done: () -> Void
+    @State private var removing: Place?
 
     var body: some View {
         let ideas = trip.newestIdeas
@@ -349,6 +350,10 @@ private struct MatchesPage: View {
                 BigButton(title: "Go to the vote", action: done)
             }
         }
+        .alert("Take \(removing?.name ?? "") out of the vote?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { place in
+            Button("Take it out", role: .destructive) { store.deletePlace(trip, place) }
+            Button("Cancel", role: .cancel) {}
+        } message: { place in Text(place.removeNote) }
     }
 
     private func pin(_ idea: PlaceIdea) -> MapPin? {
@@ -384,7 +389,7 @@ private struct MatchesPage: View {
             HStack(spacing: 10) {
                 if let place = trip.places.first(where: { $0.id == idea.placeId }) {
                     let mine = me.role == "organizer" || place.suggestedBy == me.id
-                    SmallButton(title: "In the vote", look: .hot) { store.deletePlace(trip, place) }
+                    SmallButton(title: "In the vote", look: .hot) { removing = place }
                         .disabled(!mine).accessibilityHint(mine ? "Takes it out of the vote" : "")
                 } else {
                     SmallButton(title: "Add to vote") { store.addIdeas(trip, [idea]) }.accessibilityLabel("Add \(idea.name) to the vote")

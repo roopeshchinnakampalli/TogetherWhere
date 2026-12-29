@@ -100,7 +100,7 @@ final class Store {
 
     private func checkRange() { phoneSaysUnder = range.flatMap { (home ?? .other).tooYoung(from: $0.from, to: $0.to) } }
 
-    func deleteAccount() { work { try await API.deleteAccount() } }
+    func deleteAccount(appleCode: String?) { work { try await API.deleteAccount(appleCode: appleCode) } }
 
     // MARK: Loading
 
@@ -240,13 +240,22 @@ final class Store {
     }
 
     func deleteCost(_ trip: Trip, _ cost: Cost) { change(trip) { _ in } save: { try await API.delete("costs", cost.id) } }
-    func undoPayment(_ trip: Trip, _ payment: Payment) { change(trip) { _ in } save: { try await API.delete("payments", payment.id) } }
+    func undoPayment(_ trip: Trip, _ payment: Payment) { change(trip) { $0.payments.removeAll { $0.id == payment.id } } save: { try await API.delete("payments", payment.id) } }
 
-    func markPaid(_ trip: Trip, _ payment: Settlement, _ me: Member) {
+    /// The person who was owed says whether the money arrived
+    func answerPayment(_ trip: Trip, _ payment: Payment, arrived: Bool) {
+        change(trip) { trip in
+            guard let i = trip.payments.firstIndex(where: { $0.id == payment.id }) else { return }
+            trip.payments[i].state = arrived ? .confirmed : .declined
+        } save: { try await API.answerPayment(payment.id, arrived: arrived) }
+    }
+
+    /// Waits for the other person when you paid, and counts at once when you're the one who got the money
+    func markPaid(_ trip: Trip, _ payment: Settlement, _ me: Member, cash: Bool = false) {
         // What's owed goes from the list at once, so a second tap can't record it twice
         guard let i = sums[trip.id]?.settlements.firstIndex(of: payment) else { return }
         if !isDemo { sums[trip.id]?.settlements.remove(at: i) }
-        change(trip) { _ in } save: { try await API.addPayment(trip.id, payment, recordedBy: me.id) }
+        change(trip) { _ in } save: { try await API.addPayment(trip.id, payment, recordedBy: me.id, cash: cash) }
     }
 
     // MARK: People
@@ -311,6 +320,9 @@ final class Store {
         if text.contains("invalid_code") { return "That code doesn't match a trip. Check it with your friend." }
         if text.contains("trip_full") { return "That trip is full. Trips hold up to 50 people." }
         if text.contains("too_many_places") { return "This trip already has 50 places. Remove one first." }
+        if text.contains("already_settled") { return "That's already marked paid, or the costs just changed." }
+        if text.contains("not_your_payment") { return "Only the person who was paid can confirm it." }
+        if text.contains("already_answered") { return "That payment was already answered." }
         if text.contains("answer_first") { return "Say what you're in the mood for first." }
         if text.contains("matchmaker_paused") { return "Matching is taking a break. Try again tomorrow." }
         if text.contains("already_searching") { return "Someone else just started a search. It's on its way." }

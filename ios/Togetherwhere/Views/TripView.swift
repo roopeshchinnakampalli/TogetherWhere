@@ -157,7 +157,7 @@ struct TripView: View {
         }
         return Stop(icon: "receipt", done: trip.costsSet,
                     title: trip.costsSet ? "All settled up" : mine == 0 ? "You're all square" : "\(trip.balanceWords(mine)) \(money(abs(mine), trip.currency))",
-                    note: trip.costsSet || count == 0 ? "Nobody owes anybody" : "\(plural(count, "payment")) \(count == 1 ? "settles" : "settle") it all",
+                    note: trip.costsSet ? "Nobody owes anybody" : count == 0 ? "Waiting for a payment to be confirmed" : "\(plural(count, "payment")) \(count == 1 ? "settles" : "settle") it all",
                     action: .go("Settle up", { path.append(.settle(trip.id)) }), open: open)
     }
 }
@@ -165,7 +165,7 @@ struct TripView: View {
 // MARK: Wording
 
 extension Trip {
-    var invite: String { "Join my trip \"\(name)\" on Togetherwhere. Get the app, tap \"I have an invite code\" and enter \(inviteCode)." }
+    var invite: String { "Join my trip \"\(name)\" on Togetherwhere: \(InviteCode.link(inviteCode))" }
 
     func organizerName(_ friends: Friends) -> String { organizer.map { friends[$0.id].name } ?? "The organizer" }
 

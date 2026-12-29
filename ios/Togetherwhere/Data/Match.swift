@@ -191,7 +191,10 @@ extension API {
     }
 
     static func addIdea(_ id: String) async throws { try await client.rpc("add_place_idea", params: ["p_idea": id]).execute() }
-    static func reportSuggestion(_ id: String) async throws { try await client.rpc("report_suggestion", params: ["p_id": id]).execute() }
+    static func reportSuggestion(_ id: String) async throws {
+        try await client.rpc("report_suggestion", params: ["p_id": id]).execute()
+        await alertUs()
+    }
     static func addActivity(_ trip: String, _ name: String) async throws { try await client.rpc("add_activity", params: ["p_trip": trip, "p_name": name]).execute() }
 
     static func setJoined(_ trip: String, _ activity: String, _ member: String, _ on: Bool) async throws {

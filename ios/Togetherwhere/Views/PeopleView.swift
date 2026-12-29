@@ -13,10 +13,13 @@ struct PeopleView: View {
         PanelPage {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Invite friends").heading()
-                Text("Send this code for \(trip.name).").foregroundStyle(Color.muted)
+                Text("Send a link to \(trip.name). Friends can also type this code in the app.").foregroundStyle(Color.muted)
             }
             CodeBoxes(code: trip.inviteCode)
-                .contextMenu { Button("Copy code", systemImage: "doc.on.doc") { UIPasteboard.general.string = trip.inviteCode } }
+                .contextMenu {
+                    Button("Copy code", systemImage: "doc.on.doc") { UIPasteboard.general.string = trip.inviteCode; store.notice = "Code copied" }
+                    Button("Copy link", systemImage: "link") { UIPasteboard.general.url = InviteCode.link(trip.inviteCode); store.notice = "Link copied" }
+                }
             ShareLink(item: trip.invite) { BigLabel(title: "Share invite", icon: "square.and.arrow.up") }.pill(.go)
             VStack(alignment: .leading, spacing: 4) {
                 Text(friends.here.count == 1 ? "Just you so far" : "\(friends.here.count) people").font(.title3.bold())

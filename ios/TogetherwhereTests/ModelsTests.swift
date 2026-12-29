@@ -33,6 +33,18 @@ final class ModelsTests: XCTestCase {
         XCTAssertNil(Home.india.tooYoung(from: 18, to: nil))
     }
 
+    func testInvites() throws {
+        XCTAssertEqual(InviteCode.link("ABC234").absoluteString, "https://www.togetherwhere.com/join/ABC234")
+        for link in ["https://www.togetherwhere.com/join/ABC234", "https://togetherwhere.com/join/abc234?from=text", "togetherwhere://join/ABC234"] {
+            XCTAssertEqual(InviteCode.find(in: try XCTUnwrap(URL(string: link))), "ABC234", link)
+        }
+        for link in ["https://www.togetherwhere.com/help", "https://www.togetherwhere.com/join", "https://example.com/join/ABC234", "togetherwhere://join/ABC", "togetherwhere://other/ABC234"] {
+            XCTAssertNil(InviteCode.find(in: try XCTUnwrap(URL(string: link))), link)
+        }
+        XCTAssertEqual(InviteCode.clean(" abc-234 "), "ABC234")
+        XCTAssertEqual(InviteCode.clean("Join my trip \"Lake\" on Togetherwhere: https://www.togetherwhere.com/join/ABC234"), "ABC234")
+    }
+
     func testDays() {
         XCTAssertEqual(Day.adding(3, to: "2027-04-29"), "2027-05-02")
         XCTAssertEqual(Day.string(Day.date("2028-02-29")), "2028-02-29")
@@ -109,6 +121,28 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(trip.waitingFor(me).map(\.name), ["Maya", "Dev", "Sofia", "Mia"])
         trip.startDate = "2027-04-15"
         XCTAssertEqual(trip.waitingFor(me), [], "the dates are set")
+    }
+
+    func testAPaymentCountsOnceConfirmed() throws {
+        func read(_ more: String) throws -> Payment.State {
+            let row = #"{"id":"p","from_member":"a","to_member":"b","amount_cents":5,"recorded_by":"a","created_at":"1""# + more + "}"
+            return try JSONDecoder().decode(Payment.self, from: Data(row.utf8)).state
+        }
+        XCTAssertEqual(try read(#","confirmed_at":null,"declined_at":null"#), .waiting)
+        XCTAssertEqual(try read(#","confirmed_at":"2","declined_at":null"#), .confirmed)
+        XCTAssertEqual(try read(#","confirmed_at":null,"declined_at":"2""#), .declined)
+        XCTAssertEqual(try read(#","confirmed_at":null,"cash":true"#), .waiting)
+        XCTAssertEqual(try read(""), .confirmed, "an older database counts every payment")
+
+        var lake = try XCTUnwrap(Demo.everything.2)[1]
+        XCTAssertTrue(lake.costsSet)
+        lake.payments[0].state = .waiting
+        XCTAssertFalse(lake.costsSet, "still owed until it's confirmed")
+        let you = try XCTUnwrap(lake.member("you")), maya = try XCTUnwrap(lake.member("maya"))
+        XCTAssertTrue(lake.mayConfirm(maya, to: "maya"))
+        XCTAssertFalse(lake.mayConfirm(you, to: "maya"), "the organizer can't answer for a friend")
+        lake.everyone[1].leftAt = "2"
+        XCTAssertTrue(lake.mayConfirm(you, to: "maya"), "unless that friend left")
     }
 
     func testATripCountsWhatIsSet() throws {
