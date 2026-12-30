@@ -61,7 +61,7 @@ struct TripsView: View {
         .onGeometryChange(for: Bool.self) { $0.isWide } action: { wide = $0 }
         .sheet(item: $sheet) { which in
             switch which {
-            case .create: TripForm(trip: nil) { path = [.trip($0), .people($0)] }.asSheet()
+            case .create: TripForm(trip: nil) { path = [.trip($0)] }.asSheet()
             case .join: JoinView { path = [.trip($0)] }.asSheet()
             }
         }
@@ -71,7 +71,7 @@ struct TripsView: View {
             // "-screen people" and so on, for checking one screen at a time with "-demo"
             switch UserDefaults.standard.string(forKey: "screen") {
             case nil, "trips", "tripsdrawn", "first", "age", "ageindia", "young": break
-            case "create": sheet = .create
+            case "create", "ready": sheet = .create
             case "join": sheet = .join
             case "account", "look": path = [.account]
             case "people": path = [.trip("demo"), .people("demo")]
@@ -200,6 +200,8 @@ struct TripForm: View {
     @State private var cover = Cover.beach
     @State private var nights = 3
     @FocusState private var typing: Bool
+    /// The new trip, once it is made: the sheet then shows its invite
+    @State private var made: String?
 
     init(trip: Trip?, done: @escaping (String) -> Void = { _ in }) {
         self.trip = trip
@@ -212,8 +214,17 @@ struct TripForm: View {
     }
 
     var body: some View {
+        if let made, let trip = store.trip(made) {
+            // Closing it any way, by the button or a swipe, goes to the trip
+            TripReady(trip: trip) { dismiss() }.onDisappear { done(made) }
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        NavigationStack {
+        return NavigationStack {
             List {
                 // The trip as it will look, taking shape while you type and pick
                 Section {
@@ -291,6 +302,7 @@ struct TripForm: View {
         // A new trip starts with its name, so the keyboard is ready
         .onAppear {
             #if DEBUG
+            if UserDefaults.standard.string(forKey: "screen") == "ready" { made = "demo" }
             if ProcessInfo.processInfo.arguments.contains("-demo") { return }
             #endif
             if trip == nil { typing = true }
@@ -310,8 +322,59 @@ struct TripForm: View {
         if let trip {
             store.editTrip(trip, name: clean, cover: cover.rawValue, nights: nights) { dismiss() }
         } else {
-            store.createTrip(name: clean, cover: cover.rawValue, nights: nights, currency: store.usualCurrency) { id in dismiss(); done(id) }
+            store.createTrip(name: clean, cover: cover.rawValue, nights: nights, currency: store.usualCurrency) { id in typing = false; made = id }
         }
+    }
+}
+
+/// Right after a trip is made, one screen with one job: send the invite. It also says what comes next.
+struct TripReady: View {
+    let trip: Trip
+    let close: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Picture(cover: .of(trip.cover)).frame(height: 230)
+                    .overlay { LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: UnitPoint(x: 0.5, y: 0.35), endPoint: .bottom) }
+                    .overlay(alignment: .bottomLeading) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("Your trip is ready").font(.subheadline.weight(.semibold)).opacity(0.9)
+                            Text(trip.name).font(.system(.largeTitle, weight: .bold)).tracking(-0.6).lineLimit(2).minimumScaleFactor(0.7)
+                        }
+                        .foregroundStyle(.white).padding(.horizontal, 24).padding(.bottom, 18)
+                        .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                    }
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("First, bring your friends in").font(.title3.bold())
+                        Text("Send them this code. They join with it and you plan together.").font(.subheadline).foregroundStyle(Color.muted)
+                    }
+                    CodeBoxes(code: trip.inviteCode)
+                    ShareLink(item: trip.invite) { BigLabel(title: "Share invite", icon: "square.and.arrow.up") }.pill(.go)
+                    Text("THEN, TOGETHER").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).padding(.top, 10).accessibilityAddTraits(.isHeader)
+                    step(1, "Pick dates", "that work for everyone")
+                    step(2, "Pick a place", "by voting")
+                    step(3, "Plan and split", "things to do and costs")
+                    Button(action: close) { Text("Go to the trip").font(.headline).foregroundStyle(Color.onTint).frame(maxWidth: .infinity, minHeight: 50).contentShape(.rect) }
+                        .buttonStyle(.plain).padding(.top, 8)
+                }
+                .foregroundStyle(Color.ink)
+                .frame(maxWidth: 620, alignment: .leading).frame(maxWidth: .infinity)
+                .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 24)
+            }
+        }
+        .ignoresSafeArea(edges: .top)
+        .background(Color.sheet)
+        .presentationBackground(Color.sheet)
+    }
+
+    private func step(_ number: Int, _ title: String, _ rest: String) -> some View {
+        HStack(spacing: 12) {
+            Text("\(number)").font(.subheadline.bold()).foregroundStyle(Color.onTint).frame(width: 30, height: 30).background(Color.tint, in: .circle)
+            Text("\(Text(title).fontWeight(.semibold)) \(Text(rest).foregroundStyle(Color.muted))").font(.callout)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

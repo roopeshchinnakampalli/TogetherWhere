@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The trip at a glance: a map with the places, and a card you can pull. Half open it has the next step, all the way up every stop.
+/// The trip at a glance: a map with the places, and a card you can pull. Until a place is picked the card opens full, as one list of everything to plan.
+/// After that it opens half, with the next step, and all the way up it has every stop.
 struct TripView: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
@@ -21,7 +22,9 @@ struct TripView: View {
             let next = stops.first { !$0.done }
             // Only on a day with something booked
             let plan = DayPlan(store.shown(trip, trip.bookings), now: now)
-            MapPage(pins: pins, zoom: trip.place == nil ? 4.1 : 4.8, tap: { _ in path.append(.part(trip.id, .places)) }, unfolds: true) { height in
+            // Nothing is hidden while the trip is still being planned: the map has little to show until there's a place
+            let planning = trip.place == nil && plan == nil
+            MapPage(pins: pins, zoom: trip.place == nil ? 4.1 : 4.8, tap: { _ in path.append(.part(trip.id, .places)) }, street: street, unfolds: !planning, opens: planning ? .full : .half) { height in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(trip.name).font(.system(.title, weight: .bold)).tracking(-0.6).lineLimit(2).accessibilityAddTraits(.isHeader)
                     Text(plan.map { soon($0, lowered: height == .low) } ?? summary(next, done: done, of: stops.count, lowered: height == .low))
@@ -29,11 +32,16 @@ struct TripView: View {
                 }
             } content: { height in
                 if let plan { TravelDay(plan: plan, friends: friends, now: now) { path.append(.tool(trip.id, .bookings)) } }
-                // On a travel day the rest waits until the card is pulled all the way up
-                if plan == nil || height == .full {
+                if planning {
+                    Planner(trip: trip, stops: stops, friends: friends, people: { path.append(.people(trip.id)) }) { tool in
+                        // Chat goes straight to the group once its link is there
+                        if tool != .chat { path.append(.tool(trip.id, tool)) } else if let link = trip.chatUrl.flatMap(URL.init) { openURL(link) } else { chatting = true }
+                    }
+                } else if plan == nil || height == .full {
+                    // On a travel day the rest waits until the card is pulled all the way up
                     ToolTiles(trip: trip) { if $0 == .chat { chatting = true } else { path.append(.tool(trip.id, $0)) } }.transition(.takesOver)
                 }
-                if plan != nil, height != .full {
+                if planning || (plan != nil && height != .full) {
                     EmptyView()
                 } else if height == .full {
                     Trail(stops: stops, friends: friends, invite: trip.invite).transition(.takesOver)
@@ -94,6 +102,14 @@ struct TripView: View {
         let ranked = store.visiblePlaces(trip).sorted { $0.votes.count > $1.votes.count }
         let lead = ranked.count > 1 && ranked[0].votes.count == ranked[1].votes.count ? nil : ranked.first.flatMap { $0.votes.isEmpty ? nil : $0 }
         return ranked.reversed().compactMap { named($0.pin(in: trip, number: $0.votes.isEmpty ? nil : $0.votes.count, size: $0 == lead ? 70 : 58, lead: $0 == lead)) }
+    }
+
+    /// The same pins on Apple Maps, which needs a connection. Without one the page shows our own map, which is in the app.
+    private var street: StreetPlan? {
+        guard Connection.shared.isOnline else { return nil }
+        return StreetPlan(pins: pins.map {
+            StreetPin(id: $0.id, name: $0.name, lat: $0.lat, lon: $0.lon, cover: $0.cover, icons: ["mappin"], hearts: $0.number ?? 0, lead: $0.lead, named: true)
+        })
     }
 
     private func named(_ pin: MapPin?) -> MapPin? {
@@ -293,6 +309,86 @@ private struct Trail: View {
         .multilineTextAlignment(.leading).frame(minHeight: 46).contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityValue(stop.done ? "Done" : "")
+    }
+}
+
+/// A trip that is still being planned, as one list in two groups like the iPhone's Settings: what to decide, then what the group shares
+private struct Planner: View {
+    @Environment(Store.self) private var store
+    let trip: Trip
+    let stops: [Stop]
+    let friends: Friends
+    let people: () -> Void
+    let tool: (Tool) -> Void
+
+    var body: some View {
+        // Inviting is with the group's things, so the plan starts at the dates
+        let plan = stops.filter { $0.icon != "person.2.fill" }
+        let next = plan.first { !$0.done }?.id
+        let needed = store.shown(trip, trip.packing).count { $0.broughtBy == nil }
+        VStack(alignment: .leading, spacing: 0) {
+            group("Plan the trip") {
+                ForEach(Array(plan.enumerated()), id: \.element.id) { i, stop in
+                    if i > 0 { Divider().padding(.leading, 62) }
+                    row(stop.done ? "checkmark" : stop.icon, stop.title, (stop.id == next ? "Next: " : "") + clean(stop.note), mark: stop.done ? .done : stop.id == next ? .next : .plain, action: stop.open) {
+                        StopExtra(stop: stop, friends: friends)
+                    }
+                    .accessibilityValue(stop.done ? "Done" : "")
+                }
+            }
+            group("For the group") {
+                row("person.2.fill", "People", trip.peopleSet ? "\(friends.here.count) people in" : "Just you so far. Invite friends", action: people) {
+                    // Your own picture too, even while it's just you
+                    Avatars(friends: friends.here, size: 30, most: 4, ring: .panel)
+                }
+                Divider().padding(.leading, 62)
+                row("ellipsis.bubble", "Group chat", trip.chatUrl == nil ? "Add your WhatsApp or other group" : "Open the group") { tool(.chat) } extra: { EmptyView() }
+                Divider().padding(.leading, 62)
+                row("photo", "Photos", trip.photos.isEmpty ? "Share album links" : plural(trip.photos.count, "album")) { tool(.photos) } extra: { EmptyView() }
+                Divider().padding(.leading, 62)
+                row("airplane", "Bookings", trip.bookings.isEmpty ? "Flights, stays and cars" : plural(store.shown(trip, trip.bookings).count, "booking")) { tool(.bookings) } extra: { EmptyView() }
+                Divider().padding(.leading, 62)
+                row("backpack", "Packing", needed > 0 ? "\(needed) still needed" : "Who brings what") { tool(.packing) } extra: { EmptyView() }
+            }
+        }
+    }
+
+    private enum Mark { case plain, next, done }
+
+    private func clean(_ note: String) -> String {
+        let note = note.hasSuffix(".") ? String(note.dropLast()) : note
+        return note.isEmpty ? note : note.prefix(1).lowercased() + note.dropFirst()
+    }
+
+    private func group(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title.uppercased()).font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).padding(.leading, 6).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) { rows() }.padding(.horizontal, 14).panel(22)
+        }
+        .padding(.top, 14)
+    }
+
+    private func row(_ icon: String, _ title: String, _ note: String, mark: Mark = .plain, action: @escaping () -> Void, @ViewBuilder extra: () -> some View) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 16, weight: mark == .done ? .bold : .semibold))
+                    .foregroundStyle(mark == .done ? Color.onTrail : mark == .next ? .onGo : .onTint)
+                    .frame(width: 36, height: 36)
+                    .background(mark == .done ? Color.trail : mark == .next ? .go : .tint, in: .rect(cornerRadius: 11))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.headline)
+                    if !note.isEmpty { Text(note.prefix(1).uppercased() + note.dropFirst()).font(.subheadline).foregroundStyle(Color.muted) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                extra()
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+            }
+            .multilineTextAlignment(.leading).frame(minHeight: 58).contentShape(.rect)
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.plain)
     }
 }
 

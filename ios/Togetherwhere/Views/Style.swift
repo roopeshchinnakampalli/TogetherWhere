@@ -419,10 +419,13 @@ struct MapPage<Head: View, Content: View>: View {
     var street: StreetPlan?
     /// True when the content is longer once the card is all the way up
     var unfolds = false
+    /// How tall the card is when the page opens
+    var opens = CardHeight.half
     /// Stays in view at every height
     @ViewBuilder let head: (CardHeight) -> Head
     @ViewBuilder let content: (CardHeight) -> Content
     @State private var height = CardHeight.half
+    @State private var opened = false
     @State private var headTall: CGFloat = 90
     /// The lowered card has other words, so it can be taller or shorter. Kept apart, or the heights would change under the finger.
     @State private var lowTall: CGFloat?
@@ -549,6 +552,7 @@ struct MapPage<Head: View, Content: View>: View {
         .sensoryFeedback(.selection, trigger: height)
         // A tapped pin is shown on the map, so the card leaves room for it
         .onChange(of: street?.focus) { if street?.focus != nil, height != .half { settle(.half) } }
+        .onAppear { if !opened { (opened, height) = (true, opens) } }
         #if DEBUG
         .onAppear {
             switch UserDefaults.standard.string(forKey: "card") { case "low": height = .low; case "full": height = .full; default: break }
