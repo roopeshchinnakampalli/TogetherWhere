@@ -212,6 +212,7 @@ struct TripForm: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Cover").font(.headline)
+                    ScrollViewReader { row in
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
                             ForEach(Cover.allCases) { option in
@@ -224,10 +225,14 @@ struct TripForm: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(option == cover ? .isSelected : [])
+                                .id(option)
                             }
                         }
                     }
                     .scrollIndicators(.hidden).contentMargins(.horizontal, 14, for: .scrollContent).padding(.horizontal, -20)
+                    // The chosen one may be off to the right when a trip is edited
+                    .onAppear { row.scrollTo(cover, anchor: .center) }
+                    }
                 }
                 HStack {
                     Text("Nights").font(.headline)
@@ -250,7 +255,7 @@ struct TripForm: View {
                     }
                     .frame(minHeight: 48)
                     Text(!open ? "This can't change once costs are added, because amounts aren't converted."
-                         : trip == nil ? "Chosen from where you live. Tap to change it." : "You can change this until the first cost is added.")
+                         : picked == nil ? "Chosen from where you live. Tap to change it." : "You can change this until the first cost is added.")
                         .font(.subheadline).foregroundStyle(Color.muted)
                 }
                 BigButton(title: trip == nil ? "Create trip" : "Save changes", busy: store.busy, action: save)
@@ -326,10 +331,10 @@ struct JoinView: View {
                 CodeBoxes(code: code)
                     .overlay {
                         // The real text field sits invisibly on top of the boxes. It has no title, because the title would show in gray over the empty boxes.
-                        TextField("", text: $code).accessibilityLabel("Invite code")
+                        // Cleaned as it's set: doing that afterwards lost letters typed quickly in lowercase
+                        TextField("", text: Binding { code } set: { code = InviteCode.clean($0) }).accessibilityLabel("Invite code")
                             .textInputAutocapitalization(.characters).autocorrectionDisabled().focused($typing)
                             .foregroundStyle(.clear).tint(.clear).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
-                            .onChange(of: code) { code = InviteCode.clean(code) }
                     }
                 if let found {
                     VStack(alignment: .leading, spacing: 0) {
