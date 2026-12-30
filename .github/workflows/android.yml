@@ -45,6 +45,8 @@ jobs:
         working-directory: android/shots
         run: |
           git init -q -b android-screens
+          # Pictures are not a website: no Vercel preview for this branch
+          echo '{ "git": { "deploymentEnabled": { "claude/*": false, "*-screens": false } } }' > vercel.json
           git add .
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Screens from ${{ github.sha }}"
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" android-screens
