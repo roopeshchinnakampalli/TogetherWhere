@@ -56,6 +56,8 @@ jobs:
       - name: Pictures of each screen, with the sample trip
         run: |
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/Togetherwhere.app
+          # The same clock, signal and battery on every picture
+          xcrun simctl status_bar "$SIM" override --time 9:41 --cellularMode active --cellularBars 4 --wifiBars 3 --batteryState charged --batteryLevel 100 || true
           mkdir -p shots
           for look in light dark; do
           xcrun simctl ui "$SIM" appearance "$look"
