@@ -20,12 +20,15 @@ struct TripsView: View {
             }
             NavigationStack(path: $path) {
                 content
+                    // Beside the buttons, but not one of them: anything in the bar without glass makes Apple's map put a frosted band under the bar
+                    .overlay(alignment: .topLeading) {
+                        Text("Trips").font(.largeTitle.bold()).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .padding(.leading, 16).alignmentGuide(.top) { $0[.bottom] + 12 }
+                            .allowsHitTesting(false)
+                    }
                     .pageName("Trips")
                     .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Text("Trips").font(.largeTitle.bold()).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
-                        }
-                        .sharedBackgroundVisibility(.hidden)
                         // Your own picture and color, like the account button in Apple's apps. A plain person until your name has loaded.
                         if store.name.isEmpty {
                             ToolbarItem(placement: .topBarTrailing) { Button("Your account", systemImage: "person") { path = [.account] } }
@@ -34,7 +37,6 @@ struct TripsView: View {
                                 Button { path = [.account] } label: { Avatar(friend: store.me, size: 40) }
                                     .buttonStyle(.plain).accessibilityLabel("Your account")
                             }
-                            .sharedBackgroundVisibility(.hidden)
                         }
                         ToolbarSpacer(.fixed, placement: .topBarTrailing)
                         ToolbarItem(placement: .topBarTrailing) {

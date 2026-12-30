@@ -66,6 +66,15 @@ struct StreetMap: View {
     @State private var camera = MapCameraPosition.automatic
 
     var body: some View {
+        GeometryReader { area in
+            map.onAppear { camera = place(area.size) }
+                .onChange(of: Seen(plan)) { withAnimation(.easeInOut(duration: 0.5)) { camera = place(area.size) } }
+                // The page and its card get their sizes a moment after the map appears. A map the person has moved stays where it is.
+                .onChange(of: [area.size.width, area.size.height, bottom]) { if !camera.positionedByUser { camera = place(area.size) } }
+        }
+    }
+
+    private var map: some View {
         Map(position: $camera, interactionModes: [.pan, .zoom]) {
             if let drive = plan.drive {
                 MapPolyline(drive.line).stroke(Color.go, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
@@ -82,10 +91,11 @@ struct StreetMap: View {
         }
         .mapStyle(.standard(pointsOfInterest: .including([.airport, .beach, .nationalPark, .park])))
         .mapControlVisibility(.hidden)
-        // Apple's name and "Legal" stay in view above the card, and pins are kept clear of it. A pin stands above its spot.
-        .safeAreaPadding(EdgeInsets(top: top + 44, leading: left + 34, bottom: bottom + 30, trailing: right + 34))
-        .onAppear { camera = place }
-        .onChange(of: Seen(plan)) { withAnimation(.easeInOut(duration: 0.5)) { camera = place } }
+        // Only the card is kept clear this way: Apple's name and "Legal" then stay in view above it. The map takes no taps where
+        // it's padded, so the room under the page's title is left by where the map looks instead (see place).
+        .safeAreaPadding(.bottom, bottom + 8)
+        // The card slides to its new height. The map hears of it at once, or it would show a gap while it follows.
+        .animation(nil, value: bottom)
     }
 
     /// What moves the map: other spots or another tapped pin, but not a new heart
@@ -95,17 +105,33 @@ struct StreetMap: View {
         init(_ plan: StreetPlan) { (spots, focus) = (plan.pins.flatMap { [$0.lat, $0.lon] } + [plan.lat, plan.lon].compactMap(\.self), plan.focus) }
     }
 
-    private var place: MapCameraPosition {
-        if let pin = plan.pins.first(where: { $0.id == plan.focus }) { return .region(MKCoordinateRegion(center: pin.spot, latitudinalMeters: 2600, longitudinalMeters: 2600)) }
-        if plan.pins.isEmpty {
-            guard let lat = plan.lat, let lon = plan.lon else { return .automatic }
-            return .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lon), latitudinalMeters: 24000, longitudinalMeters: 24000))
+    /// What has to be in view: the tapped pin and the streets around it, or every pin, or the place itself
+    private var wanted: MKMapRect? {
+        func around(_ spot: CLLocationCoordinate2D, meters: Double) -> MKMapRect {
+            let side = meters * MKMapPointsPerMeterAtLatitude(spot.latitude), middle = MKMapPoint(spot)
+            return MKMapRect(x: middle.x - side / 2, y: middle.y - side / 2, width: side, height: side)
         }
-        var all = plan.pins.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: MKMapPoint($1.spot), size: MKMapSize(width: 0, height: 0))) }
+        if let pin = plan.pins.first(where: { $0.id == plan.focus }) { return around(pin.spot, meters: 2600) }
+        if plan.pins.isEmpty {
+            guard let lat = plan.lat, let lon = plan.lon else { return nil }
+            return around(CLLocationCoordinate2D(latitude: lat, longitude: lon), meters: 24000)
+        }
+        let all = plan.pins.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: MKMapPoint($1.spot), size: MKMapSize(width: 0, height: 0))) }
         // One pin, or pins next to each other, still show the streets around them
         let least = 4000 * MKMapPointsPerMeterAtLatitude(plan.pins[0].lat)
-        all = all.insetBy(dx: -max((least - all.width) / 2, 0), dy: -max((least - all.height) / 2, 0))
-        return .rect(all)
+        return all.insetBy(dx: -max((least - all.width) / 2, 0), dy: -max((least - all.height) / 2, 0))
+    }
+
+    /// Where the map looks, so that what's wanted lies in the window between the page's title and the card, with room
+    /// for a whole pin above its spot. The map itself is as large as the screen.
+    private func place(_ size: CGSize) -> MapCameraPosition {
+        guard let wanted else { return .automatic }
+        let tall = size.height - bottom - 8
+        let window = CGRect(x: left + 34, y: top + 70, width: size.width - left - right - 68, height: tall - top - 70 - 30)
+        guard window.width > 40, window.height > 40 else { return .rect(wanted) }
+        // Map points for each point of the screen
+        let scale = max(wanted.width / window.width, wanted.height / window.height)
+        return .rect(MKMapRect(x: wanted.midX - window.midX * scale, y: wanted.midY - window.midY * scale, width: size.width * scale, height: tall * scale))
     }
 }
 
