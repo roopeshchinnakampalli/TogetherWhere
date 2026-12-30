@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The trip at a glance: a map with the places, and a card you can pull. Until a place is picked the card opens full, as one list of everything to plan.
-/// After that it opens half, with the next step, and all the way up it has every stop.
+/// The trip at a glance: a map with the places, and a card you can pull. The card is one list of everything to plan and share, the same at every stage.
+/// Until a place is picked it opens full; after that it opens half, over the map.
 struct TripView: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
@@ -18,8 +18,10 @@ struct TripView: View {
         let friends = Friends(trip, me: store.userId)
         if let me = trip.me(store.userId) {
             let stops = self.stops(store.sums[trip.id] ?? TripSums(), friends, me)
-            let done = stops.count { $0.done }
-            let next = stops.first { !$0.done }
+            // Inviting is with the group's things, so the steps start at the dates
+            let steps = stops.filter { $0.icon != "person.2.fill" }
+            let done = steps.count { $0.done }
+            let next = steps.first { !$0.done }
             // Only on a day with something booked
             let plan = DayPlan(store.shown(trip, trip.bookings), now: now)
             // Nothing is hidden while the trip is still being planned: the map has little to show until there's a place
@@ -27,36 +29,15 @@ struct TripView: View {
             MapPage(pins: pins, zoom: trip.place == nil ? 4.1 : 4.8, tap: { _ in path.append(.part(trip.id, .places)) }, street: street, unfolds: !planning, opens: planning ? .full : .half) { height in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(trip.name).font(.system(.title, weight: .bold)).tracking(-0.6).lineLimit(2).accessibilityAddTraits(.isHeader)
-                    Text(plan.map { soon($0, lowered: height == .low) } ?? summary(next, done: done, of: stops.count, lowered: height == .low))
+                    Text(plan.map { soon($0, lowered: height == .low) } ?? summary(next, done: done, of: steps.count, lowered: height == .low))
                         .foregroundStyle(Color.muted).id(height == .low).transition(.takesOver)
                 }
-            } content: { height in
+            } content: { _ in
                 if let plan { TravelDay(plan: plan, friends: friends, now: now) { path.append(.tool(trip.id, .bookings)) } }
-                if planning {
-                    Planner(trip: trip, stops: stops, friends: friends, people: { path.append(.people(trip.id)) }) { tool in
-                        // Chat goes straight to the group once its link is there
-                        if tool != .chat { path.append(.tool(trip.id, tool)) } else if let link = trip.chatUrl.flatMap(URL.init) { openURL(link) } else { chatting = true }
-                    }
-                } else if plan == nil || height == .full {
-                    // On a travel day the rest waits until the card is pulled all the way up
-                    ToolTiles(trip: trip) { if $0 == .chat { chatting = true } else { path.append(.tool(trip.id, $0)) } }.transition(.takesOver)
-                }
-                if planning || (plan != nil && height != .full) {
-                    EmptyView()
-                } else if height == .full {
-                    Trail(stops: stops, friends: friends, invite: trip.invite).transition(.takesOver)
-                } else if let next {
-                    NextStop(stop: next, friends: friends, invite: trip.invite).transition(.takesOver)
-                } else {
-                    HStack(spacing: 14) {
-                        Image(systemName: "flag.fill").font(.title2.weight(.semibold)).foregroundStyle(Color.trail).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Ready to go").font(.title3.bold())
-                            Text([trip.startDate.map { Day.range($0, nights: trip.nights) }, trip.place?.name].compactMap(\.self).joined(separator: ", ")).font(.subheadline).foregroundStyle(Color.muted)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(16).panel().transition(.takesOver)
+                // The same list at every stage: what's decided is checked, what's next is marked
+                Planner(trip: trip, stops: stops, friends: friends, people: { path.append(.people(trip.id)) }) { tool in
+                    // Chat goes straight to the group once its link is there
+                    if tool != .chat { path.append(.tool(trip.id, tool)) } else if let link = trip.chatUrl.flatMap(URL.init) { openURL(link) } else { chatting = true }
                 }
             }
             .toolbar {
@@ -121,7 +102,7 @@ struct TripView: View {
     /// Under the trip's name: how far along it is, or what's next when the card is lowered
     private func summary(_ next: Stop?, done: Int, of count: Int, lowered: Bool) -> String {
         if lowered { return next.map { "Next: \($0.next)" } ?? "Ready to go" }
-        return "\(trip.length), \(done == 0 ? "\(count) stops to go" : done == count ? "every stop done" : "\(done) of \(count) stops done")"
+        return "\(trip.length) · \(done == 0 ? "\(count) steps to go" : done == count ? "every step done" : "\(done) of \(count) steps done")"
     }
 
     /// The same on a travel day: the date, or the next booking when the card is lowered
@@ -226,9 +207,9 @@ extension Trip {
     }
 }
 
-// MARK: Trail
+// MARK: Steps
 
-/// One stop on the trail
+/// One step of the plan
 struct Stop: Identifiable {
     enum Extra { case none, people, pictures([Cover]) }
     enum Action { case none, invite, go(String, () -> Void) }
@@ -251,68 +232,7 @@ struct Stop: Identifiable {
     }
 }
 
-/// The stops in order on a straight line that ends at a flag. The first one left to do is opened up. It takes any number of stops.
-private struct Trail: View {
-    let stops: [Stop]
-    let friends: Friends
-    let invite: String
-
-    private let column: CGFloat = 46
-
-    var body: some View {
-        let next = stops.firstIndex { !$0.done }
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(stops.enumerated()), id: \.element.id) { i, stop in
-                Group {
-                    if i == next { NextStop(stop: stop, friends: friends, invite: invite) } else { Button(action: stop.open) { row(stop) }.buttonStyle(.plain) }
-                }
-                .padding(.leading, column + 14).padding(.vertical, 10)
-                .background(alignment: .topLeading) { line(i, stop, isNext: i == next) }
-            }
-            HStack(spacing: 14) {
-                Image(systemName: "flag.fill").font(.system(size: 22, weight: .semibold)).foregroundStyle(Color.trail).frame(width: column)
-                Text("Ready to go").font(.headline).foregroundStyle(next == nil ? Color.ink : .muted)
-            }
-            .padding(.top, 4)
-            .accessibilityHidden(next != nil)
-        }
-    }
-
-    /// The mark, with the line from the stop before and to the one after. It is orange once a stop is behind you.
-    private func line(_ i: Int, _ stop: Stop, isNext: Bool) -> some View {
-        VStack(spacing: 4) {
-            bar(i == 0 ? .clear : stops[i - 1].done ? .trail : .track)
-                .frame(maxHeight: isNext ? 18 : .infinity)
-            Image(systemName: stop.done ? "checkmark" : stop.icon).font(.system(size: isNext ? 19 : 16, weight: stop.done ? .bold : .semibold))
-                .foregroundStyle(stop.done ? Color.onTrail : isNext ? .onGo : .muted)
-                .frame(width: isNext ? column : 38, height: isNext ? column : 38)
-                .background(stop.done ? Color.trail : isNext ? .go : .panel, in: .circle)
-            bar(stop.done ? .trail : .track)
-        }
-        .frame(width: column)
-        .accessibilityHidden(true)
-    }
-
-    private func bar(_ color: Color) -> some View { Rectangle().fill(color).frame(width: 4) }
-
-    private func row(_ stop: Stop) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(stop.title).font(.headline)
-                if !stop.note.isEmpty { Text(stop.note.hasSuffix(".") ? String(stop.note.dropLast()) : stop.note).font(.subheadline).foregroundStyle(Color.muted) }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            StopExtra(stop: stop, friends: friends)
-            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color.muted)
-        }
-        .multilineTextAlignment(.leading).frame(minHeight: 46).contentShape(.rect)
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(stop.done ? "Done" : "")
-    }
-}
-
-/// A trip that is still being planned, as one list in two groups like the iPhone's Settings: what to decide, then what the group shares
+/// A trip as one list in two groups like the iPhone's Settings: what to decide, then what the group shares
 private struct Planner: View {
     @Environment(Store.self) private var store
     let trip: Trip
@@ -389,38 +309,6 @@ private struct Planner: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
-    }
-}
-
-/// The first stop left to do, with its button
-private struct NextStop: View {
-    let stop: Stop
-    let friends: Friends
-    let invite: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Button(action: stop.open) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(stop.title).font(.title3.bold())
-                        Text(stop.note).font(.subheadline).foregroundStyle(Color.muted)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    StopExtra(stop: stop, friends: friends)
-                }
-                .multilineTextAlignment(.leading).contentShape(.rect)
-                .accessibilityElement(children: .combine)
-            }
-            .buttonStyle(.plain)
-            switch stop.action {
-            case .none: EmptyView()
-            case .invite: ShareLink(item: invite) { BigLabel(title: "Share invite", icon: "square.and.arrow.up") }.pill(.go)
-            case .go(let title, let action): BigButton(title: title, action: action)
-            }
-        }
-        .padding(16).panel()
     }
 }
 
