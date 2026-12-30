@@ -82,7 +82,7 @@ struct PlacesView: View {
         let picks = iOrganize ? "You pick the final place." : "\(trip.organizerName(friends)) picks the final place."
         // The leader is drawn last, so it's on top
         let pins = ranked.reversed().compactMap { $0.pin(in: trip, number: $0.votes.isEmpty ? nil : $0.votes.count, size: $0 == lead ? 70 : 56, lead: $0 == lead) }
-        return MapPage(pins: pins, zoom: 4.1, street: .places(pins, around: 400_000)) { _ in
+        return MapPage(pins: pins, zoom: 4.1, street: .places(pins, around: 400_000), foot: iOrganize && !ranked.isEmpty ? AnyView(pickBar) : nil) { _ in
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Where to?").heading()
@@ -104,19 +104,16 @@ struct PlacesView: View {
             ForEach(ranked) { row($0) }
             if places.isEmpty { BigButton(title: "Suggest a place", action: suggest) }
         }
-        // Always in view for the one who decides, tie or not, so that nobody has to find it
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if iOrganize, !ranked.isEmpty {
-                VStack(spacing: 8) {
-                    Text("You\u{2019}re the organizer. Pick when the group has voted.").font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center)
-                    BigButton(title: "Pick the final place") { choosing = true }
-                }
-                .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8).frame(maxWidth: .infinity)
-                .background { Color.sheet.overlay(alignment: .top) { Divider().overlay(Color.line) }.ignoresSafeArea(edges: .bottom) }
-            }
-        }
         .sheet(isPresented: $choosing) {
             PickSheet(trip: trip, places: ranked, tied: tied) { store.setPlace(trip, $0) }.asSheet().presentationDetents([.medium, .large])
+        }
+    }
+
+    /// Always in view for the one who decides, tie or not, so that nobody has to find it
+    private var pickBar: some View {
+        VStack(spacing: 8) {
+            Text("You\u{2019}re the organizer. Pick when the group has voted.").font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center)
+            BigButton(title: "Pick the final place") { choosing = true }
         }
     }
 
