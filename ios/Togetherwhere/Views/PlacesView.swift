@@ -29,6 +29,7 @@ struct PlacesView: View {
     @State private var picking: Place?
     @State private var removing: Place?
     @State private var reopening = false
+    @State private var choosing = false
 
     private var iOrganize: Bool { me.role == "organizer" }
 
@@ -78,7 +79,7 @@ struct PlacesView: View {
         let ranked = places.enumerated().sorted { ($1.element.votes.count, $0.offset) < ($0.element.votes.count, $1.offset) }.map(\.element)
         let tied = ranked.count > 1 && ranked[0].votes.count == ranked[1].votes.count
         let lead = tied || ranked.first?.votes.isEmpty != false ? nil : ranked.first
-        let who = trip.organizerName(friends)
+        let picks = iOrganize ? "You pick the final place." : "\(trip.organizerName(friends)) picks the final place."
         // The leader is drawn last, so it's on top
         let pins = ranked.reversed().compactMap { $0.pin(in: trip, number: $0.votes.isEmpty ? nil : $0.votes.count, size: $0 == lead ? 70 : 56, lead: $0 == lead) }
         return MapPage(pins: pins, zoom: 4.1, street: .places(pins, around: 400_000)) { _ in
@@ -89,20 +90,33 @@ struct PlacesView: View {
                         if places.isEmpty {
                             Text("No places yet. Suggest the first one.")
                         } else if let lead {
-                            Text(iOrganize ? "\(lead.name) is ahead" : "\(lead.name) is ahead. \(who) picks the final place.")
+                            Text("\(lead.name) is ahead. \(picks)")
                         } else {
-                            Text(tied && ranked[0].votes.count > 0 ? "It's a tie. Vote for every place you like." : "Vote for every place you like.")
+                            Text(tied && ranked[0].votes.count > 0 ? "It\u{2019}s a tie. \(picks)" : "Vote for every place you like. \(picks)")
                         }
                     }
                     .font(.subheadline).foregroundStyle(Color.muted)
                 }
                 Spacer(minLength: 0)
-                if iOrganize, let lead { SmallButton(title: lead.name.count > 12 ? "Pick this" : "Pick \(lead.name)") { picking = lead } }
             }
         } content: { _ in
             MatchCard(trip: trip, friends: friends, me: me, status: store.sums[trip.id]?.match ?? MatchStatus()) { match($0) }
             ForEach(ranked) { row($0) }
             if places.isEmpty { BigButton(title: "Suggest a place", action: suggest) }
+        }
+        // Always in view for the one who decides, tie or not, so that nobody has to find it
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if iOrganize, !ranked.isEmpty {
+                VStack(spacing: 8) {
+                    Text("You\u{2019}re the organizer. Pick when the group has voted.").font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center)
+                    BigButton(title: "Pick the final place") { choosing = true }
+                }
+                .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8).frame(maxWidth: .infinity)
+                .background { Color.sheet.overlay(alignment: .top) { Divider().overlay(Color.line) }.ignoresSafeArea(edges: .bottom) }
+            }
+        }
+        .sheet(isPresented: $choosing) {
+            PickSheet(trip: trip, places: ranked, tied: tied) { store.setPlace(trip, $0) }.asSheet().presentationDetents([.medium, .large])
         }
     }
 
@@ -339,5 +353,47 @@ private struct SpotPage: View {
             if let plan = StreetPlan.places(pins, around: 300_000) { StreetMap(plan: plan) } else { WorldMap(pins: pins, zoom: 5.4) }
         }
         .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// The places in the vote, most votes first, for the organizer to end the vote with one of them
+private struct PickSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let trip: Trip
+    let places: [Place]
+    let tied: Bool
+    let pick: (Place) -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("This ends the vote for everyone. You can change it later.").font(.subheadline).foregroundStyle(Color.muted).padding(.bottom, 6)
+                    ForEach(places) { place in
+                        HStack(spacing: 12) {
+                            Thumb(cover: .of(place.cover ?? trip.cover), size: 48)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(place.name).font(.headline).lineLimit(2)
+                                Text(note(place)).font(.footnote).foregroundStyle(Color.muted)
+                            }
+                            Spacer(minLength: 0)
+                            Button { pick(place); dismiss() } label: { Text("Pick").font(.subheadline.weight(.semibold)).padding(.horizontal, 18).frame(minHeight: 44) }
+                                .pill(.go).accessibilityLabel("Pick \(place.name)")
+                        }
+                        .frame(minHeight: 72)
+                        if place != places.last { Divider().overlay(Color.line) }
+                    }
+                }
+                .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
+            }
+            .background(Color.sheet)
+            .navigationTitle("Pick the final place").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } } }
+        }
+    }
+
+    private func note(_ place: Place) -> String {
+        let votes = place.votes.isEmpty ? "No votes yet" : plural(place.votes.count, "vote")
+        return tied && place.votes.count == places.first?.votes.count && !place.votes.isEmpty ? "\(votes), tied" : votes
     }
 }
