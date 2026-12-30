@@ -61,7 +61,7 @@ struct TripsView: View {
         .onAppear {
             // "-screen people" and so on, for checking one screen at a time with "-demo"
             switch UserDefaults.standard.string(forKey: "screen") {
-            case nil, "trips", "first", "age", "ageindia", "young": break
+            case nil, "trips", "tripsreal", "first", "age", "ageindia", "young": break
             case "create": sheet = .create
             case "join": sheet = .join
             case "account": path = [.account]
@@ -73,7 +73,7 @@ struct TripsView: View {
             case "ideas", "idea": path = [.trip("lake"), .part("lake", .things)]
             case "things": path = [.trip("demo"), .part("demo", .things)]
             case "nophotos", "photos", "addphoto": path = [.trip("demo"), .tool("demo", .photos)]
-            case "bookings", "booking": path = [.trip("demo"), .tool("demo", .bookings)]
+            case "bookings", "booking", "house": path = [.trip("demo"), .tool("demo", .bookings)]
             case "packing": path = [.trip("demo"), .tool("demo", .packing)]
             case "dateset": path = [.trip("lake"), .part("lake", .dates)]
             case "dates", "remind": path = [.trip("demo"), .part("demo", .dates)]
@@ -98,7 +98,7 @@ struct TripsView: View {
 
     @ViewBuilder private var content: some View {
         if let trips = store.trips {
-            MapPage(pins: pins(trips), zoom: 4.1, tap: open) { _ in
+            MapPage(pins: pins(trips), zoom: 4.1, tap: open, street: realHome ? StreetPlan(pins: pins(trips).map { StreetPin(id: $0.id, name: $0.name, lat: $0.lat, lon: $0.lon, cover: $0.cover, icons: ["mappin"], lead: $0.lead, named: $0.cover != nil) }) : nil) { _ in
                 if trips.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Where to first?").heading()
@@ -124,6 +124,15 @@ struct TripsView: View {
         } else {
             LoadingView().background(Color.land)
         }
+    }
+
+    /// A trial of this page on Apple Maps, to compare with our own map
+    private var realHome: Bool {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "screen") == "tripsreal"
+        #else
+        false
+        #endif
     }
 
     private func open(_ pin: String) {

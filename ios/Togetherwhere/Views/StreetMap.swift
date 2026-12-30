@@ -1,0 +1,315 @@
+import MapKit
+import SwiftUI
+
+// Real streets, from Apple Maps, for a trip that has a place. The map of all trips and the vote keep our own drawn map.
+
+/// Something to show on the street map: a picture for an idea, symbols for bookings
+struct StreetPin: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let lat: Double
+    let lon: Double
+    var cover: Cover?
+    var icons: [String] = []
+    /// How many friends are in
+    var hearts = 0
+    /// In the color of the trail
+    var lead = false
+    /// Shows the name under the pin
+    var named = false
+
+    var spot: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
+}
+
+/// What the street map shows
+struct StreetPlan: Equatable {
+    var pins: [StreetPin] = []
+    /// The pin that was tapped: the map goes there
+    var focus: String?
+    /// Where to look while no pin has been found yet
+    var lat: Double?
+    var lon: Double?
+    var drive: Drive?
+}
+
+/// The way from one booking to another
+struct Drive: Equatable {
+    let line: MKPolyline
+    let leg: Leg
+
+    static func == (a: Drive, b: Drive) -> Bool { a.line === b.line }
+}
+
+/// How far something is by car
+struct Leg: Equatable {
+    let meters: Double
+    let seconds: Double
+
+    /// "1.7 mi", or kilometers where the phone uses them
+    var distance: String { Measurement(value: meters, unit: UnitLength.meters).formatted(.measurement(width: .abbreviated, usage: .road)) }
+    /// "1 hr, 45 min", to the nearest 5 minutes on a longer drive
+    var time: String {
+        let minutes = max(Int((seconds / 60).rounded()), 1), shown = minutes > 30 ? Int((Double(minutes) / 5).rounded()) * 5 : minutes
+        return Duration.seconds(shown * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+    }
+    var summary: String { "\(distance), \(time)" }
+}
+
+struct StreetMap: View {
+    let plan: StreetPlan
+    var top: CGFloat = 0
+    var bottom: CGFloat = 0
+    var left: CGFloat = 0
+    var right: CGFloat = 0
+    var tap: (String) -> Void = { _ in }
+    @State private var camera = MapCameraPosition.automatic
+
+    var body: some View {
+        Map(position: $camera, interactionModes: [.pan, .zoom]) {
+            if let drive = plan.drive {
+                MapPolyline(drive.line).stroke(Color.go, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            }
+            ForEach(plan.pins) { pin in
+                Annotation(pin.name, coordinate: pin.spot, anchor: .bottom) {
+                    Button { tap(pin.id) } label: { StreetPinPicture(pin: pin, big: pin.id == plan.focus) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(pin.hearts > 0 ? "\(pin.name), \(pin.hearts) in" : pin.name)
+                        .accessibilityAddTraits(pin.id == plan.focus ? .isSelected : [])
+                }
+                .annotationTitles(pin.named || pin.id == plan.focus ? .visible : .hidden)
+            }
+        }
+        .mapStyle(.standard(pointsOfInterest: .including([.airport, .beach, .nationalPark, .park])))
+        .mapControlVisibility(.hidden)
+        // Apple's name and "Legal" stay in view above the card, and pins are kept clear of it. A pin stands above its spot.
+        .safeAreaPadding(EdgeInsets(top: top + 44, leading: left + 34, bottom: bottom + 8, trailing: right + 34))
+        .onAppear { camera = place }
+        .onChange(of: Seen(plan)) { withAnimation(.easeInOut(duration: 0.5)) { camera = place } }
+    }
+
+    /// What moves the map: other spots or another tapped pin, but not a new heart
+    private struct Seen: Equatable {
+        let spots: [Double]
+        let focus: String?
+        init(_ plan: StreetPlan) { (spots, focus) = (plan.pins.flatMap { [$0.lat, $0.lon] } + [plan.lat, plan.lon].compactMap(\.self), plan.focus) }
+    }
+
+    private var place: MapCameraPosition {
+        if let pin = plan.pins.first(where: { $0.id == plan.focus }) { return .region(MKCoordinateRegion(center: pin.spot, latitudinalMeters: 2600, longitudinalMeters: 2600)) }
+        if plan.pins.isEmpty {
+            guard let lat = plan.lat, let lon = plan.lon else { return .automatic }
+            return .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lon), latitudinalMeters: 24000, longitudinalMeters: 24000))
+        }
+        var all = plan.pins.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: MKMapPoint($1.spot), size: MKMapSize(width: 0, height: 0))) }
+        // One pin, or pins next to each other, still show the streets around them
+        let least = 4000 * MKMapPointsPerMeterAtLatitude(plan.pins[0].lat)
+        all = all.insetBy(dx: -max((least - all.width) / 2, 0), dy: -max((least - all.height) / 2, 0))
+        return .rect(all)
+    }
+}
+
+/// What a pin on the street map looks like
+private struct StreetPinPicture: View {
+    let pin: StreetPin
+    let big: Bool
+    private static let onPin = Color(0xFFFFFF, 0x1C1C1E)
+
+    var body: some View {
+        let color = pin.lead ? Color.trail : Color.pin, size: CGFloat = big ? 66 : 48
+        VStack(spacing: -3) {
+            if let cover = pin.cover {
+                Picture(cover: cover).frame(width: size, height: size).clipShape(.circle)
+                    .overlay { Circle().strokeBorder(color, lineWidth: big ? 4 : 3.5) }
+                    .overlay(alignment: .topTrailing) {
+                        if pin.hearts > 0 {
+                            HStack(spacing: 2) {
+                                Image(systemName: "heart.fill").font(.system(size: 11)).foregroundStyle(Color.trail)
+                                Text("\(pin.hearts)").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.ink)
+                            }
+                            .padding(.horizontal, 6).frame(height: 24).background(Color.card, in: .capsule).offset(x: 10, y: -6)
+                        }
+                    }
+            } else {
+                HStack(spacing: 6) { ForEach(pin.icons, id: \.self) { Image(systemName: $0) } }
+                    .font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(Self.onPin)
+                    .padding(.horizontal, pin.icons.count > 1 ? 12 : 0).frame(minWidth: size, minHeight: size).background(color, in: .capsule)
+            }
+            Path { path in
+                path.move(to: .zero)
+                path.addLine(to: CGPoint(x: 22, y: 0))
+                path.addLine(to: CGPoint(x: 11, y: 14))
+            }
+            .fill(color).frame(width: 22, height: 14).zIndex(-1)
+        }
+        .compositingGroup().shadow(color: .black.opacity(0.25), radius: 4, y: 2)
+        .contentShape(.rect)
+    }
+}
+
+// MARK: Finding places
+
+/// Asks Apple Maps where things are. Nothing it answers is stored: it's asked again the next time the app runs.
+@MainActor @Observable final class PlaceFinder {
+    static let shared = PlaceFinder()
+
+    private(set) var items: [String: MKMapItem] = [:]
+    private(set) var legs: [String: Leg] = [:]
+    private(set) var drives: [String: Drive] = [:]
+    /// Asked, whatever the answer was. A question that failed for want of a connection can be asked again.
+    @ObservationIgnored private var asked: Set<String> = []
+
+    /// Finds the first result that will do
+    func find(_ key: String, _ words: String, near: CLLocation?, fits: (MKMapItem) -> Bool = { _ in true }) async {
+        guard !words.isEmpty, asked.insert(key).inserted else { return }
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = words
+        if let near { request.region = MKCoordinateRegion(center: near.coordinate, latitudinalMeters: 80000, longitudinalMeters: 80000) }
+        do {
+            if let item = try await MKLocalSearch(request: request).start().mapItems.first(where: fits) { items[key] = item }
+        } catch {
+            if (error as? MKError)?.code != .placemarkNotFound { asked.remove(key) }
+        }
+    }
+
+    /// How far it is by car
+    func measure(_ key: String, from: MKMapItem, to: MKMapItem) async {
+        guard asked.insert("leg:" + key).inserted else { return }
+        do {
+            let answer = try await directions(from, to).calculateETA()
+            legs[key] = Leg(meters: answer.distance, seconds: answer.expectedTravelTime)
+        } catch {
+            if (error as? MKError)?.code != .directionsNotFound { asked.remove("leg:" + key) }
+        }
+    }
+
+    func drive(_ key: String, from: MKMapItem, to: MKMapItem) async {
+        guard asked.insert(key).inserted else { return }
+        do {
+            if let route = try await directions(from, to).calculate().routes.first { drives[key] = Drive(line: route.polyline, leg: Leg(meters: route.distance, seconds: route.expectedTravelTime)) }
+        } catch {
+            if (error as? MKError)?.code != .directionsNotFound { asked.remove(key) }
+        }
+    }
+
+    func spot(_ key: String) -> CLLocationCoordinate2D? { items[key]?.location.coordinate }
+    func spot(of booking: Booking) -> CLLocationCoordinate2D? { booking.spotKey.flatMap { spot($0) } }
+
+    #if DEBUG
+    /// The sample trips have their places with them, so their pictures don't wait for Apple Maps
+    func useSamples() {
+        guard items["sample"] == nil else { return }
+        func item(_ name: String, _ lat: Double, _ lon: Double) -> MKMapItem {
+            let item = MKMapItem(location: CLLocation(latitude: lat, longitude: lon), address: nil)
+            item.name = name
+            return item
+        }
+        items = [
+            "sample": item("", 0, 0),
+            "idea:a1": item("Mirror Lake", 44.2869, -73.9799), "idea:a2": item("Cascade Mountain", 44.2187, -73.8604), "idea:a4": item("High Falls Gorge", 44.3483, -73.8775),
+            "at:saranac ave, lake placid, ny": item("Saranac Ave", 44.2876, -73.9925),
+            "at:s virginia dare trail, nags head, nc": item("S Virginia Dare Trail", 35.9571, -75.6241),
+            "at:norfolk international airport": item("Norfolk International Airport", 36.8946, -76.2012),
+        ]
+        legs = ["idea:a1": Leg(meters: 1300, seconds: 240), "idea:a2": Leg(meters: 21000, seconds: 1500), "idea:a4": Leg(meters: 14200, seconds: 1020)]
+        asked.formUnion(items.keys)
+        asked.formUnion(legs.keys.map { "leg:" + $0 })
+        var way = [(36.8946, -76.2012), (36.84, -76.19), (36.77, -76.23), (36.72, -76.24), (36.55, -76.18), (36.33, -75.95), (36.17, -75.87), (36.07, -75.74), (36.02, -75.67), (35.9571, -75.6241)]
+            .map { CLLocationCoordinate2D(latitude: $0.0, longitude: $0.1) }
+        let key = "way:at:norfolk international airport>at:s virginia dare trail, nags head, nc"
+        drives[key] = Drive(line: MKPolyline(coordinates: &way, count: way.count), leg: Leg(meters: 145_000, seconds: 6300))
+        asked.insert(key)
+    }
+    #endif
+
+    private func directions(_ from: MKMapItem, _ to: MKMapItem) -> MKDirections {
+        let request = MKDirections.Request()
+        (request.source, request.destination, request.transportType) = (from, to, .automobile)
+        return MKDirections(request: request)
+    }
+}
+
+extension MKMapItem {
+    /// Opens Maps with the way there
+    func showWay() { openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault]) }
+}
+
+extension Booking {
+    /// Names its address when Apple Maps is asked where it is. Bookings at the same address share it.
+    var spotKey: String? {
+        let clean = (address ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return clean.isEmpty ? nil : "at:" + clean
+    }
+}
+
+extension Place {
+    var center: CLLocation? { lat.flatMap { lat in lon.map { CLLocation(latitude: lat, longitude: $0) } } }
+}
+
+/// Turns an idea such as "Walk around Mirror Lake" into something Maps can find, and checks that the answer is that place
+enum IdeaSpot {
+    private static let doing: Set<String> = [
+        "a", "an", "and", "around", "along", "at", "bike", "boat", "browse", "by", "climb", "day", "drive", "eat", "enjoy", "explore", "for", "from", "go", "hike", "in", "kayak",
+        "of", "on", "paddle", "relax", "ride", "see", "ski", "stroll", "swim", "take", "the", "through", "to", "tour", "trip", "try", "up", "visit", "walk", "watch", "with",
+    ]
+    /// Words that many places share, so they prove nothing
+    private static let common: Set<String> = [
+        "beach", "cafe", "center", "falls", "garden", "gardens", "high", "historic", "island", "lake", "market", "mountain", "mt", "mount", "museum", "old", "park", "peak", "restaurant",
+        "river", "state", "town", "trail", "view", "village",
+    ]
+
+    private static func words(_ text: String) -> [String] {
+        text.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "'" && $0 != "’" }.map { $0.replacingOccurrences(of: "’", with: "'") }
+    }
+
+    /// The idea without what you do there: "Mirror Lake"
+    static func place(in idea: String) -> String {
+        idea.split(separator: " ").drop { doing.contains($0.lowercased()) }.joined(separator: " ")
+    }
+
+    /// True when both share a word that says which place it is: not what you do there, a word many places have, or the town
+    static func matches(_ idea: String, _ found: String, town: String) -> Bool {
+        let own = Set(words(idea)).subtracting(doing).subtracting(common).subtracting(words(town))
+        return !own.isDisjoint(with: words(found))
+    }
+}
+
+// MARK: Addresses
+
+/// Suggests addresses and places while someone types
+@MainActor @Observable final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
+    struct Suggestion: Identifiable, Hashable {
+        let title: String
+        let subtitle: String
+        var id: String { full }
+        var full: String { subtitle.isEmpty ? title : "\(title), \(subtitle)" }
+    }
+
+    private(set) var found: [Suggestion] = []
+    @ObservationIgnored private let completer = MKLocalSearchCompleter()
+
+    override init() {
+        super.init()
+        completer.delegate = self
+        completer.resultTypes = [.address, .pointOfInterest]
+    }
+
+    func look(_ text: String, near place: Place?) {
+        guard text.trimmingCharacters(in: .whitespaces).count > 2 else { return clear() }
+        if let lat = place?.lat, let lon = place?.lon {
+            completer.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lon), latitudinalMeters: 200_000, longitudinalMeters: 200_000)
+        }
+        completer.queryFragment = text
+    }
+
+    func clear() {
+        completer.cancel()
+        found = []
+    }
+
+    func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        var seen: Set<String> = []
+        found = completer.results.map { Suggestion(title: $0.title, subtitle: $0.subtitle) }.filter { seen.insert($0.id).inserted }.prefix(4).map(\.self)
+    }
+
+    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: any Error) { found = [] }
+}

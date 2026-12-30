@@ -1,3 +1,4 @@
+import MapKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -21,7 +22,8 @@ struct ToolView: View {
                 case .packing: PackingView(trip: trip, friends: friends, me: me)
                 }
             }
-            .navigationBarTitleDisplayMode(.large)
+            // Bookings is a map with its name on the card
+            .navigationBarTitleDisplayMode(tool == .bookings ? .inline : .large)
         }
     }
 }
@@ -498,13 +500,15 @@ extension Booking.Kind {
     var example: String { switch self { case .stay: "Cabin by the lake"; case .flight: "Flight there"; case .car: "Van from the airport"; case .other: "Concert tickets" } }
 }
 
+/// The bookings on a street map, with a card that lists them or shows the one that was tapped
 private struct BookingsView: View {
     @Environment(Store.self) private var store
     let trip: Trip
     let friends: Friends
     let me: Member
     @State private var editing: Booking?
-    @State private var reading: Booking?
+    @State private var open: String?
+    private let finder = PlaceFinder.shared
 
     private var blank: Booking {
         let start = trip.startDate ?? store.sums[trip.id]?.bestDates.first?.start ?? Day.string(.now)
@@ -513,32 +517,97 @@ private struct BookingsView: View {
 
     var body: some View {
         let bookings = store.shown(trip, trip.bookings).sorted { ($0.startDay, $0.startTime ?? "", $0.id) < ($1.startDay, $1.startTime ?? "", $1.id) }
-        List {
-            Section { ForEach(bookings) { row($0) } }.listRowBackground(Color.cell)
-        }
-        .listPage("Bookings")
-        .overlay {
-            if bookings.isEmpty {
-                ContentUnavailableView {
-                    Label("No bookings yet", systemImage: "airplane")
-                } description: {
-                    Text("Keep stays, flights and cars here, for everyone or just for you.")
-                } actions: {
-                    SmallButton(title: "Add booking") { editing = blank }
+        let booking = bookings.first { $0.id == open }
+        let way = way(bookings)
+        let drive = way.flatMap { finder.drives[$0.key] }
+        MapPage(pins: [], tap: { key in open = bookings.first { $0.spotKey == key }?.id ?? open }, street: plan(bookings, booking, drive)) { _ in
+            if let booking {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(booking.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        Text("\(booking.kind.label), \(booking.when)").foregroundStyle(Color.muted)
+                    }
+                    Spacer(minLength: 0)
+                    Button("Close", systemImage: "xmark") { open = nil }.labelStyle(.iconOnly).font(.body.weight(.bold)).foregroundStyle(Color.muted)
+                        .frame(width: 44, height: 44).background(Color.field, in: .circle)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Bookings").heading()
+                    Text(drive.flatMap { drive in way.map { "Drive to \($0.to.name): \(drive.leg.summary)" } } ?? "Stays, flights and cars, for everyone or just for you.").foregroundStyle(Color.muted)
+                }
+            }
+        } content: { _ in
+            if let booking {
+                detail(booking)
+            } else if bookings.isEmpty {
+                Text("Add where you stay and how you get there. With an address, a booking shows on the map.").foregroundStyle(Color.muted)
+                BigButton(title: "Add booking", icon: "plus") { editing = blank }
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(bookings) { booking in
+                        row(booking)
+                        if booking.id != bookings.last?.id { Rectangle().fill(Color.line).frame(height: 1) }
+                    }
                 }
             }
         }
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Add booking", systemImage: "plus") { editing = blank } } }
+        .pageName("Bookings")
+        // The card has its own way back to the list
+        .navigationBarBackButtonHidden(booking != nil)
+        .toolbar {
+            if booking == nil { ToolbarItem(placement: .topBarTrailing) { Button("Add booking", systemImage: "plus") { editing = blank } } }
+        }
         .sheet(item: $editing) { BookingForm(trip: trip, booking: $0) }
-        .sheet(item: $reading) { BookingSheet(trip: trip, booking: $0, friend: friends[$0.addedBy], canRemove: me.role == "organizer") }
+        .task(id: bookings.compactMap(\.spotKey)) { await locate(bookings) }
         #if DEBUG
-        .onAppear { if UserDefaults.standard.string(forKey: "screen") == "booking" { editing = trip.bookings.first { $0.kind == .flight } } }
+        .onAppear {
+            let screen = UserDefaults.standard.string(forKey: "screen")
+            if screen == "booking" { editing = trip.bookings.first { $0.kind == .flight } }
+            if screen == "house" { open = trip.bookings.first { $0.kind == .stay }?.id }
+        }
         #endif
     }
 
+    /// From where the group arrives to where it stays, once both have an address
+    private func way(_ bookings: [Booking]) -> (key: String, from: Booking, to: Booking)? {
+        guard let from = bookings.first(where: { $0.kind != .stay && $0.spotKey != nil }), let to = bookings.first(where: { $0.kind == .stay && $0.spotKey != nil }),
+              let a = from.spotKey, let b = to.spotKey, a != b else { return nil }
+        return ("way:\(a)>\(b)", from, to)
+    }
+
+    /// One pin for each address, with a symbol for every booking there
+    private func plan(_ bookings: [Booking], _ open: Booking?, _ drive: Drive?) -> StreetPlan {
+        var pins: [StreetPin] = []
+        for booking in bookings {
+            guard let key = booking.spotKey, let spot = finder.spot(key) else { continue }
+            let stay = booking.kind == .stay
+            if let i = pins.firstIndex(where: { $0.id == key }) {
+                if !pins[i].icons.contains(booking.kind.icon) { pins[i].icons.append(booking.kind.icon) }
+                pins[i].lead = pins[i].lead || stay
+            } else {
+                pins.append(StreetPin(id: key, name: stay ? booking.name : finder.items[key]?.name ?? booking.name, lat: spot.latitude, lon: spot.longitude, icons: [booking.kind.icon], lead: stay, named: true))
+            }
+        }
+        let focus = open?.spotKey.flatMap { key in pins.contains { $0.id == key } ? key : nil }
+        return StreetPlan(pins: pins, focus: focus, lat: trip.place?.lat, lon: trip.place?.lon, drive: focus == nil ? drive : nil)
+    }
+
+    /// Asks Apple Maps where the addresses are, and for the way from the first arrival to the stay. Its answers aren't kept.
+    private func locate(_ bookings: [Booking]) async {
+        #if DEBUG
+        if store.isDemo { return finder.useSamples() }
+        #endif
+        for booking in bookings {
+            if let key = booking.spotKey { await finder.find(key, booking.address ?? "", near: trip.place?.center) }
+        }
+        if let way = way(bookings), let from = way.from.spotKey.flatMap({ finder.items[$0] }), let to = way.to.spotKey.flatMap({ finder.items[$0] }) {
+            await finder.drive(way.key, from: from, to: to)
+        }
+    }
+
     private func row(_ booking: Booking) -> some View {
-        let mine = booking.addedBy == me.id
-        return Button { if mine { editing = booking } else { reading = booking } } label: {
+        Button { open = booking.id } label: {
             HStack(spacing: 18) {
                 Badge(icon: booking.kind.icon, friend: friends[booking.addedBy])
                 VStack(alignment: .leading, spacing: 1) {
@@ -553,45 +622,53 @@ private struct BookingsView: View {
                 Spacer(minLength: 0)
                 Chevron()
             }
-            .multilineTextAlignment(.leading).padding(.vertical, 5).contentShape(.rect)
+            .multilineTextAlignment(.leading).padding(.vertical, 10).frame(minHeight: 44).contentShape(.rect)
             .accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain).accessibilityHint(mine ? "Changes it" : "Shows it")
-        .swipeActions(edge: .trailing) { if mine || me.role == "organizer" { Button("Remove", systemImage: "trash", role: .destructive) { store.deleteBooking(trip, booking) } } }
+        .buttonStyle(.plain).accessibilityHint("Shows it")
     }
-}
 
-/// A booking a friend added
-private struct BookingSheet: View {
-    @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    let trip: Trip
-    let booking: Booking
-    let friend: Friend
-    let canRemove: Bool
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    LabeledContent("Kind", value: booking.kind.label)
-                    LabeledContent("When", value: booking.when)
-                    LabeledContent("Added by", value: friend.name)
-                    if !booking.confirmation.isEmpty {
-                        LabeledContent("Confirmation") { Text(booking.confirmation).textSelection(.enabled) }
-                        Button("Copy confirmation number", systemImage: "doc.on.doc") { UIPasteboard.general.string = booking.confirmation; store.notice = "Confirmation number copied" }
-                    }
-                }
-                .listRowBackground(Color.cell)
-                if canRemove {
-                    Section { Button("Remove booking", role: .destructive) { store.deleteBooking(trip, booking); dismiss() }.foregroundStyle(Color.danger) }.listRowBackground(Color.cell)
-                }
+    @ViewBuilder private func detail(_ booking: Booking) -> some View {
+        let mine = booking.addedBy == me.id
+        let address = (booking.address ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !address.isEmpty || !booking.confirmation.isEmpty {
+            VStack(spacing: 0) {
+                if !address.isEmpty { copyRow("Address", address) }
+                if !address.isEmpty, !booking.confirmation.isEmpty { Rectangle().fill(Color.line).frame(height: 1).padding(.leading, 16) }
+                if !booking.confirmation.isEmpty { copyRow("Confirmation", booking.confirmation) }
             }
-            .listPage(booking.name).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .panel()
         }
-        .overlay(alignment: .top) { SheetNotice() }
-        .presentationDetents([.medium, .large])
+        if let spot = booking.spotKey.flatMap({ finder.items[$0] }) {
+            VStack(alignment: .leading, spacing: 8) {
+                BigButton(title: "Directions", icon: "arrow.triangle.turn.up.right.diamond") { spot.showWay() }
+                Text("Directions open in Maps.").font(.footnote).foregroundStyle(Color.muted)
+            }
+        }
+        if mine { BigButton(title: "Edit booking", icon: "pencil", look: .tint) { editing = booking } }
+        HStack(spacing: 8) {
+            if !booking.everyone { Image(systemName: "lock.fill").font(.caption).accessibilityHidden(true) }
+            Text(!booking.everyone ? "Only you see this." : mine ? "Everyone on the trip sees this." : "Added by \(friends[booking.addedBy].name).")
+            Spacer(minLength: 0)
+            if !mine, me.role == "organizer" {
+                Button("Remove") { store.deleteBooking(trip, booking); open = nil }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.danger)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+            }
+        }
+        .font(.footnote).foregroundStyle(Color.muted)
+    }
+
+    private func copyRow(_ title: String, _ value: String) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.footnote).foregroundStyle(Color.muted)
+                Text(value).font(.body.weight(.medium)).textSelection(.enabled)
+            }
+            Spacer(minLength: 0)
+            Button("Copy \(title.lowercased())", systemImage: "doc.on.doc") { UIPasteboard.general.string = value; store.notice = "\(title) copied" }
+                .labelStyle(.iconOnly).foregroundStyle(Color.onTint).frame(width: 44, height: 44).contentShape(.rect)
+        }
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 8)
     }
 }
 
@@ -609,8 +686,14 @@ private struct BookingForm: View {
     @State private var end: Date
     /// Once someone has said who sees it, the kind no longer changes that
     @State private var saidWho: Bool
+    @State private var place: String
+    /// The suggestion that was tapped, which needs no more suggestions
+    @State private var picked = ""
+    @State private var search = AddressSearch()
+    @FocusState private var typingPlace: Bool
 
     init(trip: Trip, booking: Booking) {
+        _place = State(initialValue: booking.address ?? "")
         self.trip = trip
         _booking = State(initialValue: booking)
         _start = State(initialValue: booking.start)
@@ -630,6 +713,28 @@ private struct BookingForm: View {
                         TextField("Name", text: $booking.name, prompt: .hint(booking.kind.example)).submitLabel(.done)
                             .onChange(of: booking.name) { booking.name = String(booking.name.prefix(60)) }
                     }
+                    FormRow("Where") {
+                        TextField("Address or airport", text: $place, prompt: .hint("Optional")).textContentType(.fullStreetAddress).submitLabel(.done).focused($typingPlace)
+                            .onChange(of: place) {
+                                place = String(place.prefix(200))
+                                if typingPlace, place != picked, !store.isDemo { search.look(place, near: trip.place) } else { search.clear() }
+                            }
+                            .onChange(of: typingPlace) { if !typingPlace { search.clear() } }
+                    }
+                    ForEach(search.found) { found in
+                        Button {
+                            picked = String(found.full.prefix(200))
+                            place = picked
+                            typingPlace = false
+                        } label: {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(found.title)
+                                if !found.subtitle.isEmpty { Text(found.subtitle).font(.footnote).foregroundStyle(Color.muted) }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     if booking.kind == .stay {
                         DatePicker("Check in", selection: $start, displayedComponents: .date).onChange(of: start) { if end < start { end = start } }
                         DatePicker("Check out", selection: $end, in: start..., displayedComponents: .date)
@@ -640,7 +745,7 @@ private struct BookingForm: View {
                         TextField("Confirmation number", text: $booking.confirmation, prompt: .hint("Optional")).textInputAutocapitalization(.characters).autocorrectionDisabled().submitLabel(.done)
                             .onChange(of: booking.confirmation) { booking.confirmation = String(booking.confirmation.prefix(40)) }
                     }
-                } footer: { Text("Use the confirmation number from your email. Leave out passport and card numbers.") }
+                } footer: { Text("With an address or an airport, it shows on the map with directions. Use the confirmation number from your email, and leave out passport and card numbers.") }
                     .listRowBackground(Color.cell)
                 Section {
                     Toggle("Only I can see it", isOn: Binding { !booking.everyone } set: { booking.everyone = !$0; saidWho = true })
@@ -662,6 +767,9 @@ private struct BookingForm: View {
         var clean = booking
         clean.name = booking.name.trimmingCharacters(in: .whitespacesAndNewlines)
         clean.confirmation = booking.confirmation.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Left out where there was none and none was typed, so a booking can be saved before the server knows about addresses
+        let address = place.trimmingCharacters(in: .whitespacesAndNewlines)
+        clean.address = booking.address == nil && address.isEmpty ? nil : address
         clean.startDay = Day.string(start)
         clean.startTime = booking.kind == .stay ? nil : Booking.time(start)
         clean.endDay = booking.kind == .stay ? max(Day.string(end), clean.startDay) : nil

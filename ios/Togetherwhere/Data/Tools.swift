@@ -33,11 +33,13 @@ struct Booking: Codable, Identifiable, Hashable, Added {
     var startTime: String?
     var endDay: String?
     var confirmation = ""
+    /// Where it is, as typed or picked: a street address, or an airport. Nil until the server knows about addresses.
+    var address: String?
     /// False when only the person who added it can see it
     var everyone: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, name, confirmation, everyone
+        case id, kind, name, confirmation, address, everyone
         case addedBy = "added_by"
         case startDay = "start_day"
         case startTime = "start_time"
@@ -187,6 +189,7 @@ extension API {
             "start_time": booking.startTime.map { .string($0) } ?? .null, "end_day": booking.endDay.map { .string($0) } ?? .null,
             "confirmation": .string(booking.confirmation), "everyone": .bool(booking.everyone),
         ]
+        if let address = booking.address { values["address"] = .string(address) }
         if booking.id.isEmpty {
             values["trip_id"] = .string(trip)
             values["added_by"] = .string(booking.addedBy)
