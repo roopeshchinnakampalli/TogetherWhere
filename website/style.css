@@ -191,3 +191,24 @@ body{margin:0;background:var(--page)}
 .enter label{font-weight:700}
 .enter input{width:100%;height:66px;padding:0 18px;border:2px solid var(--edge);border-radius:16px;background:var(--page);color:var(--ink);font:800 28px/1 Inter,system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase}
 .enter .bad{color:var(--danger);font-weight:600}
+
+/* AI assistants: the Allow page and the list */
+.ai h1:focus{outline:none}
+.ai h2{font-size:20px;line-height:1.25;margin-top:8px}
+.ai .small{font-size:15px;line-height:1.45}
+.ai .bad{color:var(--danger);font-weight:600}
+.ai .warn{background:var(--panel);border-radius:16px;padding:14px 16px;overflow-wrap:anywhere}
+.ai h1 span{overflow-wrap:anywhere}
+.ai .apple{height:52px;margin-top:6px;cursor:pointer}
+.ai .yes,.ai .no,.ai .grants{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.ai .yes li,.ai .no li{padding:0 0 0 30px;line-height:1.4}
+.ai .yes li::before,.ai .no li::before{content:"";position:absolute;left:4px;top:5px;width:14px;height:14px;border:0;border-radius:0;background:var(--chosen);clip-path:polygon(14% 44%,0 62%,38% 100%,100% 18%,84% 4%,36% 68%)}
+.ai .no li::before{background:var(--muted);clip-path:polygon(18% 4%,4% 18%,36% 50%,4% 82%,18% 96%,50% 64%,82% 96%,96% 82%,64% 50%,96% 18%,82% 4%,50% 36%)}
+.ai .yes li::after,.ai .no li::after,.ai .grants li::before,.ai .grants li::after{display:none !important}
+.ai .two{display:grid;gap:10px;margin-top:8px}
+.ai .btn:disabled{opacity:.5;cursor:default}
+.ai .link{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;color:var(--go);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.ai .grants li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
+.ai .grants div{display:grid;min-width:0;overflow-wrap:anywhere}.ai .grants .btn{width:auto;min-height:44px;padding:0 18px;font-size:16px;flex:none}
+.ai .copy{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}.ai code{font:600 16px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+@container (max-width:639px){.ai{margin-top:88px}.ai code{font-size:14px}}
