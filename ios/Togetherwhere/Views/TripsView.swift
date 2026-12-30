@@ -26,7 +26,16 @@ struct TripsView: View {
                             Text("Trips").font(.largeTitle.bold()).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
                         }
                         .sharedBackgroundVisibility(.hidden)
-                        ToolbarItem(placement: .topBarTrailing) { Button("Your account", systemImage: "person") { path = [.account] } }
+                        // Your own picture and color, like the account button in Apple's apps. A plain person until your name has loaded.
+                        if store.name.isEmpty {
+                            ToolbarItem(placement: .topBarTrailing) { Button("Your account", systemImage: "person") { path = [.account] } }
+                        } else {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button { path = [.account] } label: { Avatar(friend: store.me, size: 40) }
+                                    .buttonStyle(.plain).accessibilityLabel("Your account")
+                            }
+                            .sharedBackgroundVisibility(.hidden)
+                        }
                         ToolbarSpacer(.fixed, placement: .topBarTrailing)
                         ToolbarItem(placement: .topBarTrailing) {
                             Menu("Add a trip", systemImage: "plus") {
@@ -402,9 +411,7 @@ struct AccountView: View {
         return (store.trips ?? []).flatMap(\.everyone).filter { $0.userId.map { store.blocked.contains($0) && seen.insert($0).inserted } ?? false }
     }
 
-    private var me: Friend {
-        Friend(id: "me", name: store.name, letters: initials([name.isEmpty ? store.name : name]).first ?? "", color: look.hex.map { Color($0) } ?? .sunny, isMe: true, picture: look.emoji)
-    }
+    private var me: Friend { store.me(name: name.isEmpty ? store.name : name, look: look) }
 
     var body: some View {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -513,11 +520,11 @@ struct LookPicker: View {
                         }
                     }
                 }
-                .padding(.horizontal, 20).padding(.top, 6)
+                .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 20)
             }
             .navigationTitle("Pick a picture").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
         }
-        .presentationDetents([.height(300), .medium])
+        .presentationDetents([.medium, .large])
     }
 }

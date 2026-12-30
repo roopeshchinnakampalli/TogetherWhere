@@ -105,12 +105,22 @@ struct Look: Codable, Hashable {
     struct Picture: Identifiable { let id, emoji, name: String }
     struct Shade: Identifiable { let id: String; let hex: UInt32; let name: String }
 
-    /// The same lists as the database's
+    /// The database only checks that these are short words, so more can be added here
     static let pictures = [
         Picture(id: "fox", emoji: "🦊", name: "Fox"), Picture(id: "panda", emoji: "🐼", name: "Panda"), Picture(id: "owl", emoji: "🦉", name: "Owl"),
         Picture(id: "turtle", emoji: "🐢", name: "Turtle"), Picture(id: "butterfly", emoji: "🦋", name: "Butterfly"), Picture(id: "octopus", emoji: "🐙", name: "Octopus"),
         Picture(id: "cactus", emoji: "🌵", name: "Cactus"), Picture(id: "melon", emoji: "🍉", name: "Watermelon"), Picture(id: "mountain", emoji: "🏔️", name: "Mountain"),
         Picture(id: "surfer", emoji: "🏄", name: "Surfer"), Picture(id: "backpack", emoji: "🎒", name: "Backpack"), Picture(id: "compass", emoji: "🧭", name: "Compass"),
+        Picture(id: "lion", emoji: "🦁", name: "Lion"), Picture(id: "tiger", emoji: "🐯", name: "Tiger"), Picture(id: "monkey", emoji: "🐵", name: "Monkey"),
+        Picture(id: "koala", emoji: "🐨", name: "Koala"), Picture(id: "penguin", emoji: "🐧", name: "Penguin"), Picture(id: "frog", emoji: "🐸", name: "Frog"),
+        Picture(id: "unicorn", emoji: "🦄", name: "Unicorn"), Picture(id: "dinosaur", emoji: "🦖", name: "Dinosaur"), Picture(id: "whale", emoji: "🐳", name: "Whale"),
+        Picture(id: "shark", emoji: "🦈", name: "Shark"), Picture(id: "parrot", emoji: "🦜", name: "Parrot"), Picture(id: "flamingo", emoji: "🦩", name: "Flamingo"),
+        Picture(id: "sloth", emoji: "🦥", name: "Sloth"), Picture(id: "llama", emoji: "🦙", name: "Llama"), Picture(id: "bee", emoji: "🐝", name: "Bee"),
+        Picture(id: "alien", emoji: "👽", name: "Alien"), Picture(id: "robot", emoji: "🤖", name: "Robot"), Picture(id: "ghost", emoji: "👻", name: "Ghost"),
+        Picture(id: "astronaut", emoji: "🧑‍🚀", name: "Astronaut"), Picture(id: "ninja", emoji: "🥷", name: "Ninja"), Picture(id: "wizard", emoji: "🧙", name: "Wizard"),
+        Picture(id: "mermaid", emoji: "🧜", name: "Merperson"), Picture(id: "superhero", emoji: "🦸", name: "Superhero"), Picture(id: "pirate", emoji: "🏴‍☠️", name: "Pirate flag"),
+        Picture(id: "rocket", emoji: "🚀", name: "Rocket"), Picture(id: "camper", emoji: "🚐", name: "Camper van"), Picture(id: "palm", emoji: "🌴", name: "Palm tree"),
+        Picture(id: "pizza", emoji: "🍕", name: "Pizza"), Picture(id: "avocado", emoji: "🥑", name: "Avocado"), Picture(id: "donut", emoji: "🍩", name: "Donut"),
     ]
     static let colors = [
         Shade(id: "sun", hex: 0xF9BC15, name: "Yellow"), Shade(id: "coral", hex: 0xFF7F6B, name: "Coral"), Shade(id: "mint", hex: 0x7FD6B5, name: "Mint"),
