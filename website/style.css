@@ -207,4 +207,5 @@ body{margin:0;background:var(--page)}
 .ai .grants li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
 .ai .grants div{display:grid;min-width:0;overflow-wrap:anywhere}.ai .grants .btn{width:auto;min-height:44px;padding:0 18px;font-size:16px;flex:none}
 .ai .copy{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}.ai code{font:600 16px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
-@container (max-width:639px){.ai{margin-top:88px}.ai code{font-size:14px}}
+@container (max-width:639px){.ai code{font-size:14px}}
+@container (min-width:860px){.inv.one{grid-template-columns:minmax(0,1fr)}.one .sheet{max-width:560px;width:100%;justify-self:center}}
