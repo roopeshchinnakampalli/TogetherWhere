@@ -10,7 +10,6 @@ final class Store {
     private(set) var userId: String?
     private(set) var name = ""
     /// How friends pay you
-    private(set) var pay = PayNames()
     /// Nil until the first load.
     private(set) var trips: [Trip]?
     private(set) var sums: [String: TripSums] = [:]
@@ -54,7 +53,6 @@ final class Store {
             let id = session?.user.id.uuidString.lowercased()
             if id != userId {
                 (userId, name, trips, sums, blocked, loadFailed) = (id, "", nil, [:], [], false)
-                pay = PayNames()
                 (needsAge, home, phoneSaysUnder, range) = (false, nil, nil, nil)
             }
             access = id == nil ? .signedOut : .signedIn
@@ -116,7 +114,7 @@ final class Store {
                 await AppleSignIn.saveName(for: userId)
                 let me = try await API.profile(userId)
                 blocked = try await API.blocked()
-                (name, pay) = (me.name, me.pay)
+                name = me.name
             }
             // On its own, so that a problem with it never hides the trips
             if home == nil, !needsAge, let answers = try? await API.homes(userId), userId == self.userId {
@@ -151,9 +149,9 @@ final class Store {
         }
     }
 
-    func editTrip(_ trip: Trip, name: String, cover: String, nights: Int, currency: Currency, done: @escaping () -> Void) {
+    func editTrip(_ trip: Trip, name: String, cover: String, nights: Int, done: @escaping () -> Void) {
         work {
-            try await API.editTrip(trip.id, name: name, cover: cover, nights: nights, currency: currency)
+            try await API.editTrip(trip.id, name: name, cover: cover, nights: nights)
             await self.refresh(trip.id)
             done()
         }
@@ -261,11 +259,11 @@ final class Store {
 
     // MARK: People
 
-    func saveAccount(name newName: String, pay newPay: PayNames) {
+    func saveAccount(name newName: String) {
         guard let userId else { return }
         work {
-            try await API.saveProfile(userId, name: newName, pay: newPay)
-            (self.name, self.pay) = (newName, newPay)
+            try await API.rename(userId, newName)
+            self.name = newName
             await self.refresh()
             self.notice = "Saved"
         }

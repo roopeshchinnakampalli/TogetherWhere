@@ -124,7 +124,6 @@ enum Demo {
             payments: [],
             answers: [MatchAnswer(memberId: "maya", moods: ["Hiking", "Good food"]), MatchAnswer(memberId: "dev", moods: ["Beach", "Slow days"]), MatchAnswer(memberId: "sofia", moods: ["Good food", "City"])]
         )
-        trip.everyone[1].pay = PayNames(venmo: "maya-r", paypal: "mayar", upi: "maya.r@okhdfcbank")
         trip.photos = [
             PhotoLink(id: "1", addedBy: "maya", name: "Beach day", url: "https://photos.app.goo.gl/x", createdAt: "1"),
             PhotoLink(id: "2", addedBy: "you", name: "Planning dinner", url: "https://share.icloud.com/photos/x", createdAt: "2"),
