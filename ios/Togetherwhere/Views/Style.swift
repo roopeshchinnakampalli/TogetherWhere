@@ -342,11 +342,10 @@ extension AnyTransition {
     @ObservationIgnored var start: CGFloat = 0
     /// How far the list on a full card is pulled down past its top
     var over: CGFloat = 0
-    /// True while a finger is on that list
-    @ObservationIgnored var touching = false
-    /// How fast that pull is going, in points a second, and when it was last measured
-    @ObservationIgnored var speed: CGFloat = 0
-    @ObservationIgnored var measured = Date.distantPast
+    /// True while that list is scrolled away from its top
+    @ObservationIgnored var scrolled = false
+    /// How far the finger had moved when the list was last away from its top
+    @ObservationIgnored var from: CGFloat = 0
 
     /// Past the lowest and the highest place the card follows less and less
     func tall(_ stops: [CardHeight: CGFloat], _ height: CardHeight) -> CGFloat {
@@ -374,19 +373,8 @@ private struct CardSteady: ViewModifier {
     func body(content: Content) -> some View { content.offset(y: -pull.over) }
 }
 
-/// How far a list is pulled down past its top
-private struct PastTop: Equatable {
-    /// How far the list has moved
-    var list: CGFloat = 0
-    /// How far the finger has moved. A list follows the finger less and less, and this undoes that.
-    var finger: CGFloat = 0
-
-    init(_ page: ScrollGeometry) {
-        let tall = max(page.containerSize.height, 1)
-        list = max(-(page.contentOffset.y + page.contentInsets.top), 0)
-        finger = list < tall - 1 ? tall / 0.55 * list / (tall - list) : list
-    }
-}
+/// Where a list is, counted from its top: above zero when it's scrolled, below when it's pulled down past its top
+private func fromTop(_ page: ScrollGeometry) -> CGFloat { page.contentOffset.y + page.contentInsets.top }
 
 /// What's under the name fades as the card comes down
 private struct CardFade: ViewModifier {
@@ -506,20 +494,12 @@ struct MapPage<Head: View, Content: View>: View {
                     .highPriorityGesture(drag(stops), isEnabled: height != .full && !isSheet)
                     .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { isScrolled = $1 }
                     // Pulling the list down from its top brings a full card down with the finger, as pulling the name does
-                    .onScrollGeometryChange(for: PastTop.self) { PastTop($0) } action: { _, past in
+                    .simultaneousGesture(listDrag(stops), isEnabled: height == .full && !isSheet)
+                    .onScrollGeometryChange(for: CGFloat.self) { fromTop($0) } action: { _, place in
                         guard !isSheet else { return }
-                        // Also while the list springs back after the card was let go
-                        pull.over = past.list
-                        if height == .full, pull.touching, past.finger > 0 || pull.stops != nil { follow(past.finger, stops) }
-                    }
-                    .onScrollPhaseChange { old, new, _ in
-                        pull.touching = new == .interacting
-                        guard old == .interacting, new != .interacting, height == .full, let set = pull.stops else { return }
-                        // A short, slow pull goes back up. Otherwise it goes on to where it would have come to rest.
-                        let coast = pull.by + min(max(pull.speed, 0), 3000) * 0.15
-                        let end = set[.full, default: 0] - coast
-                        let lower = usable(set).filter { $0 != .full }
-                        settle(coast < 70 ? .full : lower.min { abs(set[$0, default: 0] - end) < abs(set[$1, default: 0] - end) } ?? .half)
+                        pull.scrolled = place > 0.5
+                        // The list doesn't stretch while the card comes down, or while it springs back afterwards
+                        pull.over = max(-place, 0)
                     }
                     // A long list goes on to the bottom edge of the screen, and never over the name
                     .scrollClipDisabled()
@@ -574,13 +554,33 @@ struct MapPage<Head: View, Content: View>: View {
             }
     }
 
-    /// The card goes where the list on it was pulled
-    private func follow(_ by: CGFloat, _ stops: [CardHeight: CGFloat]) {
-        let now = Date.now, time = now.timeIntervalSince(pull.measured)
-        if pull.stops == nil { (pull.stops, pull.speed) = (stops, 0) } else if time > 0.004 { pull.speed = (by - pull.by) / time }
-        pull.measured = now
-        pull.by = by
-        showWhatFits(stops)
+    /// A drag on the list of a full card. The list scrolls as usual. Once it's at its top, going further down moves the card.
+    /// It's measured on the screen, because the list moves with the card, and by the finger, because a list follows it less and less.
+    private func listDrag(_ stops: [CardHeight: CGFloat]) -> some Gesture {
+        // The first few points are left to the list, so that it takes the touch away from a button under the finger
+        let slack: CGFloat = 12
+        return DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($isPulling) { _, pulling, _ in pulling = true }
+            .onChanged { drag in
+                let moved = drag.translation.height
+                if pull.stops == nil, pull.scrolled || moved <= 0 { pull.from = moved }
+                let by = max(moved - pull.from - slack, 0)
+                guard by > 0 || pull.stops != nil else { return }
+                if pull.stops == nil { pull.stops = stops }
+                var moving = Transaction()
+                moving.tracksVelocity = true
+                withTransaction(moving) { pull.by = by }
+                showWhatFits(stops)
+            }
+            .onEnded { drag in
+                defer { pull.from = 0 }
+                guard let set = pull.stops else { return }
+                // A short, slow pull goes back up. Otherwise the card goes on to where it would have come to rest.
+                let coast = max(drag.predictedEndTranslation.height - pull.from - slack, pull.by)
+                let end = set[.full, default: 0] - coast
+                let lower = usable(set).filter { $0 != .full }
+                settle(coast < 70 ? .full : lower.min { abs(set[$0, default: 0] - end) < abs(set[$1, default: 0] - end) } ?? .half)
+            }
     }
 
     /// While the card is pulled it shows what there is room for
@@ -592,6 +592,7 @@ struct MapPage<Head: View, Content: View>: View {
 
     private func settle(_ to: CardHeight) {
         pull.stops = nil
+        pull.from = 0
         withAnimation(.snappy) {
             if height == .full, to != .full, isScrolled { scrolled.scrollTo(edge: .top) }
             height = to
