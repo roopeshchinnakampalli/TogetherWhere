@@ -523,6 +523,7 @@ struct LookPicker: View {
             .padding(.horizontal, 14).padding(.vertical, 4)
         }
         .foregroundStyle(Color.ink)
-        .presentationDetents([.medium, .large])
+        // As tall as everything in it, so no empty space is left below. A shorter screen gets what fits, and the pictures scroll.
+        .presentationDetents([.height(536)])
     }
 }
