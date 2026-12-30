@@ -15,6 +15,15 @@ struct PartView: View {
     @State private var adding = false
     @State private var suggesting = false
     @State private var matching: Matching?
+    /// The matchmaker, waiting for the Suggest a place sheet to close
+    @State private var matchNext: Matching?
+
+    /// Where the matchmaker opens, as its card on the Place page does
+    private func matchStep(_ me: Member) -> MatchStep {
+        if trip.lastSearch(.places)?.isRunning == true { return .searching }
+        if !trip.newestIdeas.isEmpty { return .matches }
+        return trip.answer(me.id) == nil ? .answer : .group
+    }
 
     var body: some View {
         let friends = Friends(trip, me: store.userId)
@@ -45,7 +54,9 @@ struct PartView: View {
             }
             .pageName(part.name)
             .sheet(isPresented: $adding) { AddCostView(trip: trip, friends: friends, me: me).asSheet() }
-            .sheet(isPresented: $suggesting) { SuggestView(trip: trip).asSheet() }
+            .sheet(isPresented: $suggesting, onDismiss: { (matching, matchNext) = (matchNext ?? matching, nil) }) {
+                SuggestView(trip: trip, matchmaker: store.sums[trip.id]?.match.paused == true ? nil : { (matchNext, suggesting) = (Matching(kind: .places, start: matchStep(me), search: nil), false) }).asSheet()
+            }
             .sheet(item: $matching) { MatchView(trip: trip, friends: friends, me: me, kind: $0.kind, start: $0.start, search: $0.search).asSheet() }
             #if DEBUG
             .onAppear {

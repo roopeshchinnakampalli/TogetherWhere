@@ -147,12 +147,13 @@ struct PlacesView: View {
     }
 }
 
-/// Finds a place and shows where it is before it joins the vote.
+/// Finds a place for the vote: ideas and a search first, then a look at the place before it's suggested.
 struct SuggestView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     let trip: Trip
+    /// Opens the matchmaker in place of this sheet. Nil where there's none to open.
+    var matchmaker: (() -> Void)?
     @State private var query = ""
     @State private var found: [Spot] = []
     @State private var chosen: Spot?
@@ -162,94 +163,125 @@ struct SuggestView: View {
 
     private var clean: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// Places many groups go to, to tap when nothing comes to mind. A tap looks the name up like typing it would.
+    private static let starters: [(name: String, region: String, cover: Cover)] = [
+        ("Cape May", "New Jersey", .beach), ("Asheville", "North Carolina", .mountains), ("Lake Placid", "New York", .lake),
+        ("Nashville", "Tennessee", .city), ("Sedona", "Arizona", .desert), ("Key West", "Florida", .island),
+    ]
+
     var body: some View {
-        ZStack(alignment: .top) {
-            map
-            VStack(spacing: 12) {
-                HStack(spacing: 10) {
-                    Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).frame(width: 46, height: 46).contentShape(.circle) }
-                        .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Close")
-                    HStack(spacing: 9) {
-                        Image(systemName: "magnifyingglass").accessibilityHidden(true)
-                        TextField("Suggest a place", text: $query, prompt: .hint("Suggest a place")).textInputAutocapitalization(.words).autocorrectionDisabled().submitLabel(.search).focused($typing)
-                            .onChange(of: query) { query = String(query.prefix(60)) }
-                        if !query.isEmpty {
-                            Button("Clear", systemImage: "xmark.circle.fill") { query = ""; typing = true }.labelStyle(.iconOnly).foregroundStyle(Color.muted)
-                        }
-                    }
-                    .padding(.horizontal, 16).frame(height: 46).glassEffect(.regular, in: .capsule)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    field
+                    if clean.count > 1 { results.padding(.top, 10) } else { ideas }
                 }
-                if !clean.isEmpty, chosen == nil || typing { results }
-                Spacer(minLength: 0)
+                .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
             }
-            .foregroundStyle(Color.ink).padding(.horizontal, 16).padding(.top, 4)
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color.sheet)
+            .navigationTitle("Suggest a place").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            .navigationDestination(item: $chosen) { spot in
+                SpotPage(spot: spot) { store.addPlace(trip, spot.name, spot: spot); dismiss() }
+            }
         }
-        .overlay(alignment: .bottom) { if let chosen, !typing { sheet(chosen) } }
         .overlay(alignment: .top) { SheetNotice() }
         .task(id: clean) { await search() }
         .onAppear {
             #if DEBUG
-            if UserDefaults.standard.string(forKey: "screen") == "suggest" { (query, chosen) = ("Cape M", Demo.spots[0]); return }
+            let screen = UserDefaults.standard.string(forKey: "screen")
+            if screen == "suggest" { query = "Cape M"; return }
+            if screen == "suggested" { (query, chosen) = ("Cape M", Demo.spots[0]); return }
             #endif
-            typing = true
+            if chosen == nil { typing = true }
         }
     }
 
-    @ViewBuilder private var map: some View {
-        let pins = chosen.map { [MapPin(id: "\($0.id)", name: $0.name, lat: $0.lat, lon: $0.lon, cover: .of($0.cover), size: 62, lead: true)] } ?? []
-        let bottom: CGFloat = chosen == nil ? 0 : 220
-        if let plan = StreetPlan.places(pins, around: 400_000) {
-            StreetMap(plan: plan, top: 80, bottom: bottom).ignoresSafeArea()
-        } else {
-            WorldMap(pins: pins, top: 150, bottom: bottom, zoom: 5.4).ignoresSafeArea()
+    private var field: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Color.muted).accessibilityHidden(true)
+            TextField("Search for a place", text: $query, prompt: .hint("City, park, beach, region")).textInputAutocapitalization(.words).autocorrectionDisabled().submitLabel(.search).focused($typing)
+                .onChange(of: query) { query = String(query.prefix(60)) }
+            if !query.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { query = ""; typing = true }.labelStyle(.iconOnly).foregroundStyle(Color.muted)
+            }
+        }
+        .padding(.horizontal, 16).frame(minHeight: 48).background(Color.field, in: .capsule)
+    }
+
+    /// What the sheet opens with, before anything is typed
+    private var ideas: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("IDEAS TO START WITH").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).padding(.top, 22).padding(.bottom, 10).accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(Self.starters, id: \.name) { idea in
+                        Button { query = idea.name } label: {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Picture(cover: idea.cover).frame(width: 136, height: 112).clipShape(.rect(cornerRadius: 20))
+                                Text(idea.name).font(.subheadline.weight(.semibold)).padding(.top, 6)
+                                Text(idea.region).font(.footnote).foregroundStyle(Color.muted)
+                            }
+                            .frame(width: 136, alignment: .leading).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("\(idea.name), \(idea.region)").accessibilityHint("Looks it up")
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .scrollIndicators(.hidden).padding(.horizontal, -20)
+            if let matchmaker {
+                Button { matchmaker() } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "sparkles").font(.headline).foregroundStyle(Color.onGo).frame(width: 40, height: 40).background(Color.go, in: .circle).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Can\u{2019}t think of one?").font(.callout.weight(.semibold))
+                            Text("Let the matchmaker find places for you all").font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.hint).accessibilityHidden(true)
+                    }
+                    .padding(14).background(Color.panel, in: .rect(cornerRadius: 22)).contentShape(.rect)
+                }
+                .buttonStyle(.plain).padding(.top, 22)
+            }
         }
     }
 
     private var results: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(found) { spot in
-                Button { chosen = spot; typing = false } label: {
-                    HStack(spacing: 13) {
-                        Image(systemName: "mappin").font(.title3).foregroundStyle(spot == chosen ? Color.trail : .muted).frame(width: 24)
+                Button { typing = false; chosen = spot } label: {
+                    HStack(spacing: 12) {
+                        Thumb(cover: .of(spot.cover), size: 48)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(spot.name).font(.headline)
+                            typed(spot.name).font(.body)
                             if !spot.region.isEmpty { Text(spot.region).font(.footnote).foregroundStyle(Color.muted) }
                         }
                         Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.hint).accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 14).frame(minHeight: 56).background(spot == chosen ? Color.tint : .clear, in: .rect(cornerRadius: 18)).contentShape(.rect)
+                    .frame(minHeight: 68).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                Divider().overlay(Color.line)
             }
-            if let problem { Text(problem).font(.subheadline).foregroundStyle(Color.muted).padding(14) }
+            if let problem { Text(problem).font(.subheadline).foregroundStyle(Color.muted).padding(.vertical, 14) }
             // Any name can win the vote. Only a place from the list can be shown on the map.
             Button { store.addPlace(trip, clean); dismiss() } label: {
-                Text(found.isEmpty && searched == clean ? "Add \u{201C}\(clean)\u{201D} without a pin" : "Not listed? Add \u{201C}\(clean)\u{201D} without a pin")
+                Text(found.isEmpty && searched == clean ? "Add \u{201C}\(clean)\u{201D} as typed" : "Not listed? Add \u{201C}\(clean)\u{201D} as typed")
                     .font(.callout.weight(.semibold)).foregroundStyle(Color.onTint).multilineTextAlignment(.leading)
-                    .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain)
         }
-        .padding(8).card()
     }
 
-    private func sheet(_ spot: Spot) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(spot.name).heading()
-                    if !spot.region.isEmpty { Text(spot.region).font(.subheadline).foregroundStyle(Color.muted) }
-                }
-                Spacer(minLength: 0)
-                SmallButton(title: "Maps", look: .tint) {
-                    openURL(Place(id: "", name: spot.name, suggestedBy: "", createdAt: "", votes: [], region: spot.region.isEmpty ? nil : spot.region).mapsLink)
-                }
-                .accessibilityLabel("Open in Apple Maps")
-            }
-            BigButton(title: "Suggest \(spot.name)") { store.addPlace(trip, spot.name, spot: spot); dismiss() }
-        }
-        .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)
-        .background { UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34).fill(Color.sheet).shadow(color: .black.opacity(0.16), radius: 14, y: -6).ignoresSafeArea(edges: .bottom) }
+    /// The name, with the letters that were typed in bold
+    private func typed(_ name: String) -> Text {
+        guard name.lowercased().hasPrefix(clean.lowercased()) else { return Text(name).fontWeight(.semibold) }
+        return Text(name.prefix(clean.count)).fontWeight(.bold) + Text(name.dropFirst(clean.count))
     }
 
     private func search() async {
@@ -264,5 +296,44 @@ struct SuggestView: View {
         } catch {
             if !Task.isCancelled { (found, problem) = ([], store.explain(error)) }
         }
+    }
+}
+
+/// One place from the search: what it looks like, where it is, and the button that puts it in the vote
+private struct SpotPage: View {
+    @Environment(\.openURL) private var openURL
+    let spot: Spot
+    let suggest: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Picture(cover: .of(spot.cover)).frame(height: 210).clipShape(.rect(cornerRadius: 26))
+                Text(spot.name).heading().padding(.top, 16)
+                if !spot.region.isEmpty { Text(spot.region).font(.callout).foregroundStyle(Color.muted) }
+                map.frame(height: 190).clipShape(.rect(cornerRadius: 26)).padding(.top, 16)
+                    .overlay(alignment: .bottomTrailing) {
+                        Button("Open in Maps") {
+                            openURL(Place(id: "", name: spot.name, suggestedBy: "", createdAt: "", votes: [], region: spot.region.isEmpty ? nil : spot.region).mapsLink)
+                        }
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Color.onTint).padding(.horizontal, 14).frame(minHeight: 44)
+                        .background(Color.sheet.opacity(0.92), in: .capsule).padding(10)
+                    }
+                Text("Everyone in the trip can vote on it.").font(.footnote).foregroundStyle(Color.muted).padding(.top, 12)
+            }
+            .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
+        }
+        .background(Color.sheet)
+        .safeAreaInset(edge: .bottom) { BigButton(title: "Suggest \(spot.name)", action: suggest).padding(.horizontal, 20).padding(.bottom, 8).background(Color.sheet) }
+        .pageName(spot.name)
+    }
+
+    /// Where it is. A picture to look at: moving around is what Maps is for.
+    @ViewBuilder private var map: some View {
+        let pins = [MapPin(id: "\(spot.id)", name: spot.name, lat: spot.lat, lon: spot.lon, cover: .of(spot.cover), size: 48, lead: true)]
+        Group {
+            if let plan = StreetPlan.places(pins, around: 300_000) { StreetMap(plan: plan) } else { WorldMap(pins: pins, zoom: 5.4) }
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
