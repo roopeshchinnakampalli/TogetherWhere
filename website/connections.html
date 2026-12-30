@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connected assistants on Togetherwhere</title>
+<meta name="description" content="See which AI assistants can use your trips, and disconnect them.">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Togetherwhere">
+<meta property="og:title" content="Connected assistants on Togetherwhere">
+<meta property="og:description" content="See which AI assistants can use your trips, and disconnect them.">
+<meta property="og:image" content="https://www.togetherwhere.com/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="/img/favicon.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="pg"><section class="inv"><picture><source srcset="/img/map_wide_dark.svg" media="(prefers-color-scheme: dark)"><img src="/img/map_wide.svg" width="1920" height="900" loading="lazy" alt="" class="bg"></picture><div style="position:relative"><header class="wrap top"><a class="brand" href="/"><img src="/img/icon.png" width="42" height="42" alt="" style="width:42px;height:42px">Togetherwhere</a><nav class="nav" aria-label="Main"><a class="wide" href="/#how">How it works</a><a href="/help">Help</a></nav>
+</header>
+<main class="sheet ai"><p id="wait" role="status">One moment…</p>
+<section id="signin" class="enter" hidden><h1 tabindex="-1">Connected assistants</h1>
+<p>Sign in with the Apple account you use in the Togetherwhere app to see which AI assistants can use your trips.</p>
+<div id="appleid-signin" class="apple" data-type="continue" data-border="false" data-border-radius="50" data-width="100%" data-height="52"></div></section>
+<section id="list" class="enter" hidden><h1 tabindex="-1">Connected assistants</h1>
+<p id="none" hidden>No AI assistants are connected to your account.</p>
+<ul id="grants" class="grants"></ul>
+<p id="said" role="status"></p>
+<p class="muted small">Signed in as <span id="who"></span>. <button id="other" class="link" type="button">Use another account</button></p></section>
+<p id="bad" class="bad" role="alert" hidden></p>
+<h2>Connect one</h2>
+<ol><li>In Claude or ChatGPT, open the settings for connectors and choose to add your own.</li>
+<li>Paste this address:<span class="copy"><code id="address">https://www.togetherwhere.com/mcp</code><button id="copy" class="link" type="button">Copy</button></span></li>
+<li>Sign in here, check what gets shared and tap Allow.</li></ol>
+<noscript><p>This page needs JavaScript.</p>
+</noscript>
+<script src="/assistants.js"></script>
+</main>
+</div>
+</section>
+<footer class="wrap foot"><span class="muted">© 2026 Togetherwhere</span><nav aria-label="More"><a href="/join">I have an invite</a><a href="/help">Help</a><a href="/privacy">Privacy</a></nav>
+</footer>
+</div>
+</body>
+</html>
