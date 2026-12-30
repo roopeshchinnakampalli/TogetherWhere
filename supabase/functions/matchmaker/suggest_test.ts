@@ -20,9 +20,10 @@ const activity = (name: string, website: string | null) => ({
   name, town: "Beacon", duration: "2 hours", price: "Free", why: "Views.", on_dates: "Open every day.", website, cover: "city", people: [2],
 });
 const page = "https://example.com/open";
+const results = "https://www.example.com/search?find_desc=Bars&find_loc=Here";
 const answer = (ideas: unknown[]) => [
   { type: "server_tool_use", id: "t1", name: "web_search", input: {} },
-  { type: "web_search_tool_result", tool_use_id: "t1", content: [{ type: "web_search_result", url: page, title: "x", encrypted_content: "x", page_age: null }] },
+  { type: "web_search_tool_result", tool_use_id: "t1", content: [{ type: "web_search_result", url: page, title: "x", encrypted_content: "x", page_age: null }, { type: "web_search_result", url: results, title: "x", encrypted_content: "x", page_age: null }] },
   { type: "text", text: "Looking.", citations: null },
   { type: "text", text: JSON.stringify({ ideas }), citations: null },
 ];
@@ -69,10 +70,10 @@ Deno.test("places: three new ones, with people turned back into members", async 
   same([sent[0].model, sent[0].output_config.effort], ["claude-sonnet-5-6", "medium"]);
 });
 
-Deno.test("things to do: links only to pages the search returned", async () => {
-  const { claude } = standIn({ content: answer([activity("A", page), activity("B", "https://made-up.example"), activity("C", null)]) });
+Deno.test("things to do: links only to pages the search returned, never to search results", async () => {
+  const { claude } = standIn({ content: answer([activity("A", page), activity("B", "https://made-up.example"), activity("C", null), activity("D", results)]) });
   const ideas = await suggest(claude, "activities", search, signal);
-  same(ideas.map((i) => (i as { website: string | null }).website), [page, null, null]);
+  same(ideas.map((i) => (i as { website: string | null }).website), [page, null, null, null]);
   same((ideas[0] as { members: string[] }).members, ["member-b"]);
 });
 
