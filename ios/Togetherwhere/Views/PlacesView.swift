@@ -194,10 +194,11 @@ struct SuggestView: View {
             .navigationTitle("Suggest a place").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } } }
             .navigationDestination(item: $chosen) { spot in
-                SpotPage(spot: spot) { store.addPlace(trip, spot.name, spot: spot); dismiss() }
+                SpotPage(spot: spot) { store.addPlace(trip, spot); dismiss() }
             }
         }
         .overlay(alignment: .top) { SheetNotice() }
+        .clearsWordNote(query)
         .task(id: clean) { await search() }
         .onAppear {
             #if DEBUG
@@ -282,12 +283,13 @@ struct SuggestView: View {
             }
             if let problem { Text(problem).font(.subheadline).foregroundStyle(Color.muted).padding(.vertical, 14) }
             // Any name can win the vote. Only a place from the list can be shown on the map.
-            Button { store.addPlace(trip, clean); dismiss() } label: {
+            Button { store.addPlace(trip, typed: clean) { dismiss() } } label: {
                 Text(found.isEmpty && searched == clean ? "Add \u{201C}\(clean)\u{201D} as typed" : "Not listed? Add \u{201C}\(clean)\u{201D} as typed")
                     .font(.callout.weight(.semibold)).foregroundStyle(Color.onTint).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.plain).disabled(store.busy)
+            if store.wordRefused { WordNote().font(.subheadline) }
         }
     }
 

@@ -164,6 +164,7 @@ struct AddCostView: View {
                     Text("What was it for?").font(.headline)
                     TextField("What was it for?", text: $what, prompt: .hint("Groceries")).submitLabel(.done).modifier(Field())
                         .onChange(of: what) { what = String(what.prefix(60)); problem = nil }
+                    if store.wordRefused { WordNote().font(.subheadline) }
                 }
                 VStack(alignment: .leading, spacing: 9) {
                     Text("Who paid?").font(.headline)
@@ -184,6 +185,7 @@ struct AddCostView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
         }
         .overlay(alignment: .top) { SheetNotice() }
+        .clearsWordNote(what)
         #if DEBUG
         .onAppear { if UserDefaults.standard.string(forKey: "screen") == "cost" { (amount, what) = ("84.00", "Groceries") } }
         #endif

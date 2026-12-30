@@ -20,6 +20,8 @@ final class Store {
 
     /// A short message at the top of the screen.
     var notice: String?
+    /// Something typed on the page that is open has a word we don't allow. The page says so under the box, with a WordNote.
+    var wordRefused = false
     /// A code from an invite link or typed before signing in.
     var pendingCode: String?
 
@@ -237,8 +239,13 @@ final class Store {
 
     // MARK: Places
 
-    func addPlace(_ trip: Trip, _ name: String, spot: Spot? = nil) {
-        change(trip) { _ in } save: { try await API.addPlace(trip.id, name, spot: spot?.id) }
+    func addPlace(_ trip: Trip, _ spot: Spot) {
+        change(trip) { _ in } save: { try await API.addPlace(trip.id, spot.name, spot: spot.id) }
+    }
+
+    /// A name that isn't on our list. The server checks its words, so this waits for the answer.
+    func addPlace(_ trip: Trip, typed name: String, done: @escaping () -> Void) {
+        work { try await API.addPlace(trip.id, name, spot: nil); await self.refresh(trip.id); done() }
     }
 
     func searchSpots(_ query: String) async throws -> [Spot] {
@@ -344,10 +351,19 @@ final class Store {
         guard !busy, !isDemo else { return }
         busy = true
         Task {
-            do { try await block() } catch { notice = explain(error) }
+            do { try await block() } catch { fail(error) }
             busy = false
         }
     }
+
+    /// A word we don't allow is said under the box it was typed in, and anything else at the top
+    private func fail(_ error: Error) {
+        guard isBlockedWord(error) else { notice = explain(error); return }
+        wordRefused = true
+        AccessibilityNotification.Announcement(explain(error)).post()
+    }
+
+    func isBlockedWord(_ error: Error) -> Bool { String(describing: error).contains("blocked_word") }
 
     /// Shows the change at once, saves in the background, then loads what the server has.
     func change(_ trip: Trip, preview: (inout Trip) -> Void, save: @escaping () async throws -> Void) {
@@ -365,6 +381,7 @@ final class Store {
     func explain(_ error: Error) -> String {
         if let friendly = error as? FriendlyError { return friendly.localizedDescription }
         let text = String(describing: error)
+        if isBlockedWord(error) { return "That has a word we don't allow. Try different words." }
         if text.contains("invalid_code") { return "That code doesn't match a trip. Check it with your friend." }
         if text.contains("trip_full") { return "That trip is full. Trips hold up to 50 people." }
         if text.contains("too_many_places") { return "This trip already has 50 places. Remove one first." }

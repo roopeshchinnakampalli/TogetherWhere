@@ -238,6 +238,25 @@ struct Field: ViewModifier {
     }
 }
 
+/// Under a box, when what was typed in it has a word we don't allow
+struct WordNote: View {
+    var body: some View { Text("That has a word we don't allow. Try different words.").foregroundStyle(Color.danger) }
+}
+
+/// Takes the note away as soon as the text changes, and when the page closes
+private struct ClearsWordNote: ViewModifier {
+    @Environment(Store.self) private var store
+    let typed: String
+
+    func body(content: Content) -> some View {
+        content.onChange(of: typed) { store.wordRefused = false }.onDisappear { store.wordRefused = false }
+    }
+}
+
+extension View {
+    func clearsWordNote(_ typed: String) -> some View { modifier(ClearsWordNote(typed: typed)) }
+}
+
 // MARK: Pages
 
 private let sheetShape = UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34)

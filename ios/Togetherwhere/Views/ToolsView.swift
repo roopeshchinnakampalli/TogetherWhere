@@ -470,7 +470,9 @@ private struct AddPhotosView: View {
                         TextField("Name", text: $name, prompt: .hint("Beach day")).submitLabel(.done).onChange(of: name) { name = String(name.prefix(60)) }
                     }
                 } footer: {
-                    if !text.isEmpty, link == nil {
+                    if store.wordRefused {
+                        WordNote()
+                    } else if !text.isEmpty, link == nil {
                         Text("That isn't a link yet. It starts with https://").foregroundStyle(Color.danger)
                     } else {
                         Text("Turn on link sharing in the album so your friends can open it. Anyone with the link can see the photos.")
@@ -486,6 +488,7 @@ private struct AddPhotosView: View {
             }
         }
         .overlay(alignment: .top) { SheetNotice() }
+        .clearsWordNote(name)
         #if DEBUG
         .onAppear { if store.isDemo { (text, name) = ("https://photos.app.goo.gl/b3Lk9", "Beach day") } }
         #endif
@@ -745,7 +748,11 @@ private struct BookingForm: View {
                         TextField("Confirmation number", text: $booking.confirmation, prompt: .hint("Optional")).textInputAutocapitalization(.characters).autocorrectionDisabled().submitLabel(.done)
                             .onChange(of: booking.confirmation) { booking.confirmation = String(booking.confirmation.prefix(40)) }
                     }
-                } footer: { Text("With an address or an airport, it shows on the map with directions. Use the confirmation number from your email, and leave out passport and card numbers.") }
+                } footer: {
+                    if store.wordRefused { WordNote() } else {
+                        Text("With an address or an airport, it shows on the map with directions. Use the confirmation number from your email, and leave out passport and card numbers.")
+                    }
+                }
                     .listRowBackground(Color.cell)
                 Section {
                     Toggle("Only I can see it", isOn: Binding { !booking.everyone } set: { booking.everyone = !$0; saidWho = true })
@@ -761,6 +768,7 @@ private struct BookingForm: View {
             }
         }
         .overlay(alignment: .top) { SheetNotice() }
+        .clearsWordNote("\(booking.name)\n\(place)\n\(booking.everyone)")
     }
 
     private func save() {
@@ -785,6 +793,8 @@ private struct PackingView: View {
     let friends: Friends
     let me: Member
     @State private var new = ""
+    /// Put back in the box because of a word in it
+    @State private var refused = ""
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -796,11 +806,16 @@ private struct PackingView: View {
                 HStack(spacing: 13) {
                     Image(systemName: "plus").font(.body.weight(.semibold)).foregroundStyle(Color.onTint).accessibilityHidden(true)
                     TextField("Add something", text: $new, prompt: Text("Add something").foregroundStyle(Color.onTint)).focused($typing).submitLabel(.done).onSubmit(add)
-                        .onChange(of: new) { new = String(new.prefix(60)) }
+                        .onChange(of: new) { _, now in
+                            new = String(now.prefix(60))
+                            if now != refused { (store.wordRefused, refused) = (false, "") }
+                        }
                     if !new.trimmingCharacters(in: .whitespaces).isEmpty { Button("Add", action: add).font(.body.weight(.semibold)).buttonStyle(.borderless) }
                 }
                 .frame(minHeight: 44)
-            } header: { Text("Still needed") } footer: { if items.isEmpty { Text("List what the group needs. Friends tap the things they can bring.") } }
+            } header: { Text("Still needed") } footer: {
+                if store.wordRefused { WordNote() } else if items.isEmpty { Text("List what the group needs. Friends tap the things they can bring.") }
+            }
                 .listRowBackground(Color.cell)
             if !taken.isEmpty {
                 Section { ForEach(taken) { row($0) } } header: { Text("Taken care of") } footer: { Text("Swipe left to change or remove something.") }
@@ -808,12 +823,16 @@ private struct PackingView: View {
             }
         }
         .listPage("Packing")
+        .onDisappear { store.wordRefused = false }
     }
 
     private func add() {
         let clean = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
-        store.addPacking(trip, me, clean)
+        store.addPacking(trip, me, clean) {
+            store.wordRefused = true
+            if new.isEmpty { (refused, new) = (clean, clean) }
+        }
         new = ""
         typing = true   // for the next thing on the list
     }
