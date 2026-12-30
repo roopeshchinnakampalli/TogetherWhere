@@ -45,7 +45,7 @@ struct TripRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if !large { Thumb(cover: .of(trip.cover), size: 56) }
+            if !large { Thumb(cover: .of(trip.shownCover), size: 56) }
         }
         .multilineTextAlignment(.leading).contentShape(.rect)
         .accessibilityElement(children: .combine)

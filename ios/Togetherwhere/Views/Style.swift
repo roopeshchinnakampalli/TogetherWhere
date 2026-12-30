@@ -64,6 +64,14 @@ struct Friends {
     }
 
     subscript(id: String?) -> Friend { byId[id ?? ""] ?? .former }
+
+    /// The first name where there's little room, unless two people share it
+    func shortName(_ id: String?) -> String {
+        let name = self[id].name
+        func first(_ name: String) -> Substring { name.split(separator: " ").first ?? "" }
+        guard let id, byId[id] != nil, !first(name).isEmpty else { return name }
+        return byId.values.contains { $0.id != id && first($0.name) == first(name) } ? name : String(first(name))
+    }
 }
 
 struct Avatar: View {

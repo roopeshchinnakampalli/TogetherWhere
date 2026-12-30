@@ -34,7 +34,7 @@ extension Trip {
         if !datesSet {
             if me.freeDays.isEmpty { return "mark your days" }
             let waiting = waitingFor(me)
-            return waiting.isEmpty ? "pick dates" : "\(waiting.count == 1 ? friends[waiting[0].id].name : "\(waiting.count) friends") to mark their days"
+            return waiting.isEmpty ? "pick dates" : "\(waiting.count == 1 ? friends.shortName(waiting[0].id) : "\(waiting.count) friends") to mark their days"
         }
         if !placeSet {
             return places.isEmpty ? "find a place" : places.contains { $0.votes.contains { $0.memberId == me.id } } ? "pick a place" : "vote for a place"
@@ -57,7 +57,7 @@ extension Trip {
         let mine = left[me.id] ?? 0, owing = left.filter { $0.value < 0 }
         if mine < 0 { return "you owe \(money(-mine, currency))" }
         if mine > 0 {
-            if owing.count == 1, let one = owing.first, -one.value == mine { return "\(friends[one.key].name) still owes \(money(mine, currency))" }
+            if owing.count == 1, let one = owing.first, -one.value == mine { return "\(friends.shortName(one.key)) owes \(money(mine, currency))" }
             return "you're owed \(money(mine, currency))"
         }
         return owing.isEmpty ? "a payment to be confirmed" : "friends to settle up"

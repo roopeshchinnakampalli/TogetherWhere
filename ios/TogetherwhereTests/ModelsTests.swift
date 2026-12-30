@@ -204,8 +204,14 @@ final class ModelsTests: XCTestCase {
         var lake = trips[1]
         XCTAssertNil(try next(lake), "all done")
         lake.payments.removeAll { $0.from == "sofia" }
-        XCTAssertEqual(try next(lake), "Sofia still owes \(money(10000, "USD"))")
-        XCTAssertEqual(try next(lake, on: "2027-07-01"), "Sofia still owes \(money(10000, "USD"))", "money still matters when it's over")
+        XCTAssertEqual(try next(lake), "Sofia owes \(money(10000, "USD"))")
+        XCTAssertEqual(try next(lake, on: "2027-07-01"), "Sofia owes \(money(10000, "USD"))", "money still matters when it's over")
+        // A long name would push out the amount
+        let sofia = try XCTUnwrap(lake.everyone.firstIndex { $0.id == "sofia" }), mia = try XCTUnwrap(lake.everyone.firstIndex { $0.id == "mia" })
+        lake.everyone[sofia].name = "Sofia Montgomery-Castellanos"
+        XCTAssertEqual(try next(lake), "Sofia owes \(money(10000, "USD"))")
+        lake.everyone[mia].name = "Sofia Reyes"
+        XCTAssertEqual(try next(lake), "Sofia Montgomery-Castellanos owes \(money(10000, "USD"))", "two people called Sofia")
         lake.payments.removeAll { $0.from == "mia" }
         XCTAssertEqual(try next(lake), "you're owed \(money(20000, "USD"))")
         lake.payments[0].state = .waiting
@@ -219,6 +225,17 @@ final class ModelsTests: XCTestCase {
         lake.payments = []
         XCTAssertEqual(try next(lake), "add costs")
         XCTAssertNil(try next(lake, on: "2027-07-01"), "nothing to plan once it's over")
+    }
+
+    func testTheTripShowsItsPlace() throws {
+        var trip = try XCTUnwrap(Demo.everything.2?.first)
+        trip.cover = "desert"
+        XCTAssertEqual(trip.shownCover, "desert", "no place yet")
+        trip.places[0].cover = "beach"
+        trip.placeId = trip.places[0].id
+        XCTAssertEqual(trip.shownCover, "beach")
+        trip.places[0].cover = nil
+        XCTAssertEqual(trip.shownCover, "desert")
     }
 
     func testThePlanForToday() throws {

@@ -28,7 +28,12 @@ struct TripsView: View {
                         .sharedBackgroundVisibility(.hidden)
                         ToolbarItem(placement: .topBarTrailing) { Button("Your account", systemImage: "person") { path = [.account] } }
                         ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                        ToolbarItem(placement: .topBarTrailing) { Button("Start a trip", systemImage: "plus") { sheet = .create } }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Menu("Add a trip", systemImage: "plus") {
+                                Button("Start a trip", systemImage: "map") { sheet = .create }
+                                Button("Join with a code", systemImage: "ticket") { sheet = .join }
+                            }
+                        }
                     }
                     .navigationDestination(for: Route.self) { route in
                         switch route {
@@ -114,7 +119,6 @@ struct TripsView: View {
                         Button { path = [.trip(trip.id)] } label: { TripRow(trip: trip, now: now) }.buttonStyle(.plain)
                         if trip.id != sorted.last?.id { Rectangle().fill(Color.line).frame(height: 1) }
                     }
-                    BigButton(title: "Join with a code", look: .tint) { sheet = .join }
                 }
             }
         } else {
@@ -131,7 +135,7 @@ struct TripsView: View {
         trips.flatMap { trip in
             (trip.place.map { [$0] } ?? store.visiblePlaces(trip)).compactMap { place in
                 guard let lat = place.lat, let lon = place.lon else { return nil }
-                return MapPin(id: place.id, name: "\(place.name), \(trip.name)", lat: lat, lon: lon, cover: trip.place == nil ? nil : .of(trip.cover))
+                return MapPin(id: place.id, name: "\(place.name), \(trip.name)", lat: lat, lon: lon, cover: trip.place == nil ? nil : .of(trip.shownCover))
             }
         }
     }
