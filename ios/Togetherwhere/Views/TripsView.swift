@@ -262,9 +262,9 @@ struct TripForm: View {
                         Text("How long?")
                         Spacer()
                         HStack(spacing: 0) {
-                            Button("One night fewer", systemImage: "minus") { nights -= 1 }.frame(width: 44, height: 44).disabled(nights <= 0)
+                            Button("One night fewer", systemImage: "minus") { nights -= 1 }.frame(width: 44, height: 44).disabled(nights <= 0).opacity(nights <= 0 ? 0.35 : 1)
                             Text(length).font(.headline).monospacedDigit().frame(minWidth: 76)
-                            Button("One night more", systemImage: "plus") { nights += 1 }.frame(width: 44, height: 44).disabled(nights >= 30)
+                            Button("One night more", systemImage: "plus") { nights += 1 }.frame(width: 44, height: 44).disabled(nights >= 30).opacity(nights >= 30 ? 0.35 : 1)
                         }
                         .buttonStyle(.borderless).labelStyle(.iconOnly).font(.headline).foregroundStyle(Color.onTint).background(Color.tint, in: .capsule)
                         .accessibilityElement(children: .ignore).accessibilityLabel("How long").accessibilityValue(length)
