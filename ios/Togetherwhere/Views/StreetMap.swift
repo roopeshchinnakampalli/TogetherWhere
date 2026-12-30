@@ -2,7 +2,7 @@ import MapKit
 import Network
 import SwiftUI
 
-// Real streets, from Apple Maps, for a trip that has a place. The map of all trips and the vote keep our own drawn map.
+// Apple Maps, on every page with a map. Without a connection the pages about whole places show our own drawn map instead.
 
 /// Something to show on the street map: a picture for an idea, symbols for bookings
 struct StreetPin: Identifiable, Equatable {
@@ -14,6 +14,8 @@ struct StreetPin: Identifiable, Equatable {
     var icons: [String] = []
     /// How many friends are in
     var hearts = 0
+    /// True when the hearts are votes for a place, and not friends who are in for something to do
+    var votes = false
     /// In the color of the trail
     var lead = false
     /// Shows the name under the pin
@@ -31,6 +33,18 @@ struct StreetPlan: Equatable {
     var lat: Double?
     var lon: Double?
     var drive: Drive?
+    /// How many meters around the pins are in view at least
+    var around = 4000.0
+}
+
+extension StreetPlan {
+    /// Whole towns and regions, on Apple Maps. Nothing without a connection: the page then shows our own map, which is in the app.
+    @MainActor static func places(_ pins: [MapPin], around: Double) -> StreetPlan? {
+        guard Connection.shared.isOnline else { return nil }
+        return StreetPlan(pins: pins.map {
+            StreetPin(id: $0.id, name: $0.name, lat: $0.lat, lon: $0.lon, cover: $0.cover, icons: ["mappin"], hearts: $0.number ?? 0, votes: true, lead: $0.lead, named: true)
+        }, around: around)
+    }
 }
 
 /// The way from one booking to another
@@ -64,13 +78,29 @@ struct StreetMap: View {
     var right: CGFloat = 0
     var tap: (String) -> Void = { _ in }
     @State private var camera = MapCameraPosition.automatic
+    /// True once the page has its sizes. From then on the map glides to where it looks next.
+    @State private var settled = false
+    /// What was in view before a pin was tapped. Only kept while the card comes up for the pin, and nothing when the person had moved the map.
+    @State private var before: (rect: MKMapRect?, until: Date)?
 
     var body: some View {
         GeometryReader { area in
             map.onAppear { camera = place(area.size) }
-                .onChange(of: Seen(plan)) { withAnimation(.easeInOut(duration: 0.5)) { camera = place(area.size) } }
+                .onChange(of: Seen(plan)) { old, _ in
+                    before = (camera.positionedByUser ? nil : wanted(old.plan), .now + 0.3)
+                    withAnimation(.easeInOut(duration: 0.5)) { camera = place(area.size) }
+                }
                 // The page and its card get their sizes a moment after the map appears. A map the person has moved stays where it is.
-                .onChange(of: [area.size.width, area.size.height, bottom]) { if !camera.positionedByUser { camera = place(area.size) } }
+                .onChange(of: [area.size.width, area.size.height, bottom]) { old, _ in
+                    guard !camera.positionedByUser else { return }
+                    guard settled else { camera = place(area.size); return }
+                    // The same view first, in the new room, or the map would fit the old one into it with a jump. It glides a moment
+                    // later, because nothing about the map is animated while it hears of the card's new height (see below).
+                    let pinned = before.map { $0.until > .now } ?? false
+                    if let was = pinned ? before?.rect : wanted(plan) { camera = place(area.size, over: old[2], showing: was) }
+                    Task { withAnimation(.easeInOut(duration: 0.4)) { camera = place(area.size) } }
+                }
+                .task { try? await Task.sleep(for: .seconds(1)); settled = true }
         }
     }
 
@@ -83,7 +113,7 @@ struct StreetMap: View {
                 Annotation(pin.name, coordinate: pin.spot, anchor: .bottom) {
                     Button { tap(pin.id) } label: { StreetPinPicture(pin: pin, big: pin.id == plan.focus) }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(pin.hearts > 0 ? "\(pin.name), \(pin.hearts) in" : pin.name)
+                        .accessibilityLabel(pin.hearts > 0 ? "\(pin.name), \(pin.votes ? plural(pin.hearts, "vote") : "\(pin.hearts) in")" : pin.name)
                         .accessibilityAddTraits(pin.id == plan.focus ? .isSelected : [])
                 }
                 .annotationTitles(pin.named || pin.id == plan.focus ? .visible : .hidden)
@@ -100,13 +130,14 @@ struct StreetMap: View {
 
     /// What moves the map: other spots or another tapped pin, but not a new heart
     private struct Seen: Equatable {
-        let spots: [Double]
-        let focus: String?
-        init(_ plan: StreetPlan) { (spots, focus) = (plan.pins.flatMap { [$0.lat, $0.lon] } + [plan.lat, plan.lon].compactMap(\.self), plan.focus) }
+        let plan: StreetPlan
+        init(_ plan: StreetPlan) { self.plan = plan }
+        private var spots: [Double] { plan.pins.flatMap { [$0.lat, $0.lon] } + [plan.lat, plan.lon].compactMap(\.self) }
+        static func == (a: Seen, b: Seen) -> Bool { a.spots == b.spots && a.plan.focus == b.plan.focus }
     }
 
     /// What has to be in view: the tapped pin and the streets around it, or every pin, or the place itself
-    private var wanted: MKMapRect? {
+    private func wanted(_ plan: StreetPlan) -> MKMapRect? {
         func around(_ spot: CLLocationCoordinate2D, meters: Double) -> MKMapRect {
             let side = meters * MKMapPointsPerMeterAtLatitude(spot.latitude), middle = MKMapPoint(spot)
             return MKMapRect(x: middle.x - side / 2, y: middle.y - side / 2, width: side, height: side)
@@ -118,16 +149,19 @@ struct StreetMap: View {
         }
         let all = plan.pins.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: MKMapPoint($1.spot), size: MKMapSize(width: 0, height: 0))) }
         // One pin, or pins next to each other, still show the streets around them
-        let least = 4000 * MKMapPointsPerMeterAtLatitude(plan.pins[0].lat)
+        let least = plan.around * MKMapPointsPerMeterAtLatitude(plan.pins[0].lat)
         return all.insetBy(dx: -max((least - all.width) / 2, 0), dy: -max((least - all.height) / 2, 0))
     }
 
     /// Where the map looks, so that what's wanted lies in the window between the page's title and the card, with room
     /// for a whole pin above its spot. The map itself is as large as the screen.
-    private func place(_ size: CGSize) -> MapCameraPosition {
-        guard let wanted else { return .automatic }
+    /// - Parameters:
+    ///   - over: how tall the card is that the window lies above, when that's not the one there is now
+    ///   - showing: what to have in view, when that's not what the plan asks for
+    private func place(_ size: CGSize, over card: CGFloat? = nil, showing: MKMapRect? = nil) -> MapCameraPosition {
+        guard let wanted = showing ?? wanted(plan) else { return .automatic }
         let tall = size.height - bottom - 8
-        let window = CGRect(x: left + 34, y: top + 70, width: size.width - left - right - 68, height: tall - top - 70 - 30)
+        let window = CGRect(x: left + 34, y: top + 70, width: size.width - left - right - 68, height: size.height - (card ?? bottom) - 8 - top - 70 - 30)
         guard window.width > 40, window.height > 40 else { return .rect(wanted) }
         // Map points for each point of the screen
         let scale = max(wanted.width / window.width, wanted.height / window.height)
@@ -181,6 +215,10 @@ private struct StreetPinPicture: View {
     @ObservationIgnored private let monitor = NWPathMonitor()
 
     private init() {
+        #if DEBUG
+        // "-offline YES" shows the pages as they are without a connection
+        if UserDefaults.standard.bool(forKey: "offline") { isOnline = false; return }
+        #endif
         monitor.pathUpdateHandler = { path in
             let online = path.status == .satisfied
             Task { @MainActor in Connection.shared.isOnline = online }

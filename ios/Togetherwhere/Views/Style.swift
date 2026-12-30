@@ -499,7 +499,8 @@ struct MapPage<Head: View, Content: View>: View {
             ZStack(alignment: .bottom) {
                 // The map stays where the person left it when the card moves
                 // Apple's map keeps its name just above a lowered card. It's told once the card has come to rest, not while it moves.
-                map(aside > 0 ? pins.map { $0.smaller } : pins, top: aside > 0 ? 10 : top, bottom: stops[street != nil && height == .low ? .low : .half, default: 0] + area.safeAreaInsets.bottom, right: aside)
+                // Apple's pins have to lie below the bar with the page's buttons: it takes every tap, also between the buttons
+                map(aside > 0 ? pins.map { $0.smaller } : pins, top: aside > 0 ? (street == nil ? 10 : max(area.safeAreaInsets.top, 10)) : top, bottom: stops[street != nil && height == .low ? .low : .half, default: 0] + area.safeAreaInsets.bottom, right: aside)
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         if isSheet { Color.clear.frame(height: 24) } else { handle(stops) }

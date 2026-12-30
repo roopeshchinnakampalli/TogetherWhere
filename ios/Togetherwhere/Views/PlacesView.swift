@@ -51,7 +51,8 @@ struct PlacesView: View {
     // MARK: Picked
 
     private func picked(_ place: Place) -> some View {
-        MapPage(pins: [place.pin(in: trip, size: 78, lead: true)].compactMap(\.self)) { _ in
+        let pins = [place.pin(in: trip, size: 78, lead: true)].compactMap(\.self)
+        return MapPage(pins: pins, street: .places(pins, around: 60_000)) { _ in
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(place.name) it is").heading()
@@ -80,7 +81,7 @@ struct PlacesView: View {
         let who = trip.organizerName(friends)
         // The leader is drawn last, so it's on top
         let pins = ranked.reversed().compactMap { $0.pin(in: trip, number: $0.votes.isEmpty ? nil : $0.votes.count, size: $0 == lead ? 70 : 56, lead: $0 == lead) }
-        return MapPage(pins: pins, zoom: 4.1) { _ in
+        return MapPage(pins: pins, zoom: 4.1, street: .places(pins, around: 400_000)) { _ in
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Where to?").heading()
@@ -163,9 +164,7 @@ struct SuggestView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            WorldMap(pins: chosen.map { [MapPin(id: "\($0.id)", name: $0.name, lat: $0.lat, lon: $0.lon, cover: .of($0.cover), size: 62, lead: true)] } ?? [],
-                     top: 150, bottom: chosen == nil ? 0 : 220, zoom: 5.4)
-                .ignoresSafeArea()
+            map
             VStack(spacing: 12) {
                 HStack(spacing: 10) {
                     Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).frame(width: 46, height: 46).contentShape(.circle) }
@@ -193,6 +192,16 @@ struct SuggestView: View {
             if UserDefaults.standard.string(forKey: "screen") == "suggest" { (query, chosen) = ("Cape M", Demo.spots[0]); return }
             #endif
             typing = true
+        }
+    }
+
+    @ViewBuilder private var map: some View {
+        let pins = chosen.map { [MapPin(id: "\($0.id)", name: $0.name, lat: $0.lat, lon: $0.lon, cover: .of($0.cover), size: 62, lead: true)] } ?? []
+        let bottom: CGFloat = chosen == nil ? 0 : 220
+        if let plan = StreetPlan.places(pins, around: 400_000) {
+            StreetMap(plan: plan, top: 80, bottom: bottom).ignoresSafeArea()
+        } else {
+            WorldMap(pins: pins, top: 150, bottom: bottom, zoom: 5.4).ignoresSafeArea()
         }
     }
 
