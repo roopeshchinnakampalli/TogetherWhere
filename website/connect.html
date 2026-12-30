@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect an AI assistant to Togetherwhere</title>
+<meta name="description" content="See what an AI assistant can do with your trips, and choose whether to allow it.">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Togetherwhere">
+<meta property="og:title" content="Connect an AI assistant to Togetherwhere">
+<meta property="og:description" content="See what an AI assistant can do with your trips, and choose whether to allow it.">
+<meta property="og:image" content="https://www.togetherwhere.com/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="/img/favicon.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="pg"><section class="inv"><picture><source srcset="/img/map_wide_dark.svg" media="(prefers-color-scheme: dark)"><img src="/img/map_wide.svg" width="1920" height="900" loading="lazy" alt="" class="bg"></picture><div style="position:relative"><header class="wrap top"><a class="brand" href="/"><img src="/img/icon.png" width="42" height="42" alt="" style="width:42px;height:42px">Togetherwhere</a><nav class="nav" aria-label="Main"><a class="wide" href="/#how">How it works</a><a href="/help">Help</a></nav>
+</header>
+<main class="sheet ai"><p id="wait" role="status">One moment…</p>
+<section id="signin" class="enter" hidden><h1 tabindex="-1">Connect an AI assistant</h1>
+<p>Sign in with the Apple account you use in the Togetherwhere app. You’ll see what gets shared before anything is connected.</p>
+<div id="appleid-signin" class="apple" data-type="continue" data-border="false" data-border-radius="50" data-width="100%" data-height="52"></div></section>
+<section id="allow" class="enter" hidden><h1 tabindex="-1">Let <span id="name"></span> use your trips?</h1>
+<p id="unknown" class="warn" hidden>We don’t know <b id="host"></b>. Only allow this if you started it yourself.</p>
+<h2>It can see</h2>
+<ul class="yes"><li>Your trips: people, free days, places, votes, things to do and packing lists</li><li>Shared costs and who owes what</li><li>Bookings you can see, without confirmation codes</li><li>Your name and email address</li></ul>
+<h2>It can do, as you</h2>
+<ul class="yes"><li>Set your free days and cast your votes</li><li>Suggest places and things to do</li><li>Add to the packing list and say what you’ll bring</li></ul>
+<h2>It can’t</h2>
+<ul class="no"><li>Delete anything your friends added</li><li>Change costs, payments or bookings</li><li>Invite or remove people, or pick the final dates and place</li></ul>
+<p class="muted small">This includes your friends’ names, free days and costs. What the assistant sees goes to the company that runs it, under that company’s privacy policy. You can disconnect it at any time at togetherwhere.com/connections.</p>
+<div class="two"><button id="yes" class="btn" type="button">Allow</button><button id="no" class="btn soft" type="button">Don’t allow</button></div>
+<p class="muted small">Signed in as <span id="who"></span>. <button id="other" class="link" type="button">Use another account</button></p></section>
+<section id="setup" class="enter" hidden><h1 tabindex="-1">Set up the app first</h1>
+<p>There’s no finished Togetherwhere account for this Apple account. Open the app, sign in and answer the first questions. Then connect your assistant again.</p></section>
+<section id="gone" class="enter" hidden><h1 tabindex="-1">This request has ended</h1>
+<p>Go back to your assistant and connect Togetherwhere again. Requests end after a few minutes to keep your account safe.</p></section>
+<p id="bad" class="bad" role="alert" hidden></p><noscript><p>This page needs JavaScript.</p>
+</noscript>
+<script src="/assistants.js"></script>
+</main>
+</div>
+</section>
+<footer class="wrap foot"><span class="muted">© 2026 Togetherwhere</span><nav aria-label="More"><a href="/join">I have an invite</a><a href="/help">Help</a><a href="/privacy">Privacy</a></nav>
+</footer>
+</div>
+</body>
+</html>
