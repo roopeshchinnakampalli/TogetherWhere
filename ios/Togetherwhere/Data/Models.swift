@@ -81,9 +81,11 @@ struct Member: Codable, Identifiable, Hashable {
     var joinedAt: String
     var leftAt: String?
     var freeDays: [FreeDay]
+    /// Nil for deleted accounts, and until someone picks one
+    var look: Look?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, role
+        case id, name, role, look
         case userId = "user_id"
         case joinedAt = "joined_at"
         case leftAt = "left_at"

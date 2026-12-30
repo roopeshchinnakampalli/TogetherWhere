@@ -31,13 +31,15 @@ struct Thumb: View {
 
 // MARK: People
 
-/// How one person looks on one trip: their name, their letters and their color.
+/// How one person looks on one trip: their name, their letters or the picture they picked, and their color.
 struct Friend: Identifiable, Hashable {
     let id: String
     let name: String
     let letters: String
     let color: Color
     let isMe: Bool
+    /// The picture they picked, shown in place of their letters
+    var picture: String?
 
     static let former = Friend(id: "", name: "Former member", letters: "?", color: Color(0xD8E0EA), isMe: false)
 }
@@ -55,9 +57,10 @@ struct Friends {
         var found: [String: Friend] = [:]
         for (i, member) in all.enumerated() {
             let isMe = member.userId != nil && member.userId == userId
-            let color = isMe ? Color.sunny : Color.friends[next % Color.friends.count]
+            // A color someone picked goes first. Without one, you are yellow and friends take turns.
+            let color = member.look?.hex.map { Color($0) } ?? (isMe ? Color.sunny : Color.friends[next % Color.friends.count])
             if !isMe { next += 1 }
-            found[member.id] = Friend(id: member.id, name: names[i], letters: letters[i], color: color, isMe: isMe)
+            found[member.id] = Friend(id: member.id, name: names[i], letters: letters[i], color: color, isMe: isMe, picture: member.look?.emoji)
         }
         byId = found
         here = trip.people.compactMap { found[$0.id] }
@@ -85,9 +88,13 @@ struct Avatar: View {
         Circle()
             .fill(friend.color.opacity(faded ? 0.3 : 1))
             .overlay {
-                Text(friend.letters)
-                    .font(.system(size: size * (friend.letters.count > 2 ? 0.3 : 0.38), weight: .bold))
-                    .foregroundStyle(faded ? Color.ink : .onFriend)
+                if let picture = friend.picture {
+                    Text(picture).font(.system(size: size * 0.54)).opacity(faded ? 0.45 : 1)
+                } else {
+                    Text(friend.letters)
+                        .font(.system(size: size * (friend.letters.count > 2 ? 0.3 : 0.38), weight: .bold))
+                        .foregroundStyle(faded ? Color.ink : .onFriend)
+                }
             }
             .frame(width: size, height: size)
             .overlay { if let ring { Circle().strokeBorder(ring, lineWidth: 2) } }

@@ -15,7 +15,7 @@ enum API {
     static var userId: String? { client.auth.currentUser?.id.uuidString.lowercased() }
 
     // "places" needs its link named, because a trip also points at the place that was picked.
-    private static let tripColumns = "*,members:trip_members(*,free_days(day)),places!places_trip_id_fkey(*,votes:place_votes(member_id)),costs(*,shares:cost_shares(member_id,share_cents)),payments(*),"
+    private static let tripColumns = "*,members:trip_members(*,free_days(day),look:profiles!trip_members_user_id_fkey(avatar,avatar_color)),places!places_trip_id_fkey(*,votes:place_votes(member_id)),costs(*,shares:cost_shares(member_id,share_cents)),payments(*),"
         + "answers:match_answers(member_id,moods),searches:match_searches(id,kind,place_id,status,created_at),ideas:place_ideas(*),activities(*,votes:activity_votes(member_id)),photos:photo_links(*),bookings(*),packing:packing_items(*)"
 
     static func trips() async throws -> [Trip] {
@@ -126,7 +126,10 @@ enum API {
 
     struct Profile: Decodable {
         let name: String
-        enum CodingKeys: String, CodingKey { case name = "display_name" }
+        let avatar: String?
+        let avatarColor: String?
+        var look: Look { Look(picture: avatar, color: avatarColor) }
+        enum CodingKeys: String, CodingKey { case avatar, name = "display_name", avatarColor = "avatar_color" }
     }
 
     private struct Block: Decodable {
@@ -135,11 +138,17 @@ enum API {
     }
 
     static func profile(_ userId: String) async throws -> Profile {
-        try await client.from("profiles").select("display_name").eq("id", value: userId).single().execute().value
+        try await client.from("profiles").select("display_name,avatar,avatar_color").eq("id", value: userId).single().execute().value
     }
 
     static func rename(_ userId: String, _ name: String) async throws {
         try await client.from("profiles").update(["display_name": name], returning: .minimal).eq("id", value: userId).execute()
+    }
+
+    static func saveProfile(_ userId: String, name: String, look: Look) async throws {
+        func value(_ text: String?) -> AnyJSON { text.map { .string($0) } ?? .null }
+        let values: [String: AnyJSON] = ["display_name": .string(name), "avatar": value(look.picture), "avatar_color": value(look.color)]
+        try await client.from("profiles").update(values, returning: .minimal).eq("id", value: userId).execute()
     }
 
     private struct AgeCheck: Decodable { let country: Home }
