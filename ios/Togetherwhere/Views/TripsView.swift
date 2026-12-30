@@ -460,7 +460,7 @@ struct AccountView: View {
                 Button("Save") { store.saveAccount(name: clean, look: look) }.fontWeight(.semibold).disabled(!changed || store.busy)
             }
         }
-        .sheet(isPresented: $choosing) { LookPicker(look: $look) }
+        .sheet(isPresented: $choosing) { LookPicker(look: $look, name: name.isEmpty ? store.name : name) }
         .deletesAccount(asking: $deleting)
         .onChange(of: store.name, initial: true) { name = store.name }
         .onChange(of: store.look, initial: true) { look = store.look }
@@ -484,6 +484,9 @@ struct AccountView: View {
 /// A little picture and a color to stand for you. Tapping the chosen picture again goes back to your letter.
 struct LookPicker: View {
     @Binding var look: Look
+    /// For the letter, while no picture is chosen
+    let name: String
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -495,6 +498,9 @@ struct LookPicker: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
             }
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 4)
+            // How you'll look, changing with every tap
+            Avatar(friend: store.me(name: name, look: look), size: 72).padding(.bottom, 12)
+                .accessibilityLabel("Preview").animation(.snappy(duration: 0.2), value: look)
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 8) {
                     ForEach(Look.pictures) { picture in
@@ -524,6 +530,6 @@ struct LookPicker: View {
         }
         .foregroundStyle(Color.ink)
         // As tall as everything in it, so no empty space is left below. A shorter screen gets what fits, and the pictures scroll.
-        .presentationDetents([.height(536)])
+        .presentationDetents([.height(620)])
     }
 }
