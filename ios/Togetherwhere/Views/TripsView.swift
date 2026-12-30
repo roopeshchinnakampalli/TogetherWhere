@@ -41,7 +41,7 @@ struct TripsView: View {
                         case .part(let id, let part): WithTrip(id: id, path: $path) { PartView(trip: $0, part: part, path: $path) }
                         case .tool(let id, let tool): WithTrip(id: id, path: $path) { ToolView(trip: $0, tool: tool, path: $path) }
                         case .people(let id): WithTrip(id: id, path: $path) { PeopleView(trip: $0) }
-                        case .settle(let id): WithTrip(id: id, path: $path) { SettleView(trip: $0) { path.append(.account) } }
+                        case .settle(let id): WithTrip(id: id, path: $path) { SettleView(trip: $0) }
                         case .account: AccountView()
                         }
                     }
@@ -191,8 +191,6 @@ struct TripForm: View {
     @State private var name = ""
     @State private var cover = Cover.beach
     @State private var nights = 3
-    /// Nil until it's picked by hand: a new trip then goes by where the person lives
-    @State private var picked: Currency?
     @State private var missing = false
 
     init(trip: Trip?, done: @escaping (String) -> Void = { _ in }) {
@@ -202,11 +200,8 @@ struct TripForm: View {
             _name = State(initialValue: trip.name)
             _cover = State(initialValue: .of(trip.cover))
             _nights = State(initialValue: trip.nights)
-            _picked = State(initialValue: Currency(rawValue: trip.currency) ?? .dollars)
         }
     }
-
-    private var currency: Currency { picked ?? store.usualCurrency }
 
     var body: some View {
         NavigationStack {
@@ -255,18 +250,6 @@ struct TripForm: View {
                     .accessibilityElement(children: .ignore).accessibilityLabel("Nights").accessibilityValue("\(nights)")
                     .accessibilityAdjustableAction { nights = $0 == .increment ? min(30, nights + 1) : max(1, nights - 1) }
                 }
-                // Nothing is converted, so it's fixed once there are costs
-                let open = trip.map { $0.costs.isEmpty && $0.payments.isEmpty } ?? true
-                VStack(alignment: .leading, spacing: 6) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack { Text("Split costs in").font(.headline); Spacer(); money(open) }
-                        VStack(alignment: .leading, spacing: 9) { Text("Split costs in").font(.headline); money(open) }
-                    }
-                    .frame(minHeight: 48)
-                    Text(!open ? "This can't change once costs are added, because amounts aren't converted."
-                         : picked == nil ? "Chosen from where you live. Tap to change it." : "You can change this until the first cost is added.")
-                        .font(.subheadline).foregroundStyle(Color.muted)
-                }
                 BigButton(title: trip == nil ? "Create trip" : "Save changes", busy: store.busy, action: save)
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
@@ -274,32 +257,13 @@ struct TripForm: View {
         .overlay(alignment: .top) { SheetNotice() }
     }
 
-    @ViewBuilder private func money(_ open: Bool) -> some View {
-        if open {
-            Menu {
-                Picker("Split costs in", selection: Binding { currency } set: { picked = $0 }) {
-                    ForEach(Currency.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Text(currency.label)
-                    Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.bold)).accessibilityHidden(true)
-                }
-                .font(.headline).foregroundStyle(Color.onTint).padding(.horizontal, 18).frame(minHeight: 48).background(Color.tint, in: .capsule).contentShape(.capsule)
-            }
-            .accessibilityLabel("Split costs in").accessibilityValue(currency.label)
-        } else {
-            Text(currency.label).font(.headline).foregroundStyle(Color.muted)
-        }
-    }
-
     private func save() {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { missing = true; return }
         if let trip {
-            store.editTrip(trip, name: clean, cover: cover.rawValue, nights: nights, currency: currency) { dismiss() }
+            store.editTrip(trip, name: clean, cover: cover.rawValue, nights: nights) { dismiss() }
         } else {
-            store.createTrip(name: clean, cover: cover.rawValue, nights: nights, currency: currency) { id in dismiss(); done(id) }
+            store.createTrip(name: clean, cover: cover.rawValue, nights: nights, currency: store.usualCurrency) { id in dismiss(); done(id) }
         }
     }
 }
@@ -429,18 +393,7 @@ struct CodeBoxes: View {
 struct AccountView: View {
     @Environment(Store.self) private var store
     @State private var name = ""
-    @State private var venmo = ""
-    @State private var paypal = ""
-    @State private var upi = ""
-    @State private var problem: String?
     @State private var deleting = false
-
-    private var typed: PayNames { PayNames(venmo: PayNames.clean(venmo), paypal: PayNames.clean(paypal), upi: PayNames.clean(upi)) }
-
-    /// Venmo and PayPal are for dollars and UPI is for rupees. People see what fits where they are, their trips, and what they've filled in.
-    private func shows(_ currency: Currency) -> Bool {
-        currency == store.usualCurrency || store.pay.works(for: currency.rawValue) || (store.trips ?? []).contains { $0.currency == currency.rawValue }
-    }
 
     private var blockedPeople: [Member] {
         var seen = Set<String>()
@@ -460,24 +413,8 @@ struct AccountView: View {
                     .onChange(of: name) { name = String(name.prefix(40)) }
                 Text("Your friends see this name on every trip.").font(.subheadline).foregroundStyle(Color.muted)
             }
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("How friends pay you").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                    Text("Optional. Only people on your trips see it.").font(.subheadline).foregroundStyle(Color.muted)
-                }
-                if shows(.rupees) { payField("UPI ID", "name@bank", $upi) }
-                if shows(.dollars) {
-                    payField("Venmo username", "@username", $venmo)
-                    payField("PayPal.Me name", "yourname", $paypal)
-                }
-                if let problem { Text(problem).font(.subheadline.weight(.semibold)).foregroundStyle(Color.danger) }
-            }
-            .padding(.top, 4)
-            if !clean.isEmpty, clean != store.name || typed != store.pay {
-                BigButton(title: "Save", busy: store.busy) {
-                    problem = typed.problem
-                    if problem == nil { store.saveAccount(name: clean, pay: typed) }
-                }
+            if !clean.isEmpty, clean != store.name {
+                BigButton(title: "Save", busy: store.busy) { store.saveAccount(name: clean) }
             }
             if !blockedPeople.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -506,7 +443,6 @@ struct AccountView: View {
         .pageName("Your account")
         .deletesAccount(asking: $deleting)
         .onChange(of: store.name, initial: true) { name = store.name }
-        .onChange(of: store.pay, initial: true) { (venmo, paypal, upi) = (store.pay.venmo ?? "", store.pay.paypal ?? "", store.pay.upi ?? "") }
     }
 
     private func webLink(_ title: String, _ page: String) -> some View {
@@ -517,14 +453,6 @@ struct AccountView: View {
                 Image(systemName: "arrow.up.right").font(.footnote.weight(.bold)).foregroundStyle(Color.muted).accessibilityHidden(true)
             }
             .frame(minHeight: 54).contentShape(.rect)
-        }
-    }
-
-    private func payField(_ title: String, _ hint: String, _ text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(title).font(.headline)
-            TextField(title, text: text, prompt: .hint(hint)).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done).modifier(Field())
-                .onChange(of: text.wrappedValue) { problem = nil }
         }
     }
 }

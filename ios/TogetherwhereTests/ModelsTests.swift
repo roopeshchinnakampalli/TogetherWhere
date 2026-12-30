@@ -55,7 +55,7 @@ final class ModelsTests: XCTestCase {
     func testReadsATripFromTheServer() throws {
         let json = #"""
         [{"id":"t","name":"Test","cover":"lake","nights":2,"currency":"USD","invite_code":"AUGKFU","start_date":"2030-04-10","place_id":"p","created_at":"2026-12-25T11:44:29+00:00",
-          "members":[{"id":"a","name":"Ana","role":"organizer","left_at":null,"removed":false,"trip_id":"t","user_id":"u","free_days":[{"day":"2030-04-10"}],"pay":{"venmo":"ana-1","paypal":null,"upi":"ana@okaxis"},"joined_at":"2026-12-25T11:44:29+00:00"}],
+          "members":[{"id":"a","name":"Ana","role":"organizer","left_at":null,"removed":false,"trip_id":"t","user_id":"u","free_days":[{"day":"2030-04-10"}],"joined_at":"2026-12-25T11:44:29+00:00"}],
           "places":[{"id":"p","name":"Acadia","votes":[{"member_id":"a"}],"trip_id":"t","created_at":"2026-12-25T11:44:29+00:00","suggested_by":"a","region":"Maine, United States","lat":44.359,"lon":-68.24,"cover":"lake","matched":true,"cost_cents":41000},
                     {"id":"q","name":"Grandma's","votes":[],"trip_id":"t","created_at":"2026-12-25T11:44:29+00:00","suggested_by":"a","region":null,"lat":null,"lon":null,"cover":null,"matched":false,"cost_cents":null}],
           "costs":[{"id":"c","what":"Van","shares":[{"member_id":"a","share_cents":1001}],"paid_by":"a","trip_id":"t","added_by":"a","created_at":"2026-12-25T11:44:29+00:00","amount_cents":1001}],
@@ -80,7 +80,6 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(trip.newestIdeas[0].reasons[0].members, ["a"])
         XCTAssertEqual(trip.answered.map(\.name), ["Ana"])
         XCTAssertTrue(trip.todoSet)
-        XCTAssertEqual(trip.people[0].pay, PayNames(venmo: "ana-1", upi: "ana@okaxis"))
         XCTAssertEqual(trip.chatUrl, "https://t.me/+x")
         XCTAssertEqual(trip.photos[0].name, "Beach")
         XCTAssertEqual(trip.bookings[0].kind, .flight)
@@ -97,20 +96,6 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(WebLink.service("https://chat.whatsapp.com/Abc"), "WhatsApp")
         XCTAssertEqual(WebLink.service("https://www.example.com/x"), "example.com")
         XCTAssertEqual(WebLink.service("https://noticloud.com/x"), "noticloud.com")
-    }
-
-    func testPaying() {
-        XCTAssertEqual(PayNames.clean(" @maya-r "), "maya-r")
-        XCTAssertEqual(PayNames.clean("https://paypal.me/mayar?x=1"), "mayar")
-        XCTAssertNil(PayNames.clean(" @ "))
-        let maya = PayNames(venmo: "maya-r", paypal: "mayar", upi: "98765@okaxis")
-        XCTAssertNil(maya.problem)
-        XCTAssertNotNil(PayNames(venmo: "maya r").problem)
-        XCTAssertNotNil(PayNames(upi: "maya").problem)
-        XCTAssertEqual(maya.venmoLink(1805, note: "Beach & sun")?.absoluteString, "https://venmo.com/maya-r?txn=pay&amount=18.05&note=Beach%20%26%20sun")
-        XCTAssertEqual(maya.paypalLink(1805)?.absoluteString, "https://paypal.me/mayar/18.05USD")
-        XCTAssertFalse(PayNames(venmo: "maya-r").works(for: "INR"))
-        XCTAssertTrue(maya.works(for: "INR"))
     }
 
     func testRemindsOnlyFriendsWithoutDays() throws {

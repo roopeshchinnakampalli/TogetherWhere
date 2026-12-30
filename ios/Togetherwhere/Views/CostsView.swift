@@ -219,11 +219,8 @@ struct AddCostView: View {
 /// What people owe each other. A payment counts once the person who was owed confirms it.
 struct SettleView: View {
     @Environment(Store.self) private var store
-    @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var textSize
     let trip: Trip
-    /// Opens Your account, to say how friends pay you
-    let account: () -> Void
 
     var body: some View {
         let friends = Friends(trip, me: store.userId)
@@ -237,7 +234,7 @@ struct SettleView: View {
             let done = trip.payments.filter { $0.state == .confirmed }.sorted { $0.createdAt > $1.createdAt }
             List {
                 ForEach(asking) { payment in
-                    Section { ask(payment, friends[payment.from], friends[payment.to]) } footer: { if !payment.cash { Text("Check \(isRupees ? "your UPI app" : "your Venmo, PayPal") or bank first.") } }
+                    Section { ask(payment, friends[payment.from], friends[payment.to]) } footer: { if !payment.cash { Text("Check that the money arrived first.") } }
                         .listRowBackground(Color.cell)
                 }
                 ForEach(mine, id: \.self) { payment in
@@ -274,23 +271,6 @@ struct SettleView: View {
                     }
                     .listRowBackground(Color.cell)
                 }
-                if !toMe.isEmpty, !store.pay.works(for: trip.currency) {
-                    Section {
-                        Button(action: account) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(isRupees ? "Add your UPI ID" : "Add your Venmo or PayPal").font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                                    Text("So friends can pay you").font(.subheadline).foregroundStyle(Color.muted)
-                                }
-                                Spacer(minLength: 0)
-                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color.muted).accessibilityHidden(true)
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .listRowBackground(Color.cell)
-                }
                 if owed.isEmpty, waiting.isEmpty, !done.isEmpty {
                     Section {
                         VStack(spacing: 10) {
@@ -322,14 +302,8 @@ struct SettleView: View {
         }
     }
 
-    private var isRupees: Bool { trip.currency == Currency.rupees.rawValue }
-
     private func note(_ payment: Settlement, _ to: Friend) -> String {
-        let pay = trip.member(payment.to)?.pay
-        let confirm = "\(to.name) confirms it before your balance changes."
-        if isRupees, pay?.upi != nil { return "Paste the UPI ID in Google Pay, PhonePe or any other UPI app, and check the name before you pay. \(confirm)" }
-        guard let pay, pay.works(for: trip.currency) else { return "Pay however you like, then say so here. \(confirm)" }
-        return "\(pay.venmo != nil ? "Venmo" : "PayPal") opens with the amount filled in. \(confirm)"
+        "Pay however you like, then say so here. \(to.name) confirms it before your balance changes."
     }
 
     private func pair(_ from: Friend, _ to: Friend) -> some View {
@@ -392,7 +366,7 @@ struct SettleView: View {
                     .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12).background(Color.field, in: .rect(cornerRadius: 16)).padding(.top, 12)
             }
-            VStack(spacing: 0) { ways(payment, trip.member(payment.to)?.pay ?? PayNames(), me) }.padding(.top, 14)
+            VStack(spacing: 0) { ways(payment, me) }.padding(.top, 14)
         }
         .frame(maxWidth: .infinity).padding(.top, 10)
         .buttonStyle(.borderless)
@@ -414,35 +388,10 @@ struct SettleView: View {
         .padding(.vertical, 3)
     }
 
-    /// Venmo and PayPal open with the amount filled in. UPI apps turn down links that pay a person, so a UPI ID is there to copy.
-    @ViewBuilder private func ways(_ payment: Settlement, _ pay: PayNames, _ me: Member) -> some View {
-        let venmo = isRupees ? nil : pay.venmoLink(payment.amountCents, note: trip.name), paypal = isRupees ? nil : pay.paypalLink(payment.amountCents)
-        let upi = isRupees ? pay.upi : nil
-        if let upi {
-            Text(upi).font(.headline).textSelection(.enabled).accessibilityLabel("UPI ID \(upi)").padding(.bottom, 10)
-            BigButton(title: "Copy UPI ID", icon: "doc.on.doc") { UIPasteboard.general.string = upi; store.notice = "UPI ID copied" }
-        } else if let venmo {
-            // Venmo's own word logo in its own blue, as its guidelines ask
-            Button { openURL(venmo) } label: {
-                Image("logo_venmo").resizable().scaledToFit().frame(width: 88).frame(maxWidth: .infinity, minHeight: 54).background(Color(0x008CFF), in: .capsule).contentShape(.capsule)
-            }
-            .buttonStyle(.plain).accessibilityLabel("Pay with Venmo")
-        } else if let paypal {
-            BigButton(title: "Pay with PayPal", icon: "arrow.up.right") { openURL(paypal) }
-        }
-        let hasWay = upi != nil || venmo != nil || paypal != nil
-        if !hasWay { BigButton(title: "I've paid") { store.markPaid(trip, payment, me) } }
-        if venmo != nil, let paypal { link("Use PayPal instead") { openURL(paypal) } }
-        // Side by side while they fit
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 0) { said(payment, me, hasWay: hasWay) }
-            VStack(spacing: 0) { said(payment, me, hasWay: hasWay) }
-        }
-    }
-
-    @ViewBuilder private func said(_ payment: Settlement, _ me: Member, hasWay: Bool) -> some View {
+    /// The app never moves money: you pay your own way and say so here
+    @ViewBuilder private func ways(_ payment: Settlement, _ me: Member) -> some View {
+        BigButton(title: "I've paid") { store.markPaid(trip, payment, me) }
         link("Paid in cash") { store.markPaid(trip, payment, me, cash: true) }
-        if hasWay { link("I've paid") { store.markPaid(trip, payment, me) } }
     }
 
     private func link(_ title: String, action: @escaping () -> Void) -> some View {

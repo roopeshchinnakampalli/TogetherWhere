@@ -95,40 +95,6 @@ enum Currency: String, CaseIterable {
     static func usual(home: Home?) -> Currency { home == .india ? .rupees : home == .us ? .dollars : usual }
 }
 
-/// How friends pay someone: Venmo and PayPal for dollars, UPI for rupees
-struct PayNames: Codable, Hashable {
-    var venmo: String?
-    var paypal: String?
-    var upi: String?
-
-    func works(for currency: String) -> Bool { currency == Currency.rupees.rawValue ? upi != nil : venmo != nil || paypal != nil }
-
-    /// "@maya-r" and "https://venmo.com/u/maya-r" are both "maya-r". Nil when nothing is left.
-    static func clean(_ text: String) -> String? {
-        let path = text.trimmingCharacters(in: .whitespacesAndNewlines).prefix { $0 != "?" }
-        let name = (path.split(separator: "/").last ?? "").drop { $0 == "@" }
-        return name.isEmpty ? nil : String(name)
-    }
-
-    /// What to fix, or nil when every name could be right. The same rules as the database's.
-    var problem: String? {
-        if let venmo, venmo.wholeMatch(of: /[A-Za-z0-9_-]{1,30}/) == nil { return "Check your Venmo username. It has only letters, numbers, - and _." }
-        if let paypal, paypal.wholeMatch(of: /[A-Za-z0-9]{1,20}/) == nil { return "Check your PayPal.Me name. It has only letters and numbers." }
-        if let upi, upi.wholeMatch(of: /[A-Za-z0-9._-]{2,80}@[A-Za-z0-9.-]{2,40}/) == nil { return "Check your UPI ID. It looks like name@bank." }
-        return nil
-    }
-
-    private static func amount(_ cents: Int) -> String { String(format: "%d.%02d", cents / 100, cents % 100) }
-
-    func venmoLink(_ cents: Int, note: String) -> URL? {
-        guard let venmo, var link = URLComponents(string: "https://venmo.com/\(venmo)") else { return nil }
-        link.queryItems = [URLQueryItem(name: "txn", value: "pay"), URLQueryItem(name: "amount", value: Self.amount(cents)), URLQueryItem(name: "note", value: note)]
-        return link.url
-    }
-
-    func paypalLink(_ cents: Int) -> URL? { paypal.flatMap { URL(string: "https://paypal.me/\($0)/\(Self.amount(cents))USD") } }
-}
-
 // MARK: Links
 
 enum WebLink {
