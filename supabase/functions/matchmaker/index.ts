@@ -32,6 +32,8 @@ Deno.serve(async (request) => {
   const token = request.headers.get("Authorization")?.replace(/^Bearer /i, "") ?? "";
   const { data: { user } } = await db.auth.getUser(token);
   if (!user) return refuse("not_signed_in", 401);
+  // A connected AI assistant has a token with a client_id. It only gets its own tools, in the "mcp" function.
+  if (JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).client_id) return refuse("not_allowed", 403);
 
   const { trip, kind } = await request.json().catch(() => ({}));
   if (typeof trip !== "string" || !/^[0-9a-f-]{36}$/i.test(trip) || (kind !== "places" && kind !== "activities")) {
