@@ -495,7 +495,8 @@ struct MapPage<Head: View, Content: View>: View {
             let aside = area.safeAreaInsets.trailing
             ZStack(alignment: .bottom) {
                 // The map stays where the person left it when the card moves
-                map(aside > 0 ? pins.map { $0.smaller } : pins, top: aside > 0 ? 10 : top, bottom: stops[.half, default: 0] + area.safeAreaInsets.bottom, right: aside)
+                // Apple's map keeps its name just above a lowered card. It's told once the card has come to rest, not while it moves.
+                map(aside > 0 ? pins.map { $0.smaller } : pins, top: aside > 0 ? 10 : top, bottom: stops[street != nil && height == .low ? .low : .half, default: 0] + area.safeAreaInsets.bottom, right: aside)
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         if isSheet { Color.clear.frame(height: 24) } else { handle(stops) }
