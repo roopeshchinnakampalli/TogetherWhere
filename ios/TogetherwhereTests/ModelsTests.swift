@@ -341,4 +341,25 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(Leg(meters: 1000, seconds: 6290).time, Duration.seconds(6300).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
         XCTAssertEqual(Leg(meters: 1000, seconds: 20).time, Duration.seconds(60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
     }
+
+    /// What the app opens with: the trips from last time, only for the same person, and nothing after signing out
+    func testKeepsTheTripsForNextTime() async throws {
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let answer = Data(#"[{"id":"t","name":"Test","cover":"lake","nights":2,"currency":"USD","invite_code":"AUGKFU","start_date":null,"place_id":null,"members":[],"places":[],"costs":[],"payments":[{"id":"y","from_member":"a","to_member":"b","amount_cents":500,"recorded_by":"a","created_at":"2026-12-25T11:44:29+00:00","confirmed_at":null,"declined_at":null}],"answers":[],"searches":[],"ideas":[],"activities":[],"photos":[],"bookings":[],"packing":[]}]"#.utf8)
+        LastTime(userId: "u", name: "Ana", look: Look(picture: "owl"), blocked: ["x"], home: .india, answer: answer).keep(in: file)
+        let read = await LastTime.read(for: "u", in: file)
+        let (last, trips) = try XCTUnwrap(read)
+        XCTAssertEqual(trips.map(\.id), ["t"])
+        XCTAssertEqual(trips[0].payments[0].state, .waiting)
+        XCTAssertEqual(last.name, "Ana")
+        XCTAssertEqual(last.look.picture, "owl")
+        XCTAssertEqual(last.blocked, ["x"])
+        XCTAssertEqual(last.home, .india)
+        let other = await LastTime.read(for: "someone else", in: file)
+        XCTAssertNil(other)
+        LastTime.forget(in: file)
+        let gone = await LastTime.read(for: "u", in: file)
+        XCTAssertNil(gone)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path()))
+    }
 }

@@ -18,11 +18,10 @@ enum API {
     private static let tripColumns = "*,members:trip_members(*,free_days(day),look:profiles!trip_members_user_id_fkey(avatar,avatar_color)),places!places_trip_id_fkey(*,votes:place_votes(member_id)),costs(*,shares:cost_shares(member_id,share_cents)),payments(*),"
         + "answers:match_answers(member_id,moods),searches:match_searches(id,kind,place_id,status,created_at),ideas:place_ideas(*),activities(*,votes:activity_votes(member_id)),photos:photo_links(*),bookings(*),packing:packing_items(*)"
 
-    static func trips() async throws -> [Trip] {
-        let answer = try await client.from("trips").select(tripColumns).order("created_at", ascending: true).execute()
-        let trips = try JSONDecoder().decode([Trip].self, from: answer.data)
-        if let userId { LastTrips.keep(answer.data, for: userId) }
-        return trips
+    /// The trips, and the server's own words for them, which are kept for the next time the app opens
+    static func trips() async throws -> (trips: [Trip], answer: Data) {
+        let answer = try await client.from("trips").select(tripColumns).order("created_at", ascending: true).execute().data
+        return (try JSONDecoder().decode([Trip].self, from: answer), answer)
     }
 
     static func sums(_ tripId: String) async throws -> TripSums {
@@ -205,26 +204,4 @@ enum API {
     static func delete(_ table: String, _ id: String) async throws {
         try await client.from(table).delete(returning: .minimal).eq("id", value: id).execute()
     }
-}
-
-/// The trips as they were the last time they loaded, kept on the phone so that the app opens with them at once
-enum LastTrips {
-    private static var folder: URL { URL.applicationSupportDirectory.appending(path: "LastTrips", directoryHint: .isDirectory) }
-    private static func file(_ userId: String) -> URL { folder.appending(path: "\(userId).json") }
-
-    static func keep(_ answer: Data, for userId: String) {
-        Task.detached(priority: .utility) {
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try? answer.write(to: file(userId), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        }
-    }
-
-    static func read(for userId: String) async -> [Trip]? {
-        await Task.detached(priority: .userInitiated) {
-            (try? Data(contentsOf: file(userId))).flatMap { try? JSONDecoder().decode([Trip].self, from: $0) }
-        }.value
-    }
-
-    /// When someone signs out or deletes their account, nothing of theirs stays on the phone
-    static func forget() { try? FileManager.default.removeItem(at: folder) }
 }

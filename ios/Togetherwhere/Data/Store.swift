@@ -36,6 +36,13 @@ final class Store {
     // A reload that started before a change was made would undo it on screen, so it's dropped.
     @ObservationIgnored private var changes = 0
     @ObservationIgnored private var saving = 0
+    /// True once the server has said who you are, since the app was opened. Until then it can be from last time.
+    @ObservationIgnored private var knowsMe = false
+    @ObservationIgnored private var knowsHome = false
+    /// The first load is on its way, so nothing else has to ask for the same
+    @ObservationIgnored private var opening = false
+    /// The trips as the server sent them, for the next time the app opens
+    @ObservationIgnored private var answer: Data?
     @ObservationIgnored private(set) var isDemo = false
 
     func start() async {
@@ -55,16 +62,23 @@ final class Store {
             if id != userId {
                 (userId, name, trips, sums, blocked, loadFailed) = (id, "", nil, [:], [], false)
                 (needsAge, home, phoneSaysUnder, range) = (false, nil, nil, nil)
+                (knowsMe, knowsHome, opening, answer) = (false, false, false, nil)
                 look = Look()
             }
-            access = id == nil ? .signedOut : .signedIn
-            guard let id else { LastTrips.forget(); continue }
-            ageAsks += 1
-            if trips == nil {
+            guard let id else { access = .signedOut; LastTime.forget(); continue }
+            if trips == nil, !opening {
+                opening = true
+                Task {
+                    await load()
+                    if id == userId { opening = false }
+                }
                 // What was there last time shows at once, and what's new takes its place a moment later
-                if let last = await LastTrips.read(for: id), id == userId, trips == nil { trips = last }
-                await refresh()
+                if let (last, lastTrips) = await LastTime.read(for: id), trips == nil {
+                    (name, look, blocked, home, trips) = (last.name, last.look, last.blocked, last.home, lastTrips)
+                }
             }
+            access = .signedIn
+            ageAsks += 1
         }
     }
 
@@ -91,7 +105,7 @@ final class Store {
         #endif
         work {
             try await API.confirmAge(home)
-            (self.home, self.needsAge) = (home, false)
+            (self.home, self.needsAge, self.knowsHome) = (home, false, true)
             self.checkRange()
         }
     }
@@ -111,31 +125,45 @@ final class Store {
     // MARK: Loading
 
     func refresh(_ openTrip: String? = nil) async {
+        if openTrip == nil, opening { return }
+        await load(openTrip)
+    }
+
+    private func load(_ openTrip: String? = nil) async {
         guard !isDemo, let userId else { return }
         let before = changes
         do {
             // Asked for together, so that opening the app waits for the slowest answer and not for all of them in a row
-            let first = name.isEmpty, asksHome = home == nil && !needsAge
-            async let trips = API.trips()
-            async let mine: (API.Profile, Set<String>)? = first ? Self.me(userId) : nil
+            let asksMe = !knowsMe, asksHome = !knowsHome && !needsAge
+            async let all = API.trips()
+            async let mine: (API.Profile, Set<String>)? = asksMe ? Self.me(userId) : nil
             // On its own, so that a problem with it never hides the trips
             async let homes: [Home]? = asksHome ? try? await API.homes(userId) : nil
-            let loaded = try await trips
+            let loaded = try await all
             var worked: TripSums?
-            if let openTrip, loaded.contains(where: { $0.id == openTrip }) { worked = try await API.sums(openTrip) }
-            if let (me, blocks) = try await mine, userId == self.userId { (name, look, blocked) = (me.name, me.look, blocks) }
-            if let answers = await homes, userId == self.userId {
-                (home, needsAge) = (answers.first, answers.isEmpty)
+            if let openTrip, loaded.trips.contains(where: { $0.id == openTrip }) { worked = try await API.sums(openTrip) }
+            let me = try await mine, answers = await homes
+            guard userId == self.userId else { return }
+            if let (profile, blocks) = me { (name, look, blocked, knowsMe) = (profile.name, profile.look, blocks, true) }
+            if let answers {
+                (home, needsAge, knowsHome) = (answers.first, answers.isEmpty, true)
                 checkRange()
             }
-            if before == changes, saving == 0, userId == self.userId {
-                trips = loaded
+            if before == changes, saving == 0 {
+                (trips, answer) = (loaded.trips, loaded.answer)
                 if let openTrip, let worked { sums[openTrip] = worked }
+                keep()
             }
             loadFailed = false
         } catch {
-            if !Task.isCancelled { loadFailed = true }
+            if !Task.isCancelled, userId == self.userId { loadFailed = true }
         }
+    }
+
+    /// For the next time the app opens. Not before the age question is answered, because the trips would show first then.
+    private func keep() {
+        guard let userId, let home, let answer, knowsMe, !needsAge else { return }
+        LastTime(userId: userId, name: name, look: look, blocked: blocked, home: home, answer: answer).keep()
     }
 
     private nonisolated static func me(_ userId: String) async throws -> (API.Profile, Set<String>) {
@@ -294,10 +322,10 @@ final class Store {
 
     func block(_ member: Member) {
         guard let id = member.userId else { return }
-        work { try await API.block(id); self.blocked.insert(id); self.notice = "\(member.name) is blocked" }
+        work { try await API.block(id); self.blocked.insert(id); self.keep(); self.notice = "\(member.name) is blocked" }
     }
 
-    func unblock(_ id: String) { work { try await API.unblock(id); self.blocked.remove(id) } }
+    func unblock(_ id: String) { work { try await API.unblock(id); self.blocked.remove(id); self.keep() } }
 
     func report(_ trip: Trip, _ member: Member, _ reason: String) {
         guard let id = member.userId else { return }
