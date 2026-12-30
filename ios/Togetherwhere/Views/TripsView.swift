@@ -487,36 +487,42 @@ struct LookPicker: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        // The title, Done and the colors stay put while the pictures scroll between them
+        VStack(spacing: 0) {
+            ZStack {
+                Text("Pick a picture").font(.headline).accessibilityAddTraits(.isHeader)
+                Button("Done") { dismiss() }.fontWeight(.semibold).foregroundStyle(Color.onTint)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+            }
+            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 4)
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 8) {
-                        ForEach(Look.pictures) { picture in
-                            let chosen = look.picture == picture.id
-                            Button { look.picture = chosen ? nil : picture.id } label: {
-                                Text(picture.emoji).font(.system(size: 30)).frame(maxWidth: .infinity, minHeight: 48)
-                                    .background(chosen ? Color.tint : .clear, in: .rect(cornerRadius: 14)).contentShape(.rect)
-                            }
-                            .buttonStyle(.plain).accessibilityLabel(picture.name).accessibilityAddTraits(chosen ? .isSelected : [])
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 8) {
+                    ForEach(Look.pictures) { picture in
+                        let chosen = look.picture == picture.id
+                        Button { look.picture = chosen ? nil : picture.id } label: {
+                            Text(picture.emoji).font(.system(size: 30)).frame(maxWidth: .infinity, minHeight: 48)
+                                .background(chosen ? Color.tint : .clear, in: .rect(cornerRadius: 14)).contentShape(.rect)
                         }
-                    }
-                    HStack(spacing: 0) {
-                        ForEach(Look.colors) { color in
-                            let chosen = (look.color ?? "sun") == color.id
-                            Button { look.color = color.id } label: {
-                                Circle().fill(Color(color.hex)).frame(width: 40, height: 40)
-                                    .overlay { if chosen { Circle().strokeBorder(Color.onTint, lineWidth: 3).padding(-6) } }
-                                    .frame(maxWidth: .infinity, minHeight: 56).contentShape(.rect)
-                            }
-                            .buttonStyle(.plain).accessibilityLabel(color.name).accessibilityAddTraits(chosen ? .isSelected : [])
-                        }
+                        .buttonStyle(.plain).accessibilityLabel(picture.name).accessibilityAddTraits(chosen ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 20)
+                .padding(.horizontal, 20).padding(.vertical, 6)
             }
-            .navigationTitle("Pick a picture").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
+            Divider()
+            HStack(spacing: 0) {
+                ForEach(Look.colors) { color in
+                    let chosen = (look.color ?? "sun") == color.id
+                    Button { look.color = color.id } label: {
+                        Circle().fill(Color(color.hex)).frame(width: 36, height: 36)
+                            .overlay { if chosen { Circle().strokeBorder(Color.onTint, lineWidth: 3).padding(-5) } }
+                            .frame(maxWidth: .infinity, minHeight: 56).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(color.name).accessibilityAddTraits(chosen ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 4)
         }
+        .foregroundStyle(Color.ink)
         .presentationDetents([.medium, .large])
     }
 }
