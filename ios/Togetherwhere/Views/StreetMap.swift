@@ -82,7 +82,7 @@ struct StreetMap: View {
         .mapStyle(.standard(pointsOfInterest: .including([.airport, .beach, .nationalPark, .park])))
         .mapControlVisibility(.hidden)
         // Apple's name and "Legal" stay in view above the card, and pins are kept clear of it. A pin stands above its spot.
-        .safeAreaPadding(EdgeInsets(top: top + 44, leading: left + 34, bottom: bottom + 8, trailing: right + 34))
+        .safeAreaPadding(EdgeInsets(top: top + 44, leading: left + 34, bottom: bottom + 30, trailing: right + 34))
         .onAppear { camera = place }
         .onChange(of: Seen(plan)) { withAnimation(.easeInOut(duration: 0.5)) { camera = place } }
     }

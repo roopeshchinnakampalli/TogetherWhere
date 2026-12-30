@@ -7,7 +7,7 @@ enum Demo {
     static var now: Date? {
         let day: (String, Int, Int)? = switch UserDefaults.standard.string(forKey: "screen") {
         case "today", "todaylow", "todayfull": ("2027-04-15", 8, 40)
-        case "trips": ("2027-06-06", 10, 0)
+        case "trips", "tripsreal": ("2027-06-06", 10, 0)
         default: nil
         }
         return day.flatMap { Day.calendar.date(bySettingHour: $0.1, minute: $0.2, second: 0, of: Day.date($0.0)) }
