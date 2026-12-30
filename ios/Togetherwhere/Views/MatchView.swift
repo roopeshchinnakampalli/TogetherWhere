@@ -262,7 +262,7 @@ struct MatchView: View {
     private var datesNote: String {
         if let day = trip.startDate { return "For \(Day.range(day, nights: trip.nights))" }
         if let best = store.sums[trip.id]?.bestDates.first { return "For \(Day.range(best.start, nights: trip.nights)), your best dates so far" }
-        return "For \(plural(trip.nights, "night")), with no dates yet"
+        return trip.nights == 0 ? "For a day trip, with no date yet" : "For \(plural(trip.nights, "night")), with no dates yet"
     }
 
     // MARK: Looking

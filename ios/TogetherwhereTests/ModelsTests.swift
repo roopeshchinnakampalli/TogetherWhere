@@ -102,6 +102,16 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(WebLink.service("https://noticloud.com/x"), "noticloud.com")
     }
 
+    func testADayTripIsOneDay() throws {
+        var trip = try XCTUnwrap(Demo.everything.2?.first)
+        trip.nights = 0
+        XCTAssertEqual(trip.length, "Day trip")
+        XCTAssertFalse(Day.range("2030-04-10", nights: 0).contains("to"))
+        XCTAssertTrue(Day.range("2030-04-10", nights: 1).contains("to"))
+        trip.nights = 1
+        XCTAssertEqual(trip.length, "1 night")
+    }
+
     func testRemindsOnlyFriendsWithoutDays() throws {
         var trip = try XCTUnwrap(Demo.everything.2?.first)
         let me = trip.people[0]

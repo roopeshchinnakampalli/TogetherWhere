@@ -259,20 +259,20 @@ struct TripForm: View {
                 .listRowBackground(Color.cell)
                 Section {
                     HStack {
-                        Text("How many nights?")
+                        Text("How long?")
                         Spacer()
                         HStack(spacing: 0) {
-                            Button("One night fewer", systemImage: "minus") { nights -= 1 }.frame(width: 44, height: 44).disabled(nights <= 1)
-                            Text("\(nights)").font(.title3.bold()).monospacedDigit().frame(minWidth: 30)
+                            Button("One night fewer", systemImage: "minus") { nights -= 1 }.frame(width: 44, height: 44).disabled(nights <= 0)
+                            Text(length).font(.headline).monospacedDigit().frame(minWidth: 76)
                             Button("One night more", systemImage: "plus") { nights += 1 }.frame(width: 44, height: 44).disabled(nights >= 30)
                         }
                         .buttonStyle(.borderless).labelStyle(.iconOnly).font(.headline).foregroundStyle(Color.onTint).background(Color.tint, in: .capsule)
-                        .accessibilityElement(children: .ignore).accessibilityLabel("Nights").accessibilityValue("\(nights)")
-                        .accessibilityAdjustableAction { nights = $0 == .increment ? min(30, nights + 1) : max(1, nights - 1) }
+                        .accessibilityElement(children: .ignore).accessibilityLabel("How long").accessibilityValue(length)
+                        .accessibilityAdjustableAction { nights = $0 == .increment ? min(30, nights + 1) : max(0, nights - 1) }
                     }
                 } footer: {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("A rough guess is fine. You pick the dates with your friends later.")
+                        Text(nights == 0 ? "Out and back the same day. You pick the day with your friends later." : "A rough guess is fine. You pick the dates with your friends later.")
                         if trip == nil { Text("Next: invite your friends with a code.").frame(maxWidth: .infinity, alignment: .center) }
                     }
                 }
@@ -297,9 +297,11 @@ struct TripForm: View {
         }
     }
 
+    private var length: String { nights == 0 ? "Day trip" : plural(nights, "night") }
+
     private var summary: String {
         let people = trip?.people.count ?? 1
-        return "\(nights) \(nights == 1 ? "night" : "nights") · \(people == 1 ? "just you so far" : "\(people) people")"
+        return "\(length) · \(people == 1 ? "just you so far" : "\(people) people")"
     }
 
     private func save() {

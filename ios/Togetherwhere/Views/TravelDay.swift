@@ -24,7 +24,7 @@ struct TripRow: View {
         if trip.place != nil || trip.startDate != nil {
             return [trip.place?.name, trip.startDate.map { Day.range($0, nights: trip.nights) }].compactMap(\.self).joined(separator: ", ")
         }
-        return trip.places.isEmpty ? "\(plural(trip.nights, "night")), just getting started" : "\(plural(trip.places.count, "place")) in the running"
+        return trip.places.isEmpty ? "\(trip.length), just getting started" : "\(plural(trip.places.count, "place")) in the running"
     }
 
     var body: some View {

@@ -105,7 +105,7 @@ struct TripView: View {
     /// Under the trip's name: how far along it is, or what's next when the card is lowered
     private func summary(_ next: Stop?, done: Int, of count: Int, lowered: Bool) -> String {
         if lowered { return next.map { "Next: \($0.next)" } ?? "Ready to go" }
-        return "\(plural(trip.nights, "night")), \(done == 0 ? "\(count) stops to go" : done == count ? "every stop done" : "\(done) of \(count) stops done")"
+        return "\(trip.length), \(done == 0 ? "\(count) stops to go" : done == count ? "every stop done" : "\(done) of \(count) stops done")"
     }
 
     /// The same on a travel day: the date, or the next booking when the card is lowered
@@ -200,7 +200,7 @@ extension Trip {
 
     func datesNote(_ sums: TripSums, _ friends: Friends) -> String {
         if startDate != nil { return "\(organizerName(friends)) set the dates" }
-        guard let best = sums.bestDates.first else { return "Tap \(nights + 1) days in a row that work for you" }
+        guard let best = sums.bestDates.first else { return nights == 0 ? "Tap every day that works for you" : "Tap \(nights + 1) days in a row that work for you" }
         if best.freeMembers.count == people.count { return people.count == 1 ? "You're free the whole time" : "Everyone is free" }
         return "\(best.freeMembers.count) of \(people.count) free the whole time"
     }

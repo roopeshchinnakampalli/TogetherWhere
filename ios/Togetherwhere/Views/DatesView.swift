@@ -185,7 +185,7 @@ private struct ChooseDates: View {
                             }
                         }
                     }
-                    if sums.bestDates.isEmpty { Text("Nobody has marked \(trip.nights + 1) days in a row yet. You can still pick any day.").foregroundStyle(Color.muted) }
+                    if sums.bestDates.isEmpty { Text(trip.nights == 0 ? "Nobody has marked a day yet. You can still pick any day." : "Nobody has marked \(trip.nights + 1) days in a row yet. You can still pick any day.").foregroundStyle(Color.muted) }
                 } header: { if !sums.bestDates.isEmpty { Text("These suit the most people") } }
                 Section("Or pick another first day") {
                     DatePicker("First day", selection: $other, in: Calendar.current.startOfDay(for: .now)..., displayedComponents: .date)

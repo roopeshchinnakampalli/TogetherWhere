@@ -67,6 +67,9 @@ struct Trip: Decodable, Identifiable, Hashable {
     var setCount: Int { [peopleSet, datesSet, placeSet, todoSet, costsSet].count { $0 } }
 
     func me(_ userId: String?) -> Member? { people.first { $0.userId == userId } }
+    /// "3 nights", or "Day trip" when nobody stays over
+    var length: String { nights == 0 ? "Day trip" : plural(nights, "night") }
+
     func member(_ id: String) -> Member? { everyone.first { $0.id == id } }
 
     /// Who can say that a payment arrived: the person it's for, or the organizer once that person has left
@@ -304,6 +307,8 @@ enum Day {
     static func range(_ start: String, nights: Int) -> String {
         let first = date(start), last = date(adding(nights, to: start))
         let short = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        // A day trip is one day
+        if nights <= 0 { return first.formatted(short) }
         return calendar.isDate(first, equalTo: last, toGranularity: .month)
             ? "\(first.formatted(short)) to \(calendar.component(.day, from: last))"
             : "\(first.formatted(short)) to \(last.formatted(short))"
