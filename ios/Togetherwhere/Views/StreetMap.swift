@@ -69,6 +69,8 @@ struct StreetMap: View {
         GeometryReader { area in
             map.onAppear { camera = place(area.size) }
                 .onChange(of: Seen(plan)) { withAnimation(.easeInOut(duration: 0.5)) { camera = place(area.size) } }
+                // The page and its card get their sizes a moment after the map appears. A map the person has moved stays where it is.
+                .onChange(of: [area.size.width, area.size.height, bottom]) { if !camera.positionedByUser { camera = place(area.size) } }
         }
     }
 
