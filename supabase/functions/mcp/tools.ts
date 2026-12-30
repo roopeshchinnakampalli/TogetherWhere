@@ -14,6 +14,7 @@ const WORDS: Record<string, string> = {
   not_a_member: "That isn't one of this person's trips. Use list_trips and get_trip for the right ids.",
   bad_days: "Give 1 to 100 days, from today up to two years ahead.",
   bad_name: "Give a name of 1 to 60 characters.",
+  blocked_word: "That has a word Togetherwhere doesn't allow. Use another name.",
   already_there: "That's already on the list.",
   someone_else_brings_it: "A friend is already bringing that.",
   no_place: "The group hasn't picked a place yet. Things to do can be added after that, in the app or here.",

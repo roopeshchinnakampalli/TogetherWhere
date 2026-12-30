@@ -83,9 +83,9 @@ The database calls `notify` itself. The live project needs the function's addres
 
 ## AI assistants (MCP)
 
-The `mcp` function lets people use their trips from Claude, ChatGPT and other assistants. Supabase Auth's OAuth server signs them in, `website/connect.html` asks them to allow it, and `website/connections.html` disconnects it. An assistant's token only opens the `assistant_*` database functions: see `20261230210000_assistants.sql`, which must be live before the OAuth server is switched on. Every new table needs that file's `not_for_assistants` rule.
+The `mcp` function lets people use their trips from Claude, ChatGPT and other assistants. Supabase Auth's OAuth server signs them in, `website/connect.html` asks them to allow it, and `website/connections.html` disconnects it. An assistant's token only opens the `assistant_*` database functions: see `20261230203439_assistants.sql`, which must be live before the OAuth server is switched on. Every new table needs that file's `not_for_assistants` rule.
 
-The live project needs, in this order: the migration, the `mcp`, `matchmaker` and `revoke-apple` functions, the secret `MCP_URL` set to `https://www.togetherwhere.com/mcp`, the website pages, the Services ID `com.roopesh.togetherwhere.web` added to the Apple provider's client IDs, then the OAuth server with dynamic registration, the site URL `https://www.togetherwhere.com` and the path `/connect`.
+The live project needs, in this order: the migration, the `mcp`, `matchmaker` and `revoke-apple` functions, the website pages, the Services ID `com.roopesh.togetherwhere.web` added to the Apple provider's client IDs, then the OAuth server with dynamic registration, the site URL `https://www.togetherwhere.com` and the path `/connect`.
 
 ## Update the map or the place list
 
