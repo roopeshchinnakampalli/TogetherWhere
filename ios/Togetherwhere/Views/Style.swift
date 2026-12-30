@@ -44,6 +44,15 @@ struct Friend: Identifiable, Hashable {
     static let former = Friend(id: "", name: "Former member", letters: "?", color: Color(0xD8E0EA), isMe: false)
 }
 
+extension Store {
+    /// You, outside any trip: on the Trips page and on Your account
+    var me: Friend { me(name: name, look: look) }
+
+    func me(name: String, look: Look) -> Friend {
+        Friend(id: "me", name: name, letters: initials([name]).first ?? "", color: look.hex.map { Color($0) } ?? .sunny, isMe: true, picture: look.emoji)
+    }
+}
+
 struct Friends {
     private let byId: [String: Friend]
     /// The people on the trip now
