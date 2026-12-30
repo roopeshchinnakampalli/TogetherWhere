@@ -82,8 +82,11 @@ struct StreetMap: View {
         }
         .mapStyle(.standard(pointsOfInterest: .including([.airport, .beach, .nationalPark, .park])))
         .mapControlVisibility(.hidden)
-        // Apple's name and "Legal" stay in view above the card, and pins are kept clear of it. A pin stands above its spot.
-        .safeAreaPadding(EdgeInsets(top: top + 44, leading: left + 34, bottom: bottom + 30, trailing: right + 34))
+        // Apple's name and "Legal" stay in view above the card, and pins are kept clear of it. A pin stands above its spot,
+        // so there's room for a whole pin under the page's title and buttons, which would take its taps.
+        .safeAreaPadding(EdgeInsets(top: top + 90, leading: left + 34, bottom: bottom + 30, trailing: right + 34))
+        // No frosted band under the page's title: the map goes on behind it, as our own map does
+        .scrollEdgeEffectHidden(true, for: .top)
         .onAppear { camera = place }
         .onChange(of: Seen(plan)) { withAnimation(.easeInOut(duration: 0.5)) { camera = place } }
     }

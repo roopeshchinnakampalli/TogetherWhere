@@ -451,7 +451,7 @@ struct MapPage<Head: View, Content: View>: View {
 
     @ViewBuilder private func map(_ pins: [MapPin], top: CGFloat, bottom: CGFloat = 0, left: CGFloat = 0, right: CGFloat) -> some View {
         if let street {
-            StreetMap(plan: street, top: top, bottom: bottom, left: left, right: right, tap: tap).ignoresSafeArea()
+            StreetMap(plan: street, top: top, bottom: bottom, left: left, right: right, tap: tap).ignoresSafeArea().toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         } else {
             WorldMap(pins: pins, top: top, bottom: bottom, left: left, right: right, zoom: zoom, tap: tap).ignoresSafeArea()
         }
