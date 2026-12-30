@@ -237,12 +237,18 @@ final class ModelsTests: XCTestCase {
     func testTheTripShowsItsPlace() throws {
         var trip = try XCTUnwrap(Demo.everything.2?.first)
         trip.cover = "desert"
-        XCTAssertEqual(trip.shownCover, "desert", "no place yet")
         trip.places[0].cover = "beach"
-        trip.placeId = trip.places[0].id
-        XCTAssertEqual(trip.shownCover, "beach")
+        trip.pick(trip.places[0])
+        XCTAssertEqual(trip.placeId, trip.places[0].id)
+        XCTAssertEqual(trip.cover, "beach", "a beach trip shows a beach")
+        trip.cover = "road_trip"
+        XCTAssertEqual(trip.cover, "road_trip", "a cover chosen afterwards stays")
         trip.places[0].cover = nil
-        XCTAssertEqual(trip.shownCover, "desert")
+        trip.pick(trip.places[0])
+        XCTAssertEqual(trip.cover, "road_trip", "a place without a picture changes nothing")
+        trip.pick(nil)
+        XCTAssertNil(trip.placeId)
+        XCTAssertEqual(trip.cover, "road_trip")
     }
 
     func testThePlanForToday() throws {

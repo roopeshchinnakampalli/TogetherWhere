@@ -48,8 +48,11 @@ enum API {
         try await updateTrip(id, ["start_date": day.map { .string($0) } ?? .null])
     }
 
-    static func setPlace(_ id: String, _ placeId: String?) async throws {
-        try await updateTrip(id, ["place_id": placeId.map { .string($0) } ?? .null])
+    /// The trip takes the picture of the place that is picked
+    static func setPlace(_ id: String, _ placeId: String?, cover: String?) async throws {
+        var values: [String: AnyJSON] = ["place_id": placeId.map { .string($0) } ?? .null]
+        if let cover { values["cover"] = .string(cover) }
+        try await updateTrip(id, values)
     }
 
     private static func updateTrip(_ id: String, _ values: [String: AnyJSON]) async throws {

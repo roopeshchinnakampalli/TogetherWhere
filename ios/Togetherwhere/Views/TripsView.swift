@@ -135,7 +135,7 @@ struct TripsView: View {
         trips.flatMap { trip in
             (trip.place.map { [$0] } ?? store.visiblePlaces(trip)).compactMap { place in
                 guard let lat = place.lat, let lon = place.lon else { return nil }
-                return MapPin(id: place.id, name: "\(place.name), \(trip.name)", lat: lat, lon: lon, cover: trip.place == nil ? nil : .of(trip.shownCover))
+                return MapPin(id: place.id, name: "\(place.name), \(trip.name)", lat: lat, lon: lon, cover: trip.place == nil ? nil : .of(trip.cover))
             }
         }
     }

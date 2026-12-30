@@ -148,7 +148,7 @@ struct TripView: View {
     private var placeStop: Stop {
         let open = { path.append(.part(trip.id, .places)) }
         if let place = trip.place {
-            return Stop(icon: "mappin.and.ellipse", done: true, title: place.name, note: "You're going", extra: .pictures([.of(trip.shownCover)]), open: open)
+            return Stop(icon: "mappin.and.ellipse", done: true, title: place.name, note: "You're going", extra: .pictures([.of(place.cover ?? trip.cover)]), open: open)
         }
         let ranked = store.visiblePlaces(trip).sorted { $0.votes.count > $1.votes.count }
         let most = ranked.first?.votes.count ?? 0

@@ -219,7 +219,7 @@ final class Store {
     }
 
     func setPlace(_ trip: Trip, _ place: Place?) {
-        change(trip) { $0.placeId = place?.id } save: { try await API.setPlace(trip.id, place?.id) }
+        change(trip) { $0.pick(place) } save: { try await API.setPlace(trip.id, place?.id, cover: place?.cover) }
     }
 
     /// Places from people you blocked are hidden, unless the organizer picked one.

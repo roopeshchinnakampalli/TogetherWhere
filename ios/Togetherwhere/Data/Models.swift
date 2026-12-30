@@ -36,8 +36,12 @@ struct Trip: Decodable, Identifiable, Hashable {
     var people: [Member] { everyone.filter { $0.leftAt == nil }.sorted { ($0.joinedAt, $0.id) < ($1.joinedAt, $1.id) } }
     var organizer: Member? { people.first { $0.role == "organizer" } }
     var place: Place? { places.first { $0.id == placeId } }
-    /// The picked place's picture, so a beach trip shows a beach. Until then, the one chosen for the trip.
-    var shownCover: String { place?.cover ?? cover }
+
+    /// Picking a place gives the trip that place's picture, so a beach trip shows a beach. The cover can still be changed afterwards.
+    mutating func pick(_ place: Place?) {
+        placeId = place?.id
+        if let picture = place?.cover { cover = picture }
+    }
 
     /// What's decided: who's coming, the dates, the place, what to do there and the costs
     var peopleSet: Bool { people.count > 1 }

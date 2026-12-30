@@ -340,6 +340,13 @@ extension AnyTransition {
     /// The heights when the pull began. They stay the same until it ends.
     @ObservationIgnored var stops: [CardHeight: CGFloat]?
     @ObservationIgnored var start: CGFloat = 0
+    /// How far the list on a full card is pulled down past its top
+    var over: CGFloat = 0
+    /// True while a finger is on that list
+    @ObservationIgnored var touching = false
+    /// How fast that pull is going, in points a second, and when it was last measured
+    @ObservationIgnored var speed: CGFloat = 0
+    @ObservationIgnored var measured = Date.distantPast
 
     /// Past the lowest and the highest place the card follows less and less
     func tall(_ stops: [CardHeight: CGFloat], _ height: CardHeight) -> CGFloat {
@@ -358,6 +365,27 @@ private struct CardPlace: ViewModifier {
     let size: CGFloat
 
     func body(content: Content) -> some View { content.offset(y: size - pull.tall(stops, height)) }
+}
+
+/// The list stays where it is on the card while it's pulled down past its top: the card comes down instead
+private struct CardSteady: ViewModifier {
+    let pull: CardPull
+
+    func body(content: Content) -> some View { content.offset(y: -pull.over) }
+}
+
+/// How far a list is pulled down past its top
+private struct PastTop: Equatable {
+    /// How far the list has moved
+    var list: CGFloat = 0
+    /// How far the finger has moved. A list follows the finger less and less, and this undoes that.
+    var finger: CGFloat = 0
+
+    init(_ page: ScrollGeometry) {
+        let tall = max(page.containerSize.height, 1)
+        list = max(-(page.contentOffset.y + page.contentInsets.top), 0)
+        finger = list < tall - 1 ? tall / 0.55 * list / (tall - list) : list
+    }
 }
 
 /// What's under the name fades as the card comes down
@@ -468,6 +496,7 @@ struct MapPage<Head: View, Content: View>: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 16)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !unfolds || shows != .full { folded = $0 } }
+                            .modifier(CardSteady(pull: pull))
                     }
                     // What's below the bottom of the screen when the card is all the way up
                     .contentMargins(.bottom, max(size - stops[.full, default: 0], 0), for: .scrollContent)
@@ -476,10 +505,21 @@ struct MapPage<Head: View, Content: View>: View {
                     .scrollDisabled(height != .full && !isSheet)
                     .highPriorityGesture(drag(stops), isEnabled: height != .full && !isSheet)
                     .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { isScrolled = $1 }
-                    // Pulling down from the top of a full card lowers it
-                    .onScrollPhaseChange { old, new, page in
-                        guard height == .full, old == .interacting, new != .interacting, page.geometry.contentOffset.y + page.geometry.contentInsets.top < -56 else { return }
-                        settle(.half)
+                    // Pulling the list down from its top brings a full card down with the finger, as pulling the name does
+                    .onScrollGeometryChange(for: PastTop.self) { PastTop($0) } action: { _, past in
+                        guard !isSheet else { return }
+                        // Also while the list springs back after the card was let go
+                        pull.over = past.list
+                        if height == .full, pull.touching, past.finger > 0 || pull.stops != nil { follow(past.finger, stops) }
+                    }
+                    .onScrollPhaseChange { old, new, _ in
+                        pull.touching = new == .interacting
+                        guard old == .interacting, new != .interacting, height == .full, let set = pull.stops else { return }
+                        // A short, slow pull goes back up. Otherwise it goes on to where it would have come to rest.
+                        let coast = pull.by + min(max(pull.speed, 0), 3000) * 0.15
+                        let end = set[.full, default: 0] - coast
+                        let lower = usable(set).filter { $0 != .full }
+                        settle(coast < 70 ? .full : lower.min { abs(set[$0, default: 0] - end) < abs(set[$1, default: 0] - end) } ?? .half)
                     }
                     // A long list goes on to the bottom edge of the screen, and never over the name
                     .scrollClipDisabled()
@@ -525,15 +565,29 @@ struct MapPage<Head: View, Content: View>: View {
                 var moving = Transaction()
                 moving.tracksVelocity = true
                 withTransaction(moving) { pull.by = drag.translation.height - pull.start }
-                let set = pull.stops ?? stops, tall = pull.tall(set, height)
-                let shows: CardHeight = tall < set[.low, default: 0] + 30 ? .low : unfolds && tall > set[.half, default: 0] + 40 ? .full : .half
-                if shows != pull.shows { withAnimation(.snappy(duration: 0.2)) { pull.shows = shows } }
+                showWhatFits(stops)
             }
             .onEnded { drag in
                 let set = pull.stops ?? stops
                 let end = set[height, default: 0] - (drag.predictedEndTranslation.height - pull.start)
                 settle(usable(set).min { abs(set[$0, default: 0] - end) < abs(set[$1, default: 0] - end) } ?? .half)
             }
+    }
+
+    /// The card goes where the list on it was pulled
+    private func follow(_ by: CGFloat, _ stops: [CardHeight: CGFloat]) {
+        let now = Date.now, time = now.timeIntervalSince(pull.measured)
+        if pull.stops == nil { (pull.stops, pull.speed) = (stops, 0) } else if time > 0.004 { pull.speed = (by - pull.by) / time }
+        pull.measured = now
+        pull.by = by
+        showWhatFits(stops)
+    }
+
+    /// While the card is pulled it shows what there is room for
+    private func showWhatFits(_ stops: [CardHeight: CGFloat]) {
+        let set = pull.stops ?? stops, tall = pull.tall(set, height)
+        let shows: CardHeight = tall < set[.low, default: 0] + 30 ? .low : unfolds && tall > set[.half, default: 0] + 40 ? .full : .half
+        if shows != pull.shows { withAnimation(.snappy(duration: 0.2)) { pull.shows = shows } }
     }
 
     private func settle(_ to: CardHeight) {
