@@ -385,7 +385,7 @@ private struct Planner: View {
                 extra()
                 Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color.muted).accessibilityHidden(true)
             }
-            .multilineTextAlignment(.leading).frame(minHeight: 58).contentShape(.rect)
+            .multilineTextAlignment(.leading).padding(.vertical, 9).frame(minHeight: 58).contentShape(.rect)
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
