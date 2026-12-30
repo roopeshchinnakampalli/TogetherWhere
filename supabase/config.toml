@@ -11,3 +11,7 @@ verify_jwt = false
 # Called by the database, with a key of its own
 [functions.notify]
 verify_jwt = false
+
+# Signs people in through Supabase's OAuth server, and answers assistants that aren't signed in yet
+[functions.mcp]
+verify_jwt = false
