@@ -297,8 +297,8 @@ struct JoinView: View {
                 }
                 CodeBoxes(code: code)
                     .overlay {
-                        // The real text field sits invisibly on top of the boxes
-                        TextField("Invite code", text: $code)
+                        // The real text field sits invisibly on top of the boxes. It has no title, because the title would show in gray over the empty boxes.
+                        TextField("", text: $code).accessibilityLabel("Invite code")
                             .textInputAutocapitalization(.characters).autocorrectionDisabled().focused($typing)
                             .foregroundStyle(.clear).tint(.clear).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
                             .onChange(of: code) { code = InviteCode.clean(code) }
