@@ -7,6 +7,7 @@ An iPhone and Android app that helps a group of friends plan a trip: invite ever
 - `supabase/migrations`: the database, including the rules on who can see and change what
 - `supabase/tests`: checks for those rules
 - `supabase/functions/matchmaker`: asks Claude for places and things to do
+- `supabase/functions/notify`: sends notifications through Apple. Who hears about what is in the `push_notifications` migration
 - `supabase/spots`: the places people can search for, and the script that makes the list
 - `map`: the script that makes the world map inside both apps, and the map's style
 - `website`: togetherwhere.com, as plain web pages. `vercel.json` says how it's served
@@ -75,6 +76,10 @@ cd supabase/functions/matchmaker && deno test --allow-env
 ```
 
 The live function needs a Claude API key, saved in Supabase under Edge Functions, then Secrets, as `ANTHROPIC_API_KEY`. Until it is there, the apps say that matching is paused.
+
+## Notifications
+
+The database calls `notify` itself. The live project needs the function's address, once: `update private.push_setup set url = 'https://<project>.supabase.co/functions/v1/notify'`. The keys that the function needs from Apple are listed at the top of its `index.ts`.
 
 ## Update the map or the place list
 

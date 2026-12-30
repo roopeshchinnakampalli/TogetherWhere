@@ -18,6 +18,17 @@ struct TogetherwhereApp: App {
 
 /// The app turns with the phone only on a screen as large as the inside of iPhone Duo. Other iPhones stay upright.
 final class Turning: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        Push.shared.prepare()
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) { Push.shared.got(token) }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        print("No notifications on this phone: \(error)")
+    }
+
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         guard let size = window?.bounds.size else { return .portrait }
         return min(size.width, size.height) >= 600 ? .all : .portrait
@@ -44,11 +55,12 @@ enum InviteCode {
 }
 
 enum Route: Hashable {
-    case trip(String), part(String, Part), tool(String, Tool), people(String), settle(String), account
+    case trip(String), part(String, Part), tool(String, Tool), people(String), settle(String), account, notifications
 }
 
 struct RootView: View {
     @Environment(Store.self) private var store
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -60,6 +72,17 @@ struct RootView: View {
         }
         .modifier(PhoneAgeCheck())
         .overlay(alignment: .top) { NoticeView() }
+        .task(id: ready) { if let ready { await Push.shared.signedIn(ready) } }
+        .onChange(of: phase) { if phase == .active { Task { await Push.shared.check() } } }
+    }
+
+    /// Whether this phone can get someone's notifications. Nil while that isn't known yet.
+    private var ready: Bool? {
+        switch store.access {
+        case .loading: nil
+        case .signedOut: false
+        case .signedIn: store.isDemo ? nil : true
+        }
     }
 }
 

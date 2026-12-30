@@ -7,3 +7,7 @@ verify_jwt = false
 
 [functions.report-alert]
 verify_jwt = false
+
+# Called by the database, with a key of its own
+[functions.notify]
+verify_jwt = false

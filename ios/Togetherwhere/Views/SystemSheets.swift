@@ -2,6 +2,13 @@ import EventKitUI
 import MessageUI
 import SwiftUI
 
+/// Whether a sheet, a menu or an alert is open over the page
+@MainActor enum Screen {
+    static var isCovered: Bool {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.contains { $0.presentedViewController != nil }
+    }
+}
+
 /// The phone's own "new event" page with the trip filled in. It needs no access to the calendar.
 struct AddToCalendar: UIViewControllerRepresentable {
     let trip: Trip

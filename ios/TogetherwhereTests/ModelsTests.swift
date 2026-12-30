@@ -362,4 +362,19 @@ final class ModelsTests: XCTestCase {
         XCTAssertNil(gone)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path()))
     }
+
+    func testATappedNotificationOpensItsPage() throws {
+        let id = "0B6E1C1E-0000-4000-8000-000000000001", trip = id.lowercased()
+        XCTAssertEqual(try XCTUnwrap(PushTarget(["trip": id, "page": "settle"])).path, [.trip(trip), .settle(trip)])
+        XCTAssertEqual(try XCTUnwrap(PushTarget(["trip": id, "page": "dates"])).path, [.trip(trip), .part(trip, .dates)])
+        XCTAssertEqual(try XCTUnwrap(PushTarget(["trip": id, "page": "from a newer server"])).path, [.trip(trip)])
+        XCTAssertNil(PushTarget(["trip": "../x"]))
+        XCTAssertNil(PushTarget(["aps": "someone else's"]))
+    }
+
+    func testEveryNotificationIsOnAtFirst() throws {
+        let some = try JSONDecoder().decode(PushChoices.self, from: Data(#"{"plans":true,"people":false,"money":true,"reminder":true}"#.utf8))
+        XCTAssertNotEqual(some, PushChoices())
+        XCTAssertTrue(PushChoices().plans && PushChoices().people && PushChoices().money && PushChoices().reminder)
+    }
 }

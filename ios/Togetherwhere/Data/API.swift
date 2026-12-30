@@ -195,6 +195,29 @@ enum API {
         try? await client.auth.signOut(scope: .local)
     }
 
+    // MARK: Notifications
+
+    static func registerDevice(_ token: String) async throws {
+        try await client.rpc("register_device", params: ["p_token": token, "p_platform": "ios", "p_tz": TimeZone.current.identifier]).execute()
+    }
+
+    static func forgetDevice(_ token: String) async throws {
+        try await client.from("devices").delete(returning: .minimal).eq("token", value: token).execute()
+    }
+
+    /// Everything is on until someone switches something off
+    static func pushChoices() async throws -> PushChoices {
+        let saved: [PushChoices] = try await client.from("notification_choices").select("plans,people,money,reminder").execute().value
+        return saved.first ?? PushChoices()
+    }
+
+    static func savePushChoices(_ choices: PushChoices) async throws {
+        guard let userId else { return }
+        let row: [String: AnyJSON] = ["user_id": .string(userId), "plans": .bool(choices.plans), "people": .bool(choices.people),
+                                      "money": .bool(choices.money), "reminder": .bool(choices.reminder)]
+        try await client.from("notification_choices").upsert(row, onConflict: "user_id", returning: .minimal).execute()
+    }
+
     // MARK: Helpers
 
     static func insert(_ table: String, _ values: [String: AnyJSON]) async throws {

@@ -8,7 +8,7 @@ struct TripsView: View {
     @State private var wide = false
     @State private var now = Clock.now
 
-    private enum Sheet: String, Identifiable { case create, join; var id: String { rawValue } }
+    private enum Sheet: String, Identifiable { case create, join, notify; var id: String { rawValue } }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -54,6 +54,7 @@ struct TripsView: View {
                         case .people(let id): WithTrip(id: id, path: $path) { PeopleView(trip: $0) }
                         case .settle(let id): WithTrip(id: id, path: $path) { SettleView(trip: $0) }
                         case .account: AccountView()
+                        case .notifications: PushSettingsView()
                         }
                     }
                     .task { await store.keepFresh() }
@@ -65,8 +66,12 @@ struct TripsView: View {
             switch which {
             case .create: TripForm(trip: nil) { path = [.trip($0)] }.asSheet()
             case .join: JoinView { path = [.trip($0)] }.asSheet()
+            case .notify: PushAskView()
             }
         }
+        .task(id: asksAboutPush) { await askAboutPush() }
+        .onChange(of: Push.shared.opened, initial: true) { openPush() }
+        .onChange(of: Push.shared.arrivals) { Task { await store.refresh(openTrip) } }
         .onChange(of: store.pendingCode, initial: true) { openInvite() }
         #if DEBUG
         .onAppear {
@@ -76,6 +81,8 @@ struct TripsView: View {
             case "create", "ready": sheet = .create
             case "join": sheet = .join
             case "account", "look": path = [.account]
+            case "notifications": path = [.account, .notifications]
+            case "asknotify": (path, sheet) = ([.trip("demo")], .notify)
             case "people": path = [.trip("demo"), .people("demo")]
             case "settle", "pay", "upi", "payask", "paywait", "paydeclined": path = [.trip("demo"), .settle("demo")]
             case "allset": path = [.trip("lake")]
@@ -94,6 +101,34 @@ struct TripsView: View {
             }
         }
         #endif
+    }
+
+    private var openTrip: String? { if case .trip(let id) = path.first { id } else { nil } }
+
+    /// On a trip's own page, when Apple's question was never asked
+    private var asksAboutPush: Bool { path.count == 1 && openTrip != nil && sheet == nil && Push.shared.permission == .notDetermined && !store.isDemo }
+
+    /// A moment after the trip opens, so that the page is there first. Not over something that was opened in between.
+    private func askAboutPush() async {
+        guard asksAboutPush else { return }
+        try? await Task.sleep(for: .seconds(1.2))
+        guard !Task.isCancelled, asksAboutPush, !Screen.isCovered else { return }
+        sheet = .notify
+    }
+
+    /// Goes to the page a tapped notification is about
+    private func openPush() {
+        guard let target = Push.shared.opened else { return }
+        Push.shared.opened = nil
+        let covered = sheet != nil || Screen.isCovered
+        sheet = nil
+        if path != target.path { path = [] }
+        Task {
+            await store.refresh(target.trip)
+            // Anything open over the page closes first
+            if covered { try? await Task.sleep(for: .seconds(0.7)) }
+            if store.trips != nil, store.trip(target.trip) == nil, !store.loadFailed { store.notice = "That trip isn't there anymore." } else { path = target.path }
+        }
     }
 
     /// An invite link opens over the trips. Anything open over another page has to close first.
@@ -552,6 +587,10 @@ struct AccountView: View {
                 }
                 .listRowBackground(Color.cell)
             }
+            Section {
+                NavigationLink(value: Route.notifications) { Text("Notifications").foregroundStyle(Color.ink) }
+            }
+            .listRowBackground(Color.cell)
             // Shares the app itself. Inviting someone to a trip is on the trip.
             Section {
                 ShareLink(item: URL(string: "https://www.togetherwhere.com")!, message: Text("Plan our next trip with me on Togetherwhere. We pick the dates and the place together and split the costs.")) {

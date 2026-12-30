@@ -95,7 +95,12 @@ final class Store {
     func signInForTesting() { work { _ = try await API.client.auth.signInAnonymously() } }
     #endif
 
-    func signOut() { work { try await API.client.auth.signOut(scope: .local) } }
+    func signOut() {
+        work {
+            await Push.shared.forgetPhone()
+            try await API.client.auth.signOut(scope: .local)
+        }
+    }
 
     // MARK: Age
 

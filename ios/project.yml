@@ -33,6 +33,7 @@ targets:
         com.apple.developer.applesignin: [Default]
         com.apple.developer.associated-domains: ["applinks:www.togetherwhere.com"]
         com.apple.developer.declared-age-range: true
+        aps-environment: development   # Xcode makes it production for TestFlight and the App Store
     info:
       path: Togetherwhere/Info.plist
       properties:
