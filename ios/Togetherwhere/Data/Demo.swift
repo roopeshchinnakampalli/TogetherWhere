@@ -7,7 +7,7 @@ enum Demo {
     static var now: Date? {
         let day: (String, Int, Int)? = switch UserDefaults.standard.string(forKey: "screen") {
         case "today", "todaylow", "todayfull": ("2027-04-15", 8, 40)
-        case "trips": ("2027-06-06", 10, 0)
+        case "trips", "tripsdrawn": ("2027-06-06", 10, 0)
         default: nil
         }
         return day.flatMap { Day.calendar.date(bySettingHour: $0.1, minute: $0.2, second: 0, of: Day.date($0.0)) }
@@ -71,7 +71,7 @@ enum Demo {
         }
         if screen.hasPrefix("today") { (trip.startDate, trip.placeId) = ("2027-04-15", "2") }
         trips = [trip, lake]
-        if screen == "trips" {
+        if ["trips", "tripsdrawn"].contains(screen) {
             // One a few days away with a friend who still owes, one without dates, one far off
             lake.payments.removeAll { $0.from == "sofia" }
             trips = [trip, lake, Trip(id: "lights", name: "Holiday lights", cover: "city", nights: 2, currency: "USD", inviteCode: "LIGHT8", startDate: "2027-12-10", placeId: nil, everyone: trip.everyone, places: [], costs: [], payments: [])]
@@ -131,13 +131,13 @@ enum Demo {
             PhotoLink(id: "3", addedBy: "dev", name: "Wild horses", url: "https://www.dropbox.com/x", createdAt: "3"),
         ]
         trip.bookings = [
-            Booking(id: "1", addedBy: "maya", kind: .stay, name: "Nags Head house", startDay: "2027-04-15", endDay: "2027-04-18", confirmation: "HMQ4TX", everyone: true),
-            Booking(id: "2", addedBy: "dev", kind: .car, name: "Van from Norfolk airport", startDay: "2027-04-15", startTime: "11:30:00", confirmation: "7730182", everyone: true),
-            Booking(id: "3", addedBy: "you", kind: .flight, name: "Flight to Norfolk", startDay: "2027-04-15", startTime: "08:05:00", everyone: false),
+            Booking(id: "1", addedBy: "maya", kind: .stay, name: "Nags Head house", startDay: "2027-04-15", endDay: "2027-04-18", confirmation: "HMQ4TX", address: "S Virginia Dare Trail, Nags Head, NC", everyone: true),
+            Booking(id: "2", addedBy: "dev", kind: .car, name: "Van from Norfolk airport", startDay: "2027-04-15", startTime: "11:30:00", confirmation: "7730182", address: "Norfolk International Airport", everyone: true),
+            Booking(id: "3", addedBy: "you", kind: .flight, name: "Flight to Norfolk", startDay: "2027-04-15", startTime: "08:05:00", address: "Norfolk International Airport", everyone: false),
         ]
         trip.packing = [("Cooler", nil), ("Beach umbrella", nil), ("Speaker", nil), ("Coffee and filters", "you"), ("Sunscreen", "maya"), ("Board games", "dev"), ("First aid kit", "sofia")]
             .enumerated().map { PackingItem(id: "\($0)", addedBy: "maya", name: $1.0, broughtBy: $1.1, createdAt: "\($0)") }
-        let lake = Trip(
+        var lake = Trip(
             id: "lake", name: "Lake weekend", cover: "camping", nights: 2, currency: "USD", inviteCode: "LAKE24",
             startDate: "2027-06-11", placeId: "4", everyone: trip.everyone,
             places: [place("4", "Lake Placid", "dev", ["you", "maya", "dev", "sofia"], "New York", 44.28, -73.98, "camping")],
@@ -152,6 +152,10 @@ enum Demo {
                 Activity(id: "a3", placeId: "4", addedBy: "mia", name: "Campfire and s'mores", createdAt: "3", votes: [Vote(memberId: "mia")]),
             ]
         )
+        lake.activities.insert(contentsOf: [
+            Activity(id: "a4", placeId: "4", name: "Visit High Falls Gorge", town: "Wilmington", duration: "About an hour", price: "Check prices", why: "Bridges and walkways beside waterfalls on the Ausable River.", onDates: "Check the opening hours for June.", cover: "countryside", fits: ["you", "mia"], createdAt: "2", votes: ["you", "mia"].map(Vote.init)),
+        ], at: 2)
+        lake.bookings = [Booking(id: "4", addedBy: "you", kind: .stay, name: "Cabin", startDay: "2027-06-11", endDay: "2027-06-13", address: "Saranac Ave, Lake Placid, NY", everyone: true)]
         let sums = TripSums(
             balances: [("you", 4700), ("maya", 17200), ("dev", -3300), ("sofia", -9300), ("mia", -9300)].map { Balance(memberId: $0.0, name: $0.0, cents: $0.1) },
             settlements: [

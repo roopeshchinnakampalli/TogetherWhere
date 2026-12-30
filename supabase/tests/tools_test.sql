@@ -63,6 +63,9 @@ select pg_temp.ok((select count(*) = 1 and min(name) = 'Cabin' from public.booki
 select pg_temp.nothing($q$ update public.bookings set everyone = true $q$, 'nobody can edit or open up your booking');
 select pg_temp.nothing($q$ delete from public.bookings where not everyone $q$, 'nobody can remove a private booking');
 select pg_temp.act(2);
+update public.bookings set address = '12 Lake Rd, Lake Placid, NY' where name = 'Cabin';
+select pg_temp.ok((select address = '12 Lake Rd, Lake Placid, NY' from public.bookings where name = 'Cabin') and (select address = '' from public.bookings where name = 'Flight home'), 'a booking can have an address, and has none until then');
+select pg_temp.fails($q$ update public.bookings set address = repeat('x', 201) where name = 'Cabin' $q$, 'check constraint', 'an address has a limit');
 update public.bookings set confirmation = 'NEW123' where name = 'Cabin';
 select pg_temp.ok((select confirmation = 'NEW123' from public.bookings where name = 'Cabin'), 'you can edit your own');
 select pg_temp.fails($q$ update public.bookings set added_by = pg_temp.id('dev') $q$, 'permission denied', 'a booking cannot be handed to someone else');

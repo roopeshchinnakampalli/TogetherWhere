@@ -302,4 +302,33 @@ final class ModelsTests: XCTestCase {
             XCTAssertNil(text.firstMatch(of: /\{[a-z]+\}/), "a color is missing")
         }
     }
+
+    /// Apple Maps is asked for the place in an idea, and its answer has to be that place
+    func testFindsTheSpotOfAnIdea() {
+        XCTAssertEqual(IdeaSpot.place(in: "Walk around Mirror Lake"), "Mirror Lake")
+        XCTAssertEqual(IdeaSpot.place(in: "Visit the High Falls Gorge"), "High Falls Gorge")
+        XCTAssertTrue(IdeaSpot.matches("Walk around Mirror Lake", "Mirror Lake", town: "Lake Placid"))
+        XCTAssertTrue(IdeaSpot.matches("Dinner at Jack’s Oyster House", "Jack's Oyster House", town: "Albany"))
+        XCTAssertFalse(IdeaSpot.matches("Walk around Mirror Lake", "Lake Placid Marina", town: "Lake Placid"), "only the town is the same")
+        XCTAssertFalse(IdeaSpot.matches("Hike a High Peak", "High Peaks Resort", town: "Keene"), "only words that many places have")
+        XCTAssertFalse(IdeaSpot.matches("Take a boat tour", "Boat Tours Inc", town: "Lake Placid"), "only what you do there")
+    }
+
+    /// An older server sends no address, and then none is sent back
+    func testABookingCanHaveAnAddress() throws {
+        func booking(_ more: String) throws -> Booking {
+            try JSONDecoder().decode(Booking.self, from: Data(#"{"id":"b","kind":"stay","name":"Cabin","added_by":"a","everyone":true,"end_day":"2030-04-12","start_day":"2030-04-10","start_time":null,"confirmation":""\#(more)}"#.utf8))
+        }
+        let old = try booking("")
+        XCTAssertNil(old.address)
+        XCTAssertNil(old.spotKey)
+        let new = try booking(#","address":" 12 Lake Rd, Lake Placid, NY ""#)
+        XCTAssertEqual(new.spotKey, "at:12 lake rd, lake placid, ny")
+        XCTAssertNil(try booking(#","address":"""#).spotKey)
+    }
+
+    func testADriveReadsShort() {
+        XCTAssertEqual(Leg(meters: 1000, seconds: 6290).time, Duration.seconds(6300).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
+        XCTAssertEqual(Leg(meters: 1000, seconds: 20).time, Duration.seconds(60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
+    }
 }

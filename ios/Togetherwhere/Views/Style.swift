@@ -415,6 +415,8 @@ struct MapPage<Head: View, Content: View>: View {
     var top: CGFloat = 120
     var zoom = 4.6
     var tap: (String) -> Void = { _ in }
+    /// Real streets in place of our own map
+    var street: StreetPlan?
     /// True when the content is longer once the card is all the way up
     var unfolds = false
     /// Stays in view at every height
@@ -437,13 +439,21 @@ struct MapPage<Head: View, Content: View>: View {
             GeometryReader { area in
                 if area.isWide, !isSheet {
                     ZStack(alignment: .topLeading) {
-                        WorldMap(pins: pins, top: 20, left: SidePanel.whole, right: area.safeAreaInsets.trailing, zoom: zoom, tap: tap).ignoresSafeArea()
+                        map(pins, top: 20, left: SidePanel.whole, right: area.safeAreaInsets.trailing)
                         side
                     }
                 } else {
                     bottomCard(area)
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func map(_ pins: [MapPin], top: CGFloat, bottom: CGFloat = 0, left: CGFloat = 0, right: CGFloat) -> some View {
+        if let street {
+            StreetMap(plan: street, top: top, bottom: bottom, left: left, right: right, tap: tap).ignoresSafeArea()
+        } else {
+            WorldMap(pins: pins, top: top, bottom: bottom, left: left, right: right, zoom: zoom, tap: tap).ignoresSafeArea()
         }
     }
 
@@ -485,7 +495,7 @@ struct MapPage<Head: View, Content: View>: View {
             let aside = area.safeAreaInsets.trailing
             ZStack(alignment: .bottom) {
                 // The map stays where the person left it when the card moves
-                WorldMap(pins: aside > 0 ? pins.map { $0.smaller } : pins, top: aside > 0 ? 10 : top, bottom: stops[.half, default: 0] + area.safeAreaInsets.bottom, right: aside, zoom: zoom, tap: tap).ignoresSafeArea()
+                map(aside > 0 ? pins.map { $0.smaller } : pins, top: aside > 0 ? 10 : top, bottom: stops[.half, default: 0] + area.safeAreaInsets.bottom, right: aside)
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         if isSheet { Color.clear.frame(height: 24) } else { handle(stops) }
@@ -537,6 +547,8 @@ struct MapPage<Head: View, Content: View>: View {
         // The drag was taken away, by a call for example
         .onChange(of: isPulling) { if !isPulling, pull.stops != nil { settle(height) } }
         .sensoryFeedback(.selection, trigger: height)
+        // A tapped pin is shown on the map, so the card leaves room for it
+        .onChange(of: street?.focus) { if street?.focus != nil, height != .half { settle(.half) } }
         #if DEBUG
         .onAppear {
             switch UserDefaults.standard.string(forKey: "card") { case "low": height = .low; case "full": height = .full; default: break }
