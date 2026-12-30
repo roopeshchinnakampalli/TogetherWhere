@@ -227,6 +227,13 @@ final class ModelsTests: XCTestCase {
         XCTAssertNil(try next(lake, on: "2027-07-01"), "nothing to plan once it's over")
     }
 
+    func testTheCurrencyGoesByWhereYouLive() {
+        XCTAssertEqual(Currency.usual(home: .india), .rupees)
+        XCTAssertEqual(Currency.usual(home: .us), .dollars)
+        XCTAssertEqual(Currency.usual(home: .other), Currency.usual, "by the phone's region")
+        XCTAssertEqual(Currency.usual(home: nil), Currency.usual)
+    }
+
     func testTheTripShowsItsPlace() throws {
         var trip = try XCTUnwrap(Demo.everything.2?.first)
         trip.cover = "desert"

@@ -26,6 +26,7 @@ final class Store {
     /// Whether to ask where they live and how old they are
     private(set) var needsAge = false
     private var home: Home?
+    var usualCurrency: Currency { .usual(home: home) }
     /// The age limit, when the phone says that someone is under it
     private(set) var phoneSaysUnder: Int?
     @ObservationIgnored private var range: (from: Int?, to: Int?)?

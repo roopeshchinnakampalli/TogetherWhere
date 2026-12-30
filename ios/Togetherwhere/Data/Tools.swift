@@ -89,6 +89,8 @@ enum Currency: String, CaseIterable {
     var label: String { self == .dollars ? "$ US dollars" : "₹ Indian rupees" }
     static var isInIndia: Bool { Locale.current.region?.identifier == "IN" }
     static var usual: Currency { isInIndia ? .rupees : .dollars }
+    /// What a new trip splits its costs in: by where the person said they live, or by the phone's region if that's somewhere else or not known yet
+    static func usual(home: Home?) -> Currency { home == .india ? .rupees : home == .us ? .dollars : usual }
 }
 
 /// How friends pay someone: Venmo and PayPal for dollars, UPI for rupees

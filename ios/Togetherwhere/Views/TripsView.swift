@@ -182,7 +182,8 @@ struct TripForm: View {
     @State private var name = ""
     @State private var cover = Cover.beach
     @State private var nights = 3
-    @State private var currency = Currency.usual
+    /// Nil until it's picked by hand: a new trip then goes by where the person lives
+    @State private var picked: Currency?
     @State private var missing = false
 
     init(trip: Trip?, done: @escaping (String) -> Void = { _ in }) {
@@ -192,13 +193,16 @@ struct TripForm: View {
             _name = State(initialValue: trip.name)
             _cover = State(initialValue: .of(trip.cover))
             _nights = State(initialValue: trip.nights)
-            _currency = State(initialValue: Currency(rawValue: trip.currency) ?? .dollars)
+            _picked = State(initialValue: Currency(rawValue: trip.currency) ?? .dollars)
         }
     }
 
+    private var currency: Currency { picked ?? store.usualCurrency }
+
     var body: some View {
         NavigationStack {
-            PanelPage(cover: cover) {
+            // No big picture: stretched that far, the small drawings looked artificial
+            PanelPage {
                 Text(trip == nil ? "Start a trip" : "Edit trip").heading()
                 VStack(alignment: .leading, spacing: 9) {
                     Text("Name your trip").font(.headline)
@@ -238,17 +242,41 @@ struct TripForm: View {
                     .accessibilityAdjustableAction { nights = $0 == .increment ? min(30, nights + 1) : max(1, nights - 1) }
                 }
                 // Nothing is converted, so it's fixed once there are costs
-                if trip.map({ $0.costs.isEmpty && $0.payments.isEmpty }) ?? true {
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text("Split costs in").font(.headline)
-                        Segments(label: "Split costs in", options: Currency.allCases.map { ($0, $0.label, nil) }, chosen: $currency)
+                let open = trip.map { $0.costs.isEmpty && $0.payments.isEmpty } ?? true
+                VStack(alignment: .leading, spacing: 6) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack { Text("Split costs in").font(.headline); Spacer(); money(open) }
+                        VStack(alignment: .leading, spacing: 9) { Text("Split costs in").font(.headline); money(open) }
                     }
+                    .frame(minHeight: 48)
+                    Text(!open ? "This can't change once costs are added, because amounts aren't converted."
+                         : trip == nil ? "Chosen from where you live. Tap to change it." : "You can change this until the first cost is added.")
+                        .font(.subheadline).foregroundStyle(Color.muted)
                 }
                 BigButton(title: trip == nil ? "Create trip" : "Save changes", busy: store.busy, action: save)
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
         }
         .overlay(alignment: .top) { SheetNotice() }
+    }
+
+    @ViewBuilder private func money(_ open: Bool) -> some View {
+        if open {
+            Menu {
+                Picker("Split costs in", selection: Binding { currency } set: { picked = $0 }) {
+                    ForEach(Currency.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(currency.label)
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.bold)).accessibilityHidden(true)
+                }
+                .font(.headline).foregroundStyle(Color.onTint).padding(.horizontal, 18).frame(minHeight: 48).background(Color.tint, in: .capsule).contentShape(.capsule)
+            }
+            .accessibilityLabel("Split costs in").accessibilityValue(currency.label)
+        } else {
+            Text(currency.label).font(.headline).foregroundStyle(Color.muted)
+        }
     }
 
     private func save() {
@@ -397,7 +425,7 @@ struct AccountView: View {
 
     /// Venmo and PayPal are for dollars and UPI is for rupees. People see what fits where they are, their trips, and what they've filled in.
     private func shows(_ currency: Currency) -> Bool {
-        currency == .usual || store.pay.works(for: currency.rawValue) || (store.trips ?? []).contains { $0.currency == currency.rawValue }
+        currency == store.usualCurrency || store.pay.works(for: currency.rawValue) || (store.trips ?? []).contains { $0.currency == currency.rawValue }
     }
 
     private var blockedPeople: [Member] {
