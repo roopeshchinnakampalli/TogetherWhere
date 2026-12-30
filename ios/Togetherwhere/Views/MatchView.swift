@@ -333,7 +333,8 @@ private struct MatchesPage: View {
     var body: some View {
         let ideas = trip.newestIdeas
         let left = ideas.filter { $0.placeId == nil }
-        MapPage(pins: ideas.compactMap(pin), top: 60, zoom: 5) { _ in
+        let pins = ideas.compactMap(pin)
+        MapPage(pins: pins, top: 60, zoom: 5, street: .places(pins, around: 400_000)) { _ in
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(plural(ideas.count, "place")) for you all").heading()
                 Text(trip.answered.count == trip.people.count ? "Picked from everyone's answers." : "From \(trip.answered.count) of \(trip.people.count) answers.").foregroundStyle(Color.muted)
