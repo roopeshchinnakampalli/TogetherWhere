@@ -531,5 +531,7 @@ struct LookPicker: View {
         .foregroundStyle(Color.ink)
         // As tall as everything in it, so no empty space is left below. A shorter screen gets what fits, and the pictures scroll.
         .presentationDetents([.height(620)])
+        // Solid, or the page behind shows through as a glow
+        .presentationBackground(Color.sheet)
     }
 }
