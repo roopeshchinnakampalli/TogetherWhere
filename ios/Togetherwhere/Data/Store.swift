@@ -58,8 +58,13 @@ final class Store {
                 look = Look()
             }
             access = id == nil ? .signedOut : .signedIn
-            if id != nil { ageAsks += 1 }
-            if id != nil, trips == nil { await refresh() }
+            guard let id else { LastTrips.forget(); continue }
+            ageAsks += 1
+            if trips == nil {
+                // What was there last time shows at once, and what's new takes its place a moment later
+                if let last = await LastTrips.read(for: id), id == userId, trips == nil { trips = last }
+                await refresh()
+            }
         }
     }
 
@@ -109,17 +114,17 @@ final class Store {
         guard !isDemo, let userId else { return }
         let before = changes
         do {
-            let loaded = try await API.trips()
+            // Asked for together, so that opening the app waits for the slowest answer and not for all of them in a row
+            let first = name.isEmpty, asksHome = home == nil && !needsAge
+            async let trips = API.trips()
+            async let mine: (API.Profile, Set<String>)? = first ? Self.me(userId) : nil
+            // On its own, so that a problem with it never hides the trips
+            async let homes: [Home]? = asksHome ? try? await API.homes(userId) : nil
+            let loaded = try await trips
             var worked: TripSums?
             if let openTrip, loaded.contains(where: { $0.id == openTrip }) { worked = try await API.sums(openTrip) }
-            if name.isEmpty {
-                await AppleSignIn.saveName(for: userId)
-                let me = try await API.profile(userId)
-                blocked = try await API.blocked()
-                (name, look) = (me.name, me.look)
-            }
-            // On its own, so that a problem with it never hides the trips
-            if home == nil, !needsAge, let answers = try? await API.homes(userId), userId == self.userId {
+            if let (me, blocks) = try await mine, userId == self.userId { (name, look, blocked) = (me.name, me.look, blocks) }
+            if let answers = await homes, userId == self.userId {
                 (home, needsAge) = (answers.first, answers.isEmpty)
                 checkRange()
             }
@@ -131,6 +136,13 @@ final class Store {
         } catch {
             if !Task.isCancelled { loadFailed = true }
         }
+    }
+
+    private nonisolated static func me(_ userId: String) async throws -> (API.Profile, Set<String>) {
+        await AppleSignIn.saveName(for: userId)
+        async let me = API.profile(userId)
+        async let blocked = API.blocked()
+        return try await (me, blocked)
     }
 
     /// Reloads now and every 15 seconds, for as long as the screen that asked is showing.
