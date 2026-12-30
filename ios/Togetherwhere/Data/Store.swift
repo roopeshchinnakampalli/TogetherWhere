@@ -9,7 +9,6 @@ final class Store {
     private(set) var access = Access.loading
     private(set) var userId: String?
     private(set) var name = ""
-    /// How friends pay you
     /// Nil until the first load.
     private(set) var trips: [Trip]?
     private(set) var sums: [String: TripSums] = [:]
