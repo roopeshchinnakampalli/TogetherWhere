@@ -36,7 +36,8 @@ targets:
     info:
       path: Togetherwhere/Info.plist
       properties:
-        CFBundleDisplayName: Togetherwhere
+        # Shorter than the name, or the Home Screen cuts it off next to the dot that marks a TestFlight app
+        CFBundleDisplayName: TogetherWR
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
