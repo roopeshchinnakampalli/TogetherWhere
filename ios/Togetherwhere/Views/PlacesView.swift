@@ -205,6 +205,7 @@ struct SuggestView: View {
                 .onChange(of: query) { query = String(query.prefix(60)) }
             if !query.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") { query = ""; typing = true }.labelStyle(.iconOnly).foregroundStyle(Color.muted)
+                    .frame(width: 44, height: 44).contentShape(.rect).padding(.trailing, -12)
             }
         }
         .padding(.horizontal, 16).frame(minHeight: 48).background(Color.field, in: .capsule)
@@ -230,7 +231,8 @@ struct SuggestView: View {
                 }
                 .padding(.horizontal, 20)
             }
-            .scrollIndicators(.hidden).padding(.horizontal, -20)
+            // Not under the buttons at the side of a closed iPhone Duo
+            .scrollIndicators(.hidden).padding(.horizontal, -20).clipped()
             if let matchmaker {
                 Button { matchmaker() } label: {
                     HStack(spacing: 12) {
@@ -313,11 +315,13 @@ private struct SpotPage: View {
                 if !spot.region.isEmpty { Text(spot.region).font(.callout).foregroundStyle(Color.muted) }
                 map.frame(height: 190).clipShape(.rect(cornerRadius: 26)).padding(.top, 16)
                     .overlay(alignment: .bottomTrailing) {
-                        Button("Open in Maps") {
+                        Button {
                             openURL(Place(id: "", name: spot.name, suggestedBy: "", createdAt: "", votes: [], region: spot.region.isEmpty ? nil : spot.region).mapsLink)
+                        } label: {
+                            Text("Open in Maps").font(.footnote.weight(.semibold)).foregroundStyle(Color.onTint).padding(.horizontal, 14).frame(minHeight: 44)
+                                .background(Color.sheet.opacity(0.92), in: .capsule).contentShape(.capsule)
                         }
-                        .font(.footnote.weight(.semibold)).foregroundStyle(Color.onTint).padding(.horizontal, 14).frame(minHeight: 44)
-                        .background(Color.sheet.opacity(0.92), in: .capsule).padding(10)
+                        .buttonStyle(.plain).padding(10)
                     }
                 Text("Everyone in the trip can vote on it.").font(.footnote).foregroundStyle(Color.muted).padding(.top, 12)
             }

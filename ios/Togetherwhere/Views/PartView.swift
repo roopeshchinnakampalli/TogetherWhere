@@ -62,7 +62,7 @@ struct PartView: View {
             .onAppear {
                 let screen = UserDefaults.standard.string(forKey: "screen") ?? ""
                 if screen == "cost" { adding = true }
-                if screen == "suggest" { suggesting = true }
+                if screen.hasPrefix("suggest") { suggesting = true }
                 if let step = MatchStep(rawValue: screen) { matching = Matching(kind: .places, start: step, search: nil) }
             }
             #endif
