@@ -1,4 +1,5 @@
 import MapKit
+import Network
 import SwiftUI
 
 // Real streets, from Apple Maps, for a trip that has a place. The map of all trips and the vote keep our own drawn map.
@@ -143,6 +144,22 @@ private struct StreetPinPicture: View {
         }
         .compositingGroup().shadow(color: .black.opacity(0.25), radius: 4, y: 2)
         .contentShape(.rect)
+    }
+}
+
+/// Whether the phone has a connection right now
+@MainActor @Observable final class Connection {
+    static let shared = Connection()
+
+    private(set) var isOnline = true
+    @ObservationIgnored private let monitor = NWPathMonitor()
+
+    private init() {
+        monitor.pathUpdateHandler = { path in
+            let online = path.status == .satisfied
+            Task { @MainActor in Connection.shared.isOnline = online }
+        }
+        monitor.start(queue: .global(qos: .utility))
     }
 }
 

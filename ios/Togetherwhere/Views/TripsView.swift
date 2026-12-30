@@ -61,7 +61,7 @@ struct TripsView: View {
         .onAppear {
             // "-screen people" and so on, for checking one screen at a time with "-demo"
             switch UserDefaults.standard.string(forKey: "screen") {
-            case nil, "trips", "tripsreal", "first", "age", "ageindia", "young": break
+            case nil, "trips", "tripsdrawn", "first", "age", "ageindia", "young": break
             case "create": sheet = .create
             case "join": sheet = .join
             case "account", "look": path = [.account]
@@ -98,7 +98,7 @@ struct TripsView: View {
 
     @ViewBuilder private var content: some View {
         if let trips = store.trips {
-            MapPage(pins: pins(trips), zoom: 4.1, tap: open, street: realHome ? StreetPlan(pins: pins(trips).map { StreetPin(id: $0.id, name: $0.name, lat: $0.lat, lon: $0.lon, cover: $0.cover, icons: ["mappin"], lead: $0.lead, named: $0.cover != nil) }) : nil) { _ in
+            MapPage(pins: pins(trips), zoom: 4.1, tap: open, street: drawnHome ? nil : StreetPlan(pins: pins(trips).map { StreetPin(id: $0.id, name: $0.name, lat: $0.lat, lon: $0.lon, cover: $0.cover, icons: ["mappin"], lead: $0.lead, named: $0.cover != nil) })) { _ in
                 if trips.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Where to first?").heading()
@@ -126,13 +126,12 @@ struct TripsView: View {
         }
     }
 
-    /// A trial of this page on Apple Maps, to compare with our own map
-    private var realHome: Bool {
+    /// Apple Maps needs a connection. Without one this page shows our own map, which is in the app.
+    private var drawnHome: Bool {
         #if DEBUG
-        UserDefaults.standard.string(forKey: "screen") == "tripsreal"
-        #else
-        false
+        if UserDefaults.standard.string(forKey: "screen") == "tripsdrawn" { return true }
         #endif
+        return !Connection.shared.isOnline
     }
 
     private func open(_ pin: String) {

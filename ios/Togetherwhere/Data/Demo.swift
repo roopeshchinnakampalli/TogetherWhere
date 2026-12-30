@@ -7,7 +7,7 @@ enum Demo {
     static var now: Date? {
         let day: (String, Int, Int)? = switch UserDefaults.standard.string(forKey: "screen") {
         case "today", "todaylow", "todayfull": ("2027-04-15", 8, 40)
-        case "trips", "tripsreal": ("2027-06-06", 10, 0)
+        case "trips", "tripsdrawn": ("2027-06-06", 10, 0)
         default: nil
         }
         return day.flatMap { Day.calendar.date(bySettingHour: $0.1, minute: $0.2, second: 0, of: Day.date($0.0)) }
@@ -71,7 +71,7 @@ enum Demo {
         }
         if screen.hasPrefix("today") { (trip.startDate, trip.placeId) = ("2027-04-15", "2") }
         trips = [trip, lake]
-        if ["trips", "tripsreal"].contains(screen) {
+        if ["trips", "tripsdrawn"].contains(screen) {
             // One a few days away with a friend who still owes, one without dates, one far off
             lake.payments.removeAll { $0.from == "sofia" }
             trips = [trip, lake, Trip(id: "lights", name: "Holiday lights", cover: "city", nights: 2, currency: "USD", inviteCode: "LIGHT8", startDate: "2027-12-10", placeId: nil, everyone: trip.everyone, places: [], costs: [], payments: [])]
