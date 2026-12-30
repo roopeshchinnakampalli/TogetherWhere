@@ -552,6 +552,21 @@ struct AccountView: View {
                 }
                 .listRowBackground(Color.cell)
             }
+            // Shares the app itself. Inviting someone to a trip is on the trip.
+            Section {
+                ShareLink(item: URL(string: "https://www.togetherwhere.com")!, message: Text("Plan our next trip with me on Togetherwhere. We pick the dates and the place together and split the costs.")) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "square.and.arrow.up").font(.body.weight(.semibold)).foregroundStyle(Color.onTint).frame(width: 30, height: 30)
+                            .background(Color.tint, in: .rect(cornerRadius: 9)).accessibilityHidden(true)
+                        Text("Invite friends").foregroundStyle(Color.ink)
+                        Spacer()
+                    }
+                    .contentShape(.rect)
+                }
+            } footer: {
+                Text("Send friends a link to get Togetherwhere.")
+            }
+            .listRowBackground(Color.cell)
             Section {
                 webLink("Help", "help")
                 webLink("Privacy policy", "privacy")
