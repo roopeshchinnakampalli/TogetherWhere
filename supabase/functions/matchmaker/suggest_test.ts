@@ -39,7 +39,7 @@ function standIn(...replies: { content?: unknown[]; stop?: string; status?: numb
       const { content = [], stop = "end_turn", status, error } = replies[sent.length - 1];
       if (status) return Promise.resolve(Response.json({ type: "error", error }, { status }));
       const events = [
-        { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "claude-opus-5-6", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } },
+        { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "claude-sonnet-5-6", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } },
         ...content.flatMap((content_block, index) => [{ type: "content_block_start", index, content_block }, { type: "content_block_stop", index }]),
         { type: "message_delta", delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 9 } },
         { type: "message_stop" },
@@ -66,6 +66,7 @@ Deno.test("places: three new ones, with people turned back into members", async 
   same(ideas[0], { name: "Portland", region: "Maine, United States", cover: "lake", cost_cents: 41000, know: "Cold nights.", reasons: [{ text: "Long trails", members: ["member-a"] }] });
   same((ideas[1] as { cost_cents: number | null }).cost_cents, null);
   same(JSON.stringify(sent[0]).includes("member-"), false);
+  same([sent[0].model, sent[0].output_config.effort], ["claude-sonnet-5-6", "medium"]);
 });
 
 Deno.test("things to do: links only to pages the search returned", async () => {

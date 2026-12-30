@@ -88,7 +88,7 @@ export async function suggest(claude: Anthropic, kind: Kind, search: Search, sig
   // A long web search can pause. Sending the reply back lets it carry on.
   for (let turn = 0; turn < 4; turn++) {
     const reply = await claude.beta.messages.stream({
-      model: "claude-opus-5-6",
+      model: "claude-sonnet-5-6",
       max_tokens: 16_000,
       system: RULES,
       messages,
