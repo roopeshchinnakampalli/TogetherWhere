@@ -218,10 +218,10 @@ struct TripForm: View {
                 // The trip as it will look, taking shape while you type and pick
                 Section {
                     Picture(cover: cover).frame(height: 150)
-                        .overlay { LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom) }
+                        .overlay { LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: UnitPoint(x: 0.5, y: 0.3), endPoint: .bottom) }
                         .overlay(alignment: .bottomLeading) {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(clean.isEmpty ? "Your trip" : clean).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7).opacity(clean.isEmpty ? 0.7 : 1)
+                                Text(clean.isEmpty ? "Your trip" : clean).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7).opacity(clean.isEmpty ? 0.85 : 1)
                                 Text(summary).font(.subheadline.weight(.semibold)).opacity(0.9)
                             }
                             .foregroundStyle(.white).padding(.horizontal, 18).padding(.bottom, 14)
