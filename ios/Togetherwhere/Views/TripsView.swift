@@ -199,7 +199,7 @@ struct TripForm: View {
     @State private var name = ""
     @State private var cover = Cover.beach
     @State private var nights = 3
-    @State private var missing = false
+    @FocusState private var typing: Bool
 
     init(trip: Trip?, done: @escaping (String) -> Void = { _ in }) {
         self.trip = trip
@@ -212,62 +212,99 @@ struct TripForm: View {
     }
 
     var body: some View {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         NavigationStack {
-            // No big picture: stretched that far, the small drawings looked artificial
-            PanelPage {
-                Text(trip == nil ? "Start a trip" : "Edit trip").heading()
-                VStack(alignment: .leading, spacing: 9) {
-                    Text("Name your trip").font(.headline)
-                    TextField("Trip name", text: $name, prompt: .hint("Beach week")).submitLabel(.done).modifier(Field())
-                        .onChange(of: name) { name = String(name.prefix(40)); missing = false }
-                    if missing { Text("Give your trip a name first").font(.subheadline.weight(.semibold)).foregroundStyle(Color.danger) }
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Cover").font(.headline)
-                    ScrollViewReader { row in
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(Cover.allCases) { option in
-                                Button { cover = option } label: {
-                                    VStack(spacing: 4) {
-                                        Thumb(cover: option, size: 76).padding(6)
-                                            .overlay { if option == cover { RoundedRectangle(cornerRadius: 26).strokeBorder(Color.trail, lineWidth: 3) } }
-                                        Text(option.label).font(.footnote.weight(option == cover ? .bold : .medium)).foregroundStyle(option == cover ? Color.ink : .muted)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(option == cover ? .isSelected : [])
-                                .id(option)
+            List {
+                // The trip as it will look, taking shape while you type and pick
+                Section {
+                    Picture(cover: cover).frame(height: 150)
+                        .overlay { LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom) }
+                        .overlay(alignment: .bottomLeading) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(clean.isEmpty ? "Your trip" : clean).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7).opacity(clean.isEmpty ? 0.7 : 1)
+                                Text(summary).font(.subheadline.weight(.semibold)).opacity(0.9)
                             }
+                            .foregroundStyle(.white).padding(.horizontal, 18).padding(.bottom, 14)
+                        }
+                        .clipShape(.rect(cornerRadius: 26))
+                        .animation(.easeInOut(duration: 0.25), value: cover)
+                        .accessibilityElement(children: .ignore).accessibilityLabel("Preview: \(clean.isEmpty ? "Your trip" : clean), \(summary)")
+                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                }
+                Section {
+                    TextField("Trip name", text: $name, prompt: .hint("Name your trip")).submitLabel(.done).focused($typing)
+                        .onChange(of: name) { name = String(name.prefix(40)) }
+                }
+                .listRowBackground(Color.cell)
+                Section("Pick a picture") {
+                    // All ten at once, so none hides off the edge
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 10) {
+                        ForEach(Cover.allCases) { option in
+                            Button { cover = option } label: {
+                                VStack(spacing: 5) {
+                                    Picture(cover: option).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 16))
+                                        .overlay { if option == cover { RoundedRectangle(cornerRadius: 20).strokeBorder(Color.onTint, lineWidth: 3).padding(-5) } }
+                                    Text(option.label).font(.caption2.weight(option == cover ? .bold : .medium)).foregroundStyle(option == cover ? Color.ink : .muted)
+                                        .lineLimit(1).minimumScaleFactor(0.7)
+                                }
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(option.label).accessibilityAddTraits(option == cover ? .isSelected : [])
                         }
                     }
-                    .scrollIndicators(.hidden).contentMargins(.horizontal, 14, for: .scrollContent).padding(.horizontal, -20)
-                    // The chosen one may be off to the right when a trip is edited
-                    .onAppear { row.scrollTo(cover, anchor: .center) }
+                    .padding(.vertical, 6)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                }
+                .listRowBackground(Color.cell)
+                Section {
+                    HStack {
+                        Text("How many nights?")
+                        Spacer()
+                        HStack(spacing: 0) {
+                            Button("One night fewer", systemImage: "minus") { nights -= 1 }.frame(width: 44, height: 44).disabled(nights <= 1)
+                            Text("\(nights)").font(.title3.bold()).monospacedDigit().frame(minWidth: 30)
+                            Button("One night more", systemImage: "plus") { nights += 1 }.frame(width: 44, height: 44).disabled(nights >= 30)
+                        }
+                        .buttonStyle(.borderless).labelStyle(.iconOnly).font(.headline).foregroundStyle(Color.onTint).background(Color.tint, in: .capsule)
+                        .accessibilityElement(children: .ignore).accessibilityLabel("Nights").accessibilityValue("\(nights)")
+                        .accessibilityAdjustableAction { nights = $0 == .increment ? min(30, nights + 1) : max(1, nights - 1) }
+                    }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("A rough guess is fine. You pick the dates with your friends later.")
+                        if trip == nil { Text("Next: invite your friends with a code.").frame(maxWidth: .infinity, alignment: .center) }
                     }
                 }
-                HStack {
-                    Text("Nights").font(.headline)
-                    Spacer()
-                    HStack(spacing: 0) {
-                        Button("One night fewer", systemImage: "minus") { nights -= 1 }.frame(width: 48, height: 48).disabled(nights <= 1)
-                        Text("\(nights)").font(.title3.bold()).monospacedDigit().frame(minWidth: 34)
-                        Button("One night more", systemImage: "plus") { nights += 1 }.frame(width: 48, height: 48).disabled(nights >= 30)
-                    }
-                    .labelStyle(.iconOnly).font(.headline).foregroundStyle(Color.onTint).background(Color.tint, in: .capsule)
-                    .accessibilityElement(children: .ignore).accessibilityLabel("Nights").accessibilityValue("\(nights)")
-                    .accessibilityAdjustableAction { nights = $0 == .increment ? min(30, nights + 1) : max(1, nights - 1) }
-                }
-                BigButton(title: trip == nil ? "Create trip" : "Save changes", busy: store.busy, action: save)
+                .listRowBackground(Color.cell)
             }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            .listPage(trip == nil ? "New trip" : "Edit trip").navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(trip == nil ? "Create" : "Save", action: save).fontWeight(.semibold).disabled(clean.isEmpty || store.busy)
+                }
+            }
         }
         .overlay(alignment: .top) { SheetNotice() }
+        // A new trip starts with its name, so the keyboard is ready
+        .onAppear {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-demo") { return }
+            #endif
+            if trip == nil { typing = true }
+        }
+    }
+
+    private var summary: String {
+        let people = trip?.people.count ?? 1
+        return "\(nights) \(nights == 1 ? "night" : "nights") · \(people == 1 ? "just you so far" : "\(people) people")"
     }
 
     private func save() {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty else { missing = true; return }
+        guard !clean.isEmpty else { return }
         if let trip {
             store.editTrip(trip, name: clean, cover: cover.rawValue, nights: nights) { dismiss() }
         } else {
