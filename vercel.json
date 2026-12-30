@@ -4,6 +4,7 @@
   "outputDirectory": "website",
   "cleanUrls": true,
   "trailingSlash": false,
+  "git": { "deploymentEnabled": { "claude/*": false, "*-screens": false, "claude/project-thread-j4o5fe": true } },
   "rewrites": [
     { "source": "/join/:code", "destination": "/join" },
     { "source": "/.well-known/apple-app-site-association", "destination": "/api/apple-app-site-association" },
