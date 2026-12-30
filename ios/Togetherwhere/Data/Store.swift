@@ -9,6 +9,8 @@ final class Store {
     private(set) var access = Access.loading
     private(set) var userId: String?
     private(set) var name = ""
+    /// The picture and color you picked for yourself
+    private(set) var look = Look()
     /// Nil until the first load.
     private(set) var trips: [Trip]?
     private(set) var sums: [String: TripSums] = [:]
@@ -53,6 +55,7 @@ final class Store {
             if id != userId {
                 (userId, name, trips, sums, blocked, loadFailed) = (id, "", nil, [:], [], false)
                 (needsAge, home, phoneSaysUnder, range) = (false, nil, nil, nil)
+                look = Look()
             }
             access = id == nil ? .signedOut : .signedIn
             if id != nil { ageAsks += 1 }
@@ -113,7 +116,7 @@ final class Store {
                 await AppleSignIn.saveName(for: userId)
                 let me = try await API.profile(userId)
                 blocked = try await API.blocked()
-                name = me.name
+                (name, look) = (me.name, me.look)
             }
             // On its own, so that a problem with it never hides the trips
             if home == nil, !needsAge, let answers = try? await API.homes(userId), userId == self.userId {
@@ -258,11 +261,13 @@ final class Store {
 
     // MARK: People
 
-    func saveAccount(name newName: String) {
+    func saveAccount(name newName: String, look newLook: Look) {
+        // Sample data has no server, so it only shows the change
+        if isDemo { (name, look) = (newName, newLook) }
         guard let userId else { return }
         work {
-            try await API.rename(userId, newName)
-            self.name = newName
+            try await API.saveProfile(userId, name: newName, look: newLook)
+            (self.name, self.look) = (newName, newLook)
             await self.refresh()
             self.notice = "Saved"
         }

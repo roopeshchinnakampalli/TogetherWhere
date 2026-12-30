@@ -55,7 +55,7 @@ final class ModelsTests: XCTestCase {
     func testReadsATripFromTheServer() throws {
         let json = #"""
         [{"id":"t","name":"Test","cover":"lake","nights":2,"currency":"USD","invite_code":"AUGKFU","start_date":"2030-04-10","place_id":"p","created_at":"2026-12-25T11:44:29+00:00",
-          "members":[{"id":"a","name":"Ana","role":"organizer","left_at":null,"removed":false,"trip_id":"t","user_id":"u","free_days":[{"day":"2030-04-10"}],"joined_at":"2026-12-25T11:44:29+00:00"}],
+          "members":[{"id":"a","name":"Ana","role":"organizer","left_at":null,"removed":false,"trip_id":"t","user_id":"u","free_days":[{"day":"2030-04-10"}],"look":{"avatar":"owl","avatar_color":"sky"},"joined_at":"2026-12-25T11:44:29+00:00"}],
           "places":[{"id":"p","name":"Acadia","votes":[{"member_id":"a"}],"trip_id":"t","created_at":"2026-12-25T11:44:29+00:00","suggested_by":"a","region":"Maine, United States","lat":44.359,"lon":-68.24,"cover":"lake","matched":true,"cost_cents":41000},
                     {"id":"q","name":"Grandma's","votes":[],"trip_id":"t","created_at":"2026-12-25T11:44:29+00:00","suggested_by":"a","region":null,"lat":null,"lon":null,"cover":null,"matched":false,"cost_cents":null}],
           "costs":[{"id":"c","what":"Van","shares":[{"member_id":"a","share_cents":1001}],"paid_by":"a","trip_id":"t","added_by":"a","created_at":"2026-12-25T11:44:29+00:00","amount_cents":1001}],
@@ -80,6 +80,10 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(trip.newestIdeas[0].reasons[0].members, ["a"])
         XCTAssertEqual(trip.answered.map(\.name), ["Ana"])
         XCTAssertTrue(trip.todoSet)
+        XCTAssertEqual(trip.people[0].look, Look(picture: "owl", color: "sky"))
+        XCTAssertEqual(Friends(trip, me: "u")["a"].picture, "🦉")
+        XCTAssertNil(Look(picture: "dragon", color: "neon").emoji, "a word this app doesn't know falls back to the letter")
+        XCTAssertNil(Look(picture: "dragon", color: "neon").hex)
         XCTAssertEqual(trip.chatUrl, "https://t.me/+x")
         XCTAssertEqual(trip.photos[0].name, "Beach")
         XCTAssertEqual(trip.bookings[0].kind, .flight)

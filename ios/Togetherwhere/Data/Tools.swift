@@ -95,6 +95,33 @@ enum Currency: String, CaseIterable {
     static func usual(home: Home?) -> Currency { home == .india ? .rupees : home == .us ? .dollars : usual }
 }
 
+/// The little picture and the color someone picked for themselves. Kept as words, so that both apps draw the same thing.
+struct Look: Codable, Hashable {
+    var picture: String?
+    var color: String?
+
+    enum CodingKeys: String, CodingKey { case picture = "avatar", color = "avatar_color" }
+
+    struct Picture: Identifiable { let id, emoji, name: String }
+    struct Shade: Identifiable { let id: String; let hex: UInt32; let name: String }
+
+    /// The same lists as the database's
+    static let pictures = [
+        Picture(id: "fox", emoji: "🦊", name: "Fox"), Picture(id: "panda", emoji: "🐼", name: "Panda"), Picture(id: "owl", emoji: "🦉", name: "Owl"),
+        Picture(id: "turtle", emoji: "🐢", name: "Turtle"), Picture(id: "butterfly", emoji: "🦋", name: "Butterfly"), Picture(id: "octopus", emoji: "🐙", name: "Octopus"),
+        Picture(id: "cactus", emoji: "🌵", name: "Cactus"), Picture(id: "melon", emoji: "🍉", name: "Watermelon"), Picture(id: "mountain", emoji: "🏔️", name: "Mountain"),
+        Picture(id: "surfer", emoji: "🏄", name: "Surfer"), Picture(id: "backpack", emoji: "🎒", name: "Backpack"), Picture(id: "compass", emoji: "🧭", name: "Compass"),
+    ]
+    static let colors = [
+        Shade(id: "sun", hex: 0xF9BC15, name: "Yellow"), Shade(id: "coral", hex: 0xFF7F6B, name: "Coral"), Shade(id: "mint", hex: 0x7FD6B5, name: "Mint"),
+        Shade(id: "sky", hex: 0x72B9F5, name: "Sky blue"), Shade(id: "lilac", hex: 0xB798EA, name: "Lilac"), Shade(id: "rose", hex: 0xF08FB8, name: "Pink"),
+    ]
+
+    /// Nil for a word a newer app might have saved
+    var emoji: String? { Self.pictures.first { $0.id == picture }?.emoji }
+    var hex: UInt32? { Self.colors.first { $0.id == color }?.hex }
+}
+
 // MARK: Links
 
 enum WebLink {

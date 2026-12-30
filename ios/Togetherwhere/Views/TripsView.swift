@@ -64,7 +64,7 @@ struct TripsView: View {
             case nil, "trips", "tripsreal", "first", "age", "ageindia", "young": break
             case "create": sheet = .create
             case "join": sheet = .join
-            case "account": path = [.account]
+            case "account", "look": path = [.account]
             case "people": path = [.trip("demo"), .people("demo")]
             case "settle", "pay", "upi", "payask", "paywait", "paydeclined": path = [.trip("demo"), .settle("demo")]
             case "allset": path = [.trip("lake")]
@@ -390,9 +390,12 @@ struct CodeBoxes: View {
     }
 }
 
+/// Your account, in groups of rows like the iPhone's own Settings
 struct AccountView: View {
     @Environment(Store.self) private var store
     @State private var name = ""
+    @State private var look = Look()
+    @State private var choosing = false
     @State private var deleting = false
 
     private var blockedPeople: [Member] {
@@ -400,59 +403,122 @@ struct AccountView: View {
         return (store.trips ?? []).flatMap(\.everyone).filter { $0.userId.map { store.blocked.contains($0) && seen.insert($0).inserted } ?? false }
     }
 
+    private var me: Friend {
+        Friend(id: "me", name: store.name, letters: initials([name.isEmpty ? store.name : name]).first ?? "", color: look.hex.map { Color($0) } ?? .sunny, isMe: true, picture: look.emoji)
+    }
+
     var body: some View {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        PanelPage {
-            HStack(spacing: 16) {
-                Avatar(friend: Friend(id: "me", name: store.name, letters: initials([store.name]).first ?? "", color: .sunny, isMe: true), size: 62).accessibilityHidden(true)
-                Text("Your account").heading()
+        let changed = !clean.isEmpty && (clean != store.name || look != store.look)
+        List {
+            Section {
+                VStack(spacing: 6) {
+                    Avatar(friend: me, size: 84).accessibilityHidden(true)
+                    Button("Change") { choosing = true }.buttonStyle(.borderless).font(.subheadline.weight(.semibold)).foregroundStyle(Color.onTint)
+                        .frame(minHeight: 44).accessibilityLabel("Change your picture")
+                }
+                .frame(maxWidth: .infinity)
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
-            VStack(alignment: .leading, spacing: 9) {
-                Text("Your name").font(.headline)
-                TextField("Your name", text: $name).textContentType(.name).submitLabel(.done).modifier(Field())
-                    .onChange(of: name) { name = String(name.prefix(40)) }
-                Text("Your friends see this name on every trip.").font(.subheadline).foregroundStyle(Color.muted)
+            Section {
+                HStack(spacing: 12) {
+                    Text("Name").foregroundStyle(Color.muted).accessibilityHidden(true)
+                    TextField("Your name", text: $name).textContentType(.name).submitLabel(.done)
+                        .onChange(of: name) { name = String(name.prefix(40)) }
+                }
+            } footer: {
+                Text("Your friends see this name and picture on every trip.")
             }
-            if !clean.isEmpty, clean != store.name {
-                BigButton(title: "Save", busy: store.busy) { store.saveAccount(name: clean) }
-            }
+            .listRowBackground(Color.cell)
             if !blockedPeople.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Blocked people").font(.headline).padding(.top, 16)
+                Section("Blocked people") {
                     ForEach(blockedPeople) { person in
                         HStack {
                             Text(person.name)
                             Spacer()
-                            Button("Unblock") { if let id = person.userId { store.unblock(id) } }.fontWeight(.semibold)
+                            Button("Unblock") { if let id = person.userId { store.unblock(id) } }.buttonStyle(.borderless).fontWeight(.semibold).foregroundStyle(Color.onTint)
                         }
-                        .frame(minHeight: 54)
                     }
                 }
-                .padding(.horizontal, 18).panel()
+                .listRowBackground(Color.cell)
             }
-            PanelRow(title: "Sign out") { store.signOut() }.padding(.horizontal, 18).panel()
-            PanelRow(title: "Delete account", color: .danger) { deleting = true }.padding(.horizontal, 18).panel()
-            VStack(spacing: 0) {
+            Section {
                 webLink("Help", "help")
-                Divider()
                 webLink("Privacy policy", "privacy")
             }
-            .padding(.horizontal, 18).panel()
-            Text("Map data from Natural Earth, drawn with MapLibre. Place names from GeoNames (CC BY 4.0).").font(.footnote).foregroundStyle(Color.muted)
+            .listRowBackground(Color.cell)
+            Section {
+                Button("Sign out") { store.signOut() }.foregroundStyle(Color.onTint)
+                Button("Delete account") { deleting = true }.foregroundStyle(Color.danger)
+            } footer: {
+                Text("Map data from Natural Earth, drawn with MapLibre. Place names from GeoNames (CC BY 4.0).").padding(.top, 14)
+            }
+            .listRowBackground(Color.cell)
         }
-        .pageName("Your account")
+        .listPage("Your account").navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { store.saveAccount(name: clean, look: look) }.fontWeight(.semibold).disabled(!changed || store.busy)
+            }
+        }
+        .sheet(isPresented: $choosing) { LookPicker(look: $look) }
         .deletesAccount(asking: $deleting)
         .onChange(of: store.name, initial: true) { name = store.name }
+        .onChange(of: store.look, initial: true) { look = store.look }
+        #if DEBUG
+        .onAppear { if UserDefaults.standard.string(forKey: "screen") == "look" { choosing = true } }
+        #endif
     }
 
     private func webLink(_ title: String, _ page: String) -> some View {
         Link(destination: URL(string: "https://www.togetherwhere.com/\(page)")!) {
             HStack {
-                Text(title).font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                Text(title).foregroundStyle(Color.ink)
                 Spacer()
                 Image(systemName: "arrow.up.right").font(.footnote.weight(.bold)).foregroundStyle(Color.muted).accessibilityHidden(true)
             }
-            .frame(minHeight: 54).contentShape(.rect)
+            .contentShape(.rect)
         }
+    }
+}
+
+/// A little picture and a color to stand for you. Tapping the chosen picture again goes back to your letter.
+struct LookPicker: View {
+    @Binding var look: Look
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 8) {
+                        ForEach(Look.pictures) { picture in
+                            let chosen = look.picture == picture.id
+                            Button { look.picture = chosen ? nil : picture.id } label: {
+                                Text(picture.emoji).font(.system(size: 30)).frame(maxWidth: .infinity, minHeight: 48)
+                                    .background(chosen ? Color.tint : .clear, in: .rect(cornerRadius: 14)).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain).accessibilityLabel(picture.name).accessibilityAddTraits(chosen ? .isSelected : [])
+                        }
+                    }
+                    HStack(spacing: 0) {
+                        ForEach(Look.colors) { color in
+                            let chosen = (look.color ?? "sun") == color.id
+                            Button { look.color = color.id } label: {
+                                Circle().fill(Color(color.hex)).frame(width: 40, height: 40)
+                                    .overlay { if chosen { Circle().strokeBorder(Color.onTint, lineWidth: 3).padding(-6) } }
+                                    .frame(maxWidth: .infinity, minHeight: 56).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain).accessibilityLabel(color.name).accessibilityAddTraits(chosen ? .isSelected : [])
+                        }
+                    }
+                }
+                .padding(.horizontal, 20).padding(.top, 6)
+            }
+            .navigationTitle("Pick a picture").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
+        }
+        .presentationDetents([.height(300), .medium])
     }
 }
