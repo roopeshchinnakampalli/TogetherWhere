@@ -126,7 +126,8 @@ private struct ThingsMap: View {
     private func add() {
         let clean = String(own.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
         own = ""
-        if !clean.isEmpty { store.addActivity(trip, clean) }
+        // What was typed is there again the next time, if the server didn't take it
+        if !clean.isEmpty { store.addActivity(trip, clean) { if own.isEmpty { own = clean } } }
     }
 
     /// "1.7 mi from Cabin"

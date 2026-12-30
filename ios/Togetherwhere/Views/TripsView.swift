@@ -78,7 +78,7 @@ struct TripsView: View {
             // "-screen people" and so on, for checking one screen at a time with "-demo"
             switch UserDefaults.standard.string(forKey: "screen") {
             case nil, "trips", "tripsdrawn", "first", "age", "ageindia", "young": break
-            case "create", "ready": sheet = .create
+            case "create", "ready", "badword": sheet = .create
             case "join": sheet = .join
             case "account", "look": path = [.account]
             case "notifications": path = [.account, .notifications]
@@ -282,6 +282,8 @@ struct TripForm: View {
                 Section {
                     TextField("Trip name", text: $name, prompt: .hint("Name your trip")).submitLabel(.done).focused($typing)
                         .onChange(of: name) { name = String(name.prefix(40)) }
+                } footer: {
+                    if store.wordRefused { WordNote() }
                 }
                 .listRowBackground(Color.cell)
                 Section("Pick a picture") {
@@ -336,10 +338,15 @@ struct TripForm: View {
             }
         }
         .overlay(alignment: .top) { SheetNotice() }
+        .clearsWordNote(name)
         // A new trip starts with its name, so the keyboard is ready
         .onAppear {
             #if DEBUG
             if UserDefaults.standard.string(forKey: "screen") == "ready" { made = "demo" }
+            if UserDefaults.standard.string(forKey: "screen") == "badword" {
+                name = "Beach week #$@!"
+                Task { try? await Task.sleep(for: .seconds(1)); store.wordRefused = true }
+            }
             if ProcessInfo.processInfo.arguments.contains("-demo") { return }
             #endif
             if trip == nil { typing = true }
@@ -572,7 +579,7 @@ struct AccountView: View {
                         .onChange(of: name) { name = String(name.prefix(40)) }
                 }
             } footer: {
-                Text("Your friends see this name and picture on every trip.")
+                if store.wordRefused { WordNote() } else { Text("Your friends see this name and picture on every trip.") }
             }
             .listRowBackground(Color.cell)
             if !blockedPeople.isEmpty {
@@ -608,6 +615,7 @@ struct AccountView: View {
             .listRowBackground(Color.cell)
             Section {
                 webLink("Help", "help")
+                webLink("Terms of use", "terms")
                 webLink("Privacy policy", "privacy")
             }
             .listRowBackground(Color.cell)
@@ -628,6 +636,7 @@ struct AccountView: View {
         }
         .sheet(isPresented: $choosing) { LookPicker(look: $look, name: name.isEmpty ? store.name : name) }
         .deletesAccount(asking: $deleting)
+        .clearsWordNote(name)
         .onChange(of: store.name, initial: true) { name = store.name }
         .onChange(of: store.look, initial: true) { look = store.look }
         #if DEBUG

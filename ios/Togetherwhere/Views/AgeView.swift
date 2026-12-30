@@ -46,7 +46,7 @@ struct AgeView: View {
         .listPage("Before you start").toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 12) {
-                Text("By continuing, you agree to our [privacy policy](https://www.togetherwhere.com/privacy).")
+                Text("By continuing, you agree to our [terms of use](https://www.togetherwhere.com/terms) and [privacy policy](https://www.togetherwhere.com/privacy).")
                     .font(.footnote).foregroundStyle(Color.muted).tint(.onTint).multilineTextAlignment(.center)
                 BigButton(title: "Agree and continue", busy: store.busy) {
                     guard let home, let isOldEnough else { return }

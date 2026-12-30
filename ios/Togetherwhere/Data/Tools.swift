@@ -242,8 +242,11 @@ extension Store {
         change(trip) { $0.bookings.removeAll { $0.id == booking.id } } save: { try await API.delete("bookings", booking.id) }
     }
 
-    func addPacking(_ trip: Trip, _ me: Member, _ name: String) {
-        change(trip) { _ in } save: { try await API.addPacking(trip.id, me.id, name) }
+    /// "refused" runs when the server doesn't allow a word in it
+    func addPacking(_ trip: Trip, _ me: Member, _ name: String, refused: @escaping () -> Void) {
+        change(trip) { _ in } save: {
+            do { try await API.addPacking(trip.id, me.id, name) } catch where self.isBlockedWord(error) { refused() }
+        }
     }
 
     /// Say that you'll bring something, or that you won't after all

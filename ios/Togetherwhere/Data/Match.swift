@@ -241,7 +241,12 @@ extension Store {
 
     func reportSuggestion(_ id: String) { work { try await API.reportSuggestion(id); self.notice = "Thanks, we'll look at it" } }
 
-    func addActivity(_ trip: Trip, _ name: String) { change(trip) { _ in } save: { try await API.addActivity(trip.id, name) } }
+    /// "refused" runs when it didn't work, before the message shows
+    func addActivity(_ trip: Trip, _ name: String, refused: @escaping () -> Void) {
+        change(trip) { _ in } save: {
+            do { try await API.addActivity(trip.id, name) } catch { refused(); throw error }
+        }
+    }
 
     func deleteActivity(_ trip: Trip, _ activity: Activity) {
         change(trip) { $0.activities.removeAll { $0.id == activity.id } } save: { try await API.delete("activities", activity.id) }
