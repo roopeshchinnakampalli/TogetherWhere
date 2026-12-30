@@ -421,6 +421,8 @@ struct MapPage<Head: View, Content: View>: View {
     var unfolds = false
     /// How tall the card is when the page opens
     var opens = CardHeight.half
+    /// Stays at the bottom of the screen, below the card at every height. On a wide screen it's the end of the card.
+    var foot: AnyView?
     /// Stays in view at every height
     @ViewBuilder let head: (CardHeight) -> Head
     @ViewBuilder let content: (CardHeight) -> Content
@@ -446,7 +448,14 @@ struct MapPage<Head: View, Content: View>: View {
                         side
                     }
                 } else {
-                    bottomCard(area)
+                    // The card and the map's name stand on top of the foot
+                    GeometryReader { bottomCard($0) }
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            if let foot {
+                                foot.padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8).frame(maxWidth: .infinity)
+                                    .background { Color.sheet.overlay(alignment: .top) { footLine }.ignoresSafeArea(edges: .bottom) }
+                            }
+                        }
                 }
             }
         }
@@ -460,6 +469,9 @@ struct MapPage<Head: View, Content: View>: View {
         }
     }
 
+    /// Only as wide as the card: a color would otherwise go on over the map beside it, on a closed iPhone Duo
+    private var footLine: some View { Divider().overlay(Color.line, ignoresSafeAreaEdges: []) }
+
     /// The card at the left of a wide screen
     private var side: some View {
         VStack(spacing: 0) {
@@ -468,6 +480,10 @@ struct MapPage<Head: View, Content: View>: View {
             ViewThatFits(in: .vertical) {
                 sideContent
                 ScrollView { sideContent }
+            }
+            if let foot {
+                foot.padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 20).frame(maxWidth: .infinity)
+                    .overlay(alignment: .top) { footLine }
             }
         }
         .foregroundStyle(Color.ink)
