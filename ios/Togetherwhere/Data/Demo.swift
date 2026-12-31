@@ -114,7 +114,7 @@ enum Demo {
             places: [
                 place("1", "Acadia", "maya", ["maya", "sofia", "mia"], "Maine", 44.36, -68.24, "lake"),
                 place("2", "Outer Banks", "dev", ["dev", "mia"], "North Carolina", 35.6, -75.47, "beach"),
-                place("3", "Shenandoah", "you", ["you"], "Virginia", 38.5, -78.52, "mountains"),
+                place("3", "Traverse City", "you", ["you"], "Michigan", 44.76, -85.62, "countryside"),
             ],
             costs: [
                 cost("1", "Van deposit", 25000, "maya", all),

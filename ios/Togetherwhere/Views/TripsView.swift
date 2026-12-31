@@ -10,6 +10,9 @@ struct TripsView: View {
 
     private enum Sheet: String, Identifiable { case create, join, notify; var id: String { rawValue } }
 
+    /// How much of the top corner an iPad's window buttons take. The bar moves its own buttons out of their way, but not the title.
+    @State private var windowButtons: CGFloat = 0
+
     var body: some View {
         HStack(spacing: 0) {
             // On a wide screen the trip stays at the left while one of its pages is open. The stack is the same in every shape, so folding keeps the page and what was typed.
@@ -24,8 +27,11 @@ struct TripsView: View {
                     .overlay(alignment: .topLeading) {
                         Text("Trips").font(.largeTitle.bold()).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
                             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                            .padding(.leading, 16).alignmentGuide(.top) { $0[.bottom] + 12 }
+                            .padding(.leading, windowButtons > 0 ? windowButtons + 12 : 16).alignmentGuide(.top) { $0[.bottom] + 12 }
                             .allowsHitTesting(false)
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.containerCornerInsets.topLeading.width } action: { corner in
+                        if UIDevice.current.model.hasPrefix("iPad") { windowButtons = corner }
                     }
                     .pageName("Trips")
                     .toolbar {
