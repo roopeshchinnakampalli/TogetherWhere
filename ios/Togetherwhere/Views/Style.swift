@@ -356,7 +356,9 @@ struct PanelPage<Content: View>: View {
                 if let cover {
                     Picture(cover: cover).frame(height: 330).animation(.easeInOut(duration: 0.3), value: cover)
                 } else if !plain, let spots, Connection.shared.isOnline {
-                    MapStrip(spots: spots, covered: 300 - sides.top - mapRoom).frame(height: 300).accessibilityHidden(true)
+                    // Apple leaves its name off a map this low, so on iPhone Duo the map starts above the screen
+                    let seen = sides.top + mapRoom, above = max(150 - seen, 0)
+                    MapStrip(spots: spots, covered: 300 - seen).frame(height: 300 + above).padding(.top, -above).accessibilityHidden(true)
                 } else if !plain {
                     Color.clear.overlay(alignment: .top) { Image("map_strip").resizable().scaledToFill() }.clipped().frame(height: 300).accessibilityHidden(true)
                 }
