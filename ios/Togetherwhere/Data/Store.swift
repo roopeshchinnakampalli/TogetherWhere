@@ -27,6 +27,8 @@ final class Store {
 
     /// Whether to ask where they live and how old they are
     private(set) var needsAge = false
+    /// Apple shared no name, so the server calls them "Traveler" until they're asked once what friends should call them
+    private(set) var needsName = false
     private var home: Home?
     var usualCurrency: Currency { .usual(home: home) }
     /// Whether they said they're 18 or older, which the matchmaker needs
@@ -58,6 +60,7 @@ final class Store {
             (userId, name, trips, sums) = Demo.everything
             if UserDefaults.standard.string(forKey: "screen") == "first" { trips = [] }
             needsAge = ["age", "ageindia", "young"].contains(UserDefaults.standard.string(forKey: "screen") ?? "")
+            needsName = UserDefaults.standard.string(forKey: "screen") == "name"
             access = .signedIn
             return
         }
@@ -69,7 +72,7 @@ final class Store {
                 (userId, name, trips, sums, blocked, loadFailed) = (id, "", nil, [:], [], false)
                 (needsAge, home, isAdult, phoneSaysUnder, range) = (false, nil, false, nil, nil)
                 (knowsMe, knowsHome, opening, answer) = (false, false, false, nil)
-                look = Look()
+                (look, needsName) = (Look(), false)
             }
             guard let id else { access = .signedOut; LastTime.forget(); continue }
             if trips == nil, !opening {
@@ -163,7 +166,10 @@ final class Store {
             if let openTrip, loaded.trips.contains(where: { $0.id == openTrip }) { worked = try await API.sums(openTrip) }
             let me = try await mine, answers = await checks
             guard userId == self.userId else { return }
-            if let (profile, blocks) = me { (name, look, blocked, knowsMe) = (profile.name, profile.look, blocks, true) }
+            if let (profile, blocks) = me {
+                (name, look, blocked, knowsMe) = (profile.name, profile.look, blocks, true)
+                needsName = profile.name == Self.noName && !UserDefaults.standard.bool(forKey: Self.askedName + userId)
+            }
             if let answers {
                 (home, isAdult, needsAge, knowsHome) = (answers.first?.country, answers.first?.adultAt != nil, answers.isEmpty, true)
                 checkRange()
@@ -324,6 +330,22 @@ final class Store {
     }
 
     // MARK: People
+
+    /// What the server calls someone whose name Apple didn't share
+    private static let noName = "Traveler"
+    private static let askedName = "askedName."
+
+    /// Their answer to "What should friends call you?", asked once
+    func chooseName(_ newName: String) {
+        if isDemo { (name, needsName) = (newName, false) }
+        guard let userId else { return }
+        work {
+            try await API.rename(userId, newName)
+            UserDefaults.standard.set(true, forKey: Self.askedName + userId)
+            (self.name, self.needsName) = (newName, false)
+            self.keep()
+        }
+    }
 
     func saveAccount(name newName: String, look newLook: Look) {
         // Sample data has no server, so it only shows the change
