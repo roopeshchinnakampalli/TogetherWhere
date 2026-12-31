@@ -114,6 +114,15 @@ body{margin:0;background:var(--page)}
 .next::after{content:"";position:absolute;inset:0;background:rgb(6 26 48/.5)}
 .next>div{position:relative;z-index:1}
 .next .screen{width:min(100%,300px);justify-self:center}
+.ask{display:grid;gap:44px;padding-bottom:104px}
+.ask h2{font-size:clamp(38px,8.6cqw,64px);line-height:1.04;letter-spacing:-.035em}
+.ask .tell p,.ask .tell li{font-size:clamp(18px,2cqw,21px);max-width:27em}
+.ask .tell ul{margin:0;padding:0 0 0 1.1em;display:grid;gap:6px}
+.ask .btn{margin-top:8px}
+.asked{background:#F9BC15;border-radius:40px;padding:36px 20px;display:grid;align-items:center}
+.asked ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.asked li{max-width:min(88%,22em);background:#FFFFFF;color:#0D2340;font-weight:600;font-size:19px;line-height:1.35;padding:14px 19px;border-radius:24px 24px 24px 6px}
+.asked .me{align-self:flex-end;background:#0D2340;color:#FFFFFF;border-radius:24px 24px 6px 24px}
 .more{margin:0;padding:56px 0 104px;display:grid;gap:26px 40px}
 .more dt{font-weight:700;font-size:20px}.more dd{margin:4px 0 0;color:var(--muted)}
 .qs{background:var(--panel)}.qs .wrap{padding-top:72px;padding-bottom:72px;display:grid;gap:28px}
@@ -141,6 +150,7 @@ body{margin:0;background:var(--page)}
 .step{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:64px;align-items:center}
 .next{grid-template-columns:minmax(0,1fr) 330px;gap:64px;padding:72px min(8cqw,120px) 0;align-items:start}
 .next .screen{width:330px;height:600px;border-radius:40px 40px 0 0}
+.ask{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:72px;padding-bottom:152px}.asked{padding:64px 48px;border-radius:44px}.asked li{font-size:21px}
 .more{grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:128px}
 .qs .wrap{grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:64px;padding-top:104px;padding-bottom:104px}
 .bye img{height:min(62cqw,900px)}.bye .wrap{top:88px}
@@ -206,6 +216,8 @@ body{margin:0;background:var(--page)}
 .ai .link{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;color:var(--go);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .ai .grants li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
 .ai .grants div{display:grid;min-width:0;overflow-wrap:anywhere}.ai .grants .btn{width:auto;min-height:44px;padding:0 18px;font-size:16px;flex:none}
+.ai .how{border-bottom:1px solid var(--line)}.ai .how details{border-top:1px solid var(--line)}
+.ai .how summary{cursor:pointer;font-weight:700;padding:12px 0;min-height:48px}.ai .how details p{padding:0 0 16px;color:var(--muted);overflow-wrap:anywhere}
 .ai .copy{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}.ai code{font:600 16px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
 @container (max-width:639px){.ai code{font-size:14px}}
 @container (min-width:860px){.inv.one{grid-template-columns:minmax(0,1fr)}.one .sheet{max-width:560px;width:100%;justify-self:center}}
