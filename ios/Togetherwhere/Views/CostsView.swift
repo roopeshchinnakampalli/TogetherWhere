@@ -12,7 +12,7 @@ struct CostsView: View {
 
     var body: some View {
         let mine = sums.balances.first { $0.memberId == me.id }?.cents ?? 0
-        PanelPage {
+        PanelPage(spots: store.spots(trip)) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(trip.balanceWords(mine)).foregroundStyle(Color.muted)

@@ -47,6 +47,16 @@ extension StreetPlan {
     }
 }
 
+extension Store {
+    /// Where the trip goes, or else the places in the vote
+    func spots(_ trip: Trip) -> [CLLocationCoordinate2D] {
+        (trip.place.map { [$0] } ?? visiblePlaces(trip)).compactMap { place in
+            guard let lat = place.lat, let lon = place.lon else { return nil }
+            return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        }
+    }
+}
+
 /// The way from one booking to another
 struct Drive: Equatable {
     let line: MKPolyline
@@ -166,6 +176,29 @@ struct StreetMap: View {
         // Map points for each point of the screen
         let scale = max(wanted.width / window.width, wanted.height / window.height)
         return .rect(MKMapRect(x: wanted.midX - window.midX * scale, y: wanted.midY - window.midY * scale, width: size.width * scale, height: tall * scale))
+    }
+}
+
+/// The area of a trip behind the top of a page. Nothing on it can be tapped.
+struct MapStrip: View {
+    let spots: [CLLocationCoordinate2D]
+    /// How much of its bottom lies under the page
+    let covered: CGFloat
+
+    var body: some View {
+        Map(position: .constant(area), interactionModes: [])
+            .mapStyle(.standard(pointsOfInterest: .excludingAll))
+            .mapControlVisibility(.hidden)
+            // Keeps Apple's name in view, above the page
+            .safeAreaPadding(.bottom, max(covered, 0) + 8)
+    }
+
+    /// The middle of all the spots, close enough to know the area by its coast and lakes
+    private var area: MapCameraPosition {
+        guard !spots.isEmpty else { return .automatic }
+        let all = spots.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: MKMapPoint($1), size: MKMapSize(width: 0, height: 0))) }
+        let side = 300_000 * MKMapPointsPerMeterAtLatitude(spots[0].latitude)
+        return .rect(all.insetBy(dx: -side / 2, dy: -side / 6))
     }
 }
 

@@ -1,3 +1,4 @@
+import MapKit
 import SwiftUI
 
 enum Cover: String, CaseIterable, Identifiable {
@@ -325,9 +326,13 @@ extension View {
 struct PanelPage<Content: View>: View {
     @Environment(\.isSheet) private var isSheet
     var cover: Cover?
+    /// Where the trip may go, or goes: the strip is Apple's map of the area. Empty before anyone has suggested a place.
+    var spots: [CLLocationCoordinate2D]?
     @ViewBuilder let content: Content
     /// Where iPhone Duo keeps the buttons, at the side. The sheet goes on behind them.
     @State private var sides = EdgeInsets()
+    /// From the page's buttons to the sheet, so that Apple's name on the map has room
+    private static var mapRoom: CGFloat { 32 }
 
     var body: some View {
         let plain = isSheet && cover == nil
@@ -339,7 +344,7 @@ struct PanelPage<Content: View>: View {
                 .padding(.horizontal, 20).padding(.top, plain ? 8 : 26).padding(.bottom, 28)
                 // Goes on below the last thing on it, or a short page would end above the bottom of the screen
                 .background { sheetShape.fill(Color.sheet).padding(.leading, -sides.leading).padding(.trailing, -sides.trailing).padding(.bottom, -1000) }
-                .padding(.top, plain ? 0 : cover == nil ? 10 : 168)
+                .padding(.top, plain ? 0 : cover != nil ? 168 : spots == nil ? 10 : Self.mapRoom)
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollClipDisabled(sides.leading + sides.trailing > 0)
@@ -348,6 +353,8 @@ struct PanelPage<Content: View>: View {
             VStack(spacing: 0) {
                 if let cover {
                     Picture(cover: cover).frame(height: 330).animation(.easeInOut(duration: 0.3), value: cover)
+                } else if !plain, let spots, Connection.shared.isOnline {
+                    MapStrip(spots: spots, covered: 300 - sides.top - Self.mapRoom).frame(height: 300).accessibilityHidden(true)
                 } else if !plain {
                     Color.clear.overlay(alignment: .top) { Image("map_strip").resizable().scaledToFill() }.clipped().frame(height: 300).accessibilityHidden(true)
                 }

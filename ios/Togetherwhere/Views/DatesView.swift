@@ -20,7 +20,7 @@ struct DatesView: View {
 
     var body: some View {
         let iOrganize = me.role == "organizer"
-        PanelPage {
+        PanelPage(spots: store.spots(trip)) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("When are you free?").heading()

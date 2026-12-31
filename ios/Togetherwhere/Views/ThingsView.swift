@@ -15,7 +15,7 @@ struct ThingsView: View {
         if let place = trip.place {
             ThingsMap(trip: trip, friends: friends, me: me, place: place, find: find)
         } else {
-            PanelPage {
+            PanelPage(spots: store.spots(trip)) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Things to do").heading()
                     Text("Pick a place first, then find things to do there.").foregroundStyle(Color.muted)

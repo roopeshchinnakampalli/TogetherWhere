@@ -10,7 +10,7 @@ struct PeopleView: View {
     var body: some View {
         let friends = Friends(trip, me: store.userId)
         let iOrganize = trip.organizer?.userId == store.userId
-        PanelPage {
+        PanelPage(spots: store.spots(trip)) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Invite friends").heading()
                 Text("Send a link to \(trip.name). Friends can also type this code in the app.").foregroundStyle(Color.muted)
