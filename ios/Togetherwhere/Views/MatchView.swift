@@ -182,19 +182,20 @@ struct MatchView: View {
                 sent("Trip", "Dates, group size and chosen place", last: true)
             }
             .padding(18).panel()
-            if !store.isAdult {
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle("I'm 18 or older", isOn: $adult).font(.headline).tint(.trail).frame(minHeight: 44)
-                    Text("Matching with AI is only for adults.").font(.subheadline).foregroundStyle(Color.muted)
-                }
-                .padding(18).panel()
-            }
             VStack(alignment: .leading, spacing: 6) {
                 Text("What isn't sent").font(.title3.bold())
                 Text("Your name, email, costs and votes. You can delete your answer at any time.").foregroundStyle(Color.muted)
             }
         }
         .footer {
+            // Beside the button that waits for it, so that it's in view on every screen size
+            if !store.isAdult {
+                Toggle(isOn: $adult) {
+                    Text("I'm 18 or older").font(.headline)
+                    Text("Matching with AI is only for adults.").font(.subheadline).foregroundStyle(Color.muted)
+                }
+                .tint(.trail).padding(.horizontal, 6).frame(minHeight: 44)
+            }
             BigButton(title: "Agree and share", busy: store.busy) {
                 store.saveAnswer(trip, answer) { if kind == .places { step = .group } else { find() } }
             }
