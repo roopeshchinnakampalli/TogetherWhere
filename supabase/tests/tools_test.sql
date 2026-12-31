@@ -82,13 +82,10 @@ select pg_temp.act(3);
 select pg_temp.fails($q$ update public.packing_items set brought_by = pg_temp.id('ana') $q$, 'row-level security', 'you cannot pass it to a friend');
 select pg_temp.nothing($q$ delete from public.packing_items $q$, 'only whoever added it, or the organizer, removes it');
 
--- How friends pay you
-update public.profiles set venmo = 'dev-99', paypal = 'devpays', upi = 'dev.k-1@okhdfcbank' where id = '00000000-0000-4000-8000-000000000003';
-select pg_temp.fails($q$ update public.profiles set venmo = 'a/b?x=1' where id = '00000000-0000-4000-8000-000000000003' $q$, 'check constraint', 'a payment name cannot carry a link');
-select pg_temp.fails($q$ update public.profiles set upi = 'dev@bank&am=1' where id = '00000000-0000-4000-8000-000000000003' $q$, 'check constraint', 'nor can a UPI ID');
+-- Payment names are ignored, and the name sent with them still saves
+update public.profiles set display_name = 'Dev', venmo = 'dev-99', paypal = 'devpays', upi = 'dev.k-1@okhdfcbank' where id = '00000000-0000-4000-8000-000000000003';
+select pg_temp.ok((select display_name = 'Dev' and coalesce(venmo, paypal, upi) is null from public.profiles where id = '00000000-0000-4000-8000-000000000003'), 'payment names are never kept');
 select pg_temp.act(1);
-select pg_temp.ok((select venmo = 'dev-99' and upi = 'dev.k-1@okhdfcbank' from public.profiles where display_name = 'Dev'), 'friends on a trip see it');
-select pg_temp.nothing($q$ update public.profiles set venmo = 'mine' where display_name = 'Dev' $q$, 'nobody can change where your money goes');
 
 -- Dollars or rupees
 select pg_temp.ok((select currency = 'USD' from public.trips), 'a trip made without a currency is in dollars');
