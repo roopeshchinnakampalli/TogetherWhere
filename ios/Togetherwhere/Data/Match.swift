@@ -219,7 +219,7 @@ extension Store {
 
     /// Only called once you have agreed to share it with Claude: the server takes a saved answer as that agreement.
     func saveAnswer(_ trip: Trip, _ answer: MyAnswer, done: @escaping () -> Void) {
-        work { try await API.saveAnswer(trip.id, answer); await self.refresh(trip.id); done() }
+        work { try await self.confirmAdult(); try await API.saveAnswer(trip.id, answer); await self.refresh(trip.id); done() }
     }
 
     func deleteAnswer(_ trip: Trip, done: @escaping () -> Void) {

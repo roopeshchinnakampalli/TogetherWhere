@@ -50,7 +50,11 @@ insert into public.bookings (trip_id, added_by, kind, name, start_day, confirmat
   (pg_temp.id('trip'), pg_temp.id('dev'), 'car', 'Shared car', '2027-04-15', 'CODE222', true);
 insert into public.packing_items (trip_id, added_by, name, brought_by) values (pg_temp.id('trip'), pg_temp.id('dev'), 'Tent', pg_temp.id('dev'));
 insert into ids select 'tent', id from public.packing_items;
+select public.confirm_age('US'); select public.confirm_adult();
 select public.save_match_answer(pg_temp.id('trip'), array['Beach'], 'SECRETHOME', 'SECRETAVOID');
+reset role;
+delete from public.age_checks where user_id = (select user_id from public.trip_members where id = pg_temp.id('dev'));   -- Dev is asked again below
+set local role authenticated;
 select pg_temp.act(1);
 select public.add_cost(pg_temp.id('trip'), 'Cabin', 10001, pg_temp.id('ana'), array[pg_temp.id('ana'), pg_temp.id('maya')]);
 select pg_temp.act(4); select public.confirm_age('US');

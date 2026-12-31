@@ -29,9 +29,13 @@ final class Store {
     private(set) var needsAge = false
     private var home: Home?
     var usualCurrency: Currency { .usual(home: home) }
+    /// Whether they said they're 18 or older, which the matchmaker needs
+    private(set) var isAdult = false
+    /// The phone says they're under 18, so nothing from the matchmaker is offered
+    var phoneSaysMinor: Bool { range.flatMap { Home.india.tooYoung(from: $0.from, to: $0.to) } != nil }
     /// The age limit, when the phone says that someone is under it
     private(set) var phoneSaysUnder: Int?
-    @ObservationIgnored private var range: (from: Int?, to: Int?)?
+    private var range: (from: Int?, to: Int?)?
     /// Goes up to ask the phone again
     private(set) var ageAsks = 0
 
@@ -63,7 +67,7 @@ final class Store {
             let id = session?.user.id.uuidString.lowercased()
             if id != userId {
                 (userId, name, trips, sums, blocked, loadFailed) = (id, "", nil, [:], [], false)
-                (needsAge, home, phoneSaysUnder, range) = (false, nil, nil, nil)
+                (needsAge, home, isAdult, phoneSaysUnder, range) = (false, nil, false, nil, nil)
                 (knowsMe, knowsHome, opening, answer) = (false, false, false, nil)
                 look = Look()
             }
@@ -113,8 +117,16 @@ final class Store {
         work {
             try await API.confirmAge(home)
             (self.home, self.needsAge, self.knowsHome) = (home, false, true)
+            if home == .india { self.isAdult = true }
             self.checkRange()
         }
+    }
+
+    /// Their answer goes with it, so that one tap does both
+    func confirmAdult() async throws {
+        guard !isAdult else { return }
+        try await API.confirmAdult()
+        isAdult = true
     }
 
     func askPhoneForAge() { ageAsks += 1 }
@@ -145,15 +157,15 @@ final class Store {
             async let all = API.trips()
             async let mine: (API.Profile, Set<String>)? = asksMe ? Self.me(userId) : nil
             // On its own, so that a problem with it never hides the trips
-            async let homes: [Home]? = asksHome ? try? await API.homes(userId) : nil
+            async let checks: [API.AgeCheck]? = asksHome ? try? await API.ageChecks(userId) : nil
             let loaded = try await all
             var worked: TripSums?
             if let openTrip, loaded.trips.contains(where: { $0.id == openTrip }) { worked = try await API.sums(openTrip) }
-            let me = try await mine, answers = await homes
+            let me = try await mine, answers = await checks
             guard userId == self.userId else { return }
             if let (profile, blocks) = me { (name, look, blocked, knowsMe) = (profile.name, profile.look, blocks, true) }
             if let answers {
-                (home, needsAge, knowsHome) = (answers.first, answers.isEmpty, true)
+                (home, isAdult, needsAge, knowsHome) = (answers.first?.country, answers.first?.adultAt != nil, answers.isEmpty, true)
                 checkRange()
             }
             if before == changes, saving == 0 {
@@ -388,6 +400,7 @@ final class Store {
         if text.contains("already_settled") { return "That's already marked paid, or the costs just changed." }
         if text.contains("not_your_payment") { return "Only the person who was paid can confirm it." }
         if text.contains("already_answered") { return "That payment was already answered." }
+        if text.contains("adults_only") { return "Matching is only for people 18 or older." }
         if text.contains("answer_first") { return "Say what you're in the mood for first." }
         if text.contains("matchmaker_paused") { return "Matching is taking a break. Try again tomorrow." }
         if text.contains("already_searching") { return "Someone else just started a search. It's on its way." }

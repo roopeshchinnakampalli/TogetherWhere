@@ -55,7 +55,7 @@ struct PartView: View {
             .pageName(part.name)
             .sheet(isPresented: $adding) { AddCostView(trip: trip, friends: friends, me: me).asSheet() }
             .sheet(isPresented: $suggesting, onDismiss: { (matching, matchNext) = (matchNext ?? matching, nil) }) {
-                SuggestView(trip: trip, matchmaker: store.sums[trip.id]?.match.paused == true ? nil : { (matchNext, suggesting) = (Matching(kind: .places, start: matchStep(me), search: nil), false) }).asSheet()
+                SuggestView(trip: trip, matchmaker: store.sums[trip.id]?.match.paused == true || store.phoneSaysMinor ? nil : { (matchNext, suggesting) = (Matching(kind: .places, start: matchStep(me), search: nil), false) }).asSheet()
             }
             .sheet(item: $matching) { MatchView(trip: trip, friends: friends, me: me, kind: $0.kind, start: $0.start, search: $0.search).asSheet() }
             #if DEBUG

@@ -68,6 +68,8 @@ struct MatchView: View {
     @State private var loaded = false
     @State private var problem: String?
     @State private var forgetting = false
+    /// They say they're 18 or older. Never on by itself.
+    @State private var adult = false
 
     init(trip: Trip, friends: Friends, me: Member, kind: MatchSearch.Kind, start: MatchStep, search: String? = nil) {
         (self.trip, self.friends, self.me, self.kind) = (trip, friends, me, kind)
@@ -77,6 +79,8 @@ struct MatchView: View {
 
     private var status: MatchStatus { store.sums[trip.id]?.match ?? MatchStatus() }
     private var agreed: Bool { trip.answer(me.id) != nil }
+    /// Someone who agreed before the matchmaker was only for adults is asked once more
+    private var allowed: Bool { agreed && store.isAdult }
 
     var body: some View {
         NavigationStack {
@@ -145,7 +149,7 @@ struct MatchView: View {
         }
         .footer {
             if let problem { Text(problem).font(.subheadline.weight(.semibold)).foregroundStyle(Color.danger) }
-            BigButton(title: agreed ? "Save" : "Continue", busy: store.busy, action: next).disabled(agreed && !loaded)
+            BigButton(title: allowed ? "Save" : "Continue", busy: store.busy, action: next).disabled(agreed && !loaded)
         }
     }
 
@@ -159,7 +163,7 @@ struct MatchView: View {
         answer.avoid = answer.avoid.trimmingCharacters(in: .whitespacesAndNewlines)
         if answer.moods.isEmpty { problem = "Pick at least one mood."; return }
         if answer.from.isEmpty { problem = "Say where you would leave from."; return }
-        if agreed { store.saveAnswer(trip, answer) { step = .group } } else { step = .consent }
+        if allowed { store.saveAnswer(trip, answer) { step = .group } } else { step = .consent }
     }
 
     // MARK: Permission
@@ -178,6 +182,13 @@ struct MatchView: View {
                 sent("Trip", "Dates, group size and chosen place", last: true)
             }
             .padding(18).panel()
+            if !store.isAdult {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("I'm 18 or older", isOn: $adult).font(.headline).tint(.trail).frame(minHeight: 44)
+                    Text("Matching with AI is only for adults.").font(.subheadline).foregroundStyle(Color.muted)
+                }
+                .padding(18).panel()
+            }
             VStack(alignment: .leading, spacing: 6) {
                 Text("What isn't sent").font(.title3.bold())
                 Text("Your name, email, costs and votes. You can delete your answer at any time.").foregroundStyle(Color.muted)
@@ -187,6 +198,7 @@ struct MatchView: View {
             BigButton(title: "Agree and share", busy: store.busy) {
                 store.saveAnswer(trip, answer) { if kind == .places { step = .group } else { find() } }
             }
+            .disabled(!(store.isAdult || adult) || (agreed && !loaded))
             BigButton(title: "Don't share", look: .tint) { dismiss(); store.notice = "Nothing was shared" }.disabled(store.busy)
         }
     }
@@ -252,7 +264,7 @@ struct MatchView: View {
         }
         .footer {
             if status.placesLeft > 0, !status.paused {
-                BigButton(title: waiting.isEmpty ? "Find 3 places" : waiting.count == 1 ? "Find places without \(friends[waiting[0].id].name)" : "Find places without them", busy: store.busy, action: find)
+                BigButton(title: waiting.isEmpty ? "Find 3 places" : waiting.count == 1 ? "Find places without \(friends[waiting[0].id].name)" : "Find places without them", busy: store.busy) { if store.isAdult { find() } else { step = .consent } }
             }
             Text(status.paused ? "Matching is taking a break. Try again tomorrow." : "\(plural(status.placesLeft, "search", "searches")) left for this trip")
                 .font(.footnote).foregroundStyle(Color.muted)

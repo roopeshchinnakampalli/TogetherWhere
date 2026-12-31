@@ -30,6 +30,8 @@ struct ThingsView: View {
             match(.searching, nil)
         } else if trip.answer(me.id) == nil {
             match(.answer, nil)
+        } else if !store.isAdult {
+            match(.consent, nil)
         } else {
             store.startSearch(trip, .activities) { match(.searching, $0) }
         }
@@ -140,7 +142,7 @@ private struct ThingsMap: View {
     @ViewBuilder private func list(_ things: [Activity], from stay: Booking?) -> some View {
         let status = store.sums[trip.id]?.match ?? MatchStatus()
         let running = trip.lastSearch(.activities)?.isRunning == true
-        let canFind = running || (status.activitiesLeft > 0 && !status.paused)
+        let canFind = !store.phoneSaysMinor && (running || (status.activitiesLeft > 0 && !status.paused))
         if things.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text("What will you do there?").font(.title3.bold())

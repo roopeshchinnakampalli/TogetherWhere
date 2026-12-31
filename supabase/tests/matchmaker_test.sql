@@ -38,6 +38,18 @@ select pg_temp.act(2); select public.join_trip((select c from code));
 select pg_temp.act(3); select public.join_trip((select c from code));
 insert into ids select lower(name), id from public.trip_members;
 
+-- Only for adults
+select pg_temp.act(1);
+select pg_temp.fails($q$ select public.confirm_adult() $q$, 'age_first', 'the first age check comes first');
+select public.confirm_age('US');
+select pg_temp.fails($q$ select public.save_match_answer(pg_temp.id('trip'), array['City'], 'x') $q$, 'adults_only', 'no answer before saying you are 18');
+select pg_temp.fails($q$ update public.age_checks set adult_at = now() $q$, 'permission denied', 'it only changes through its function');
+select public.confirm_adult();
+select pg_temp.act(2); select public.confirm_age('IN');
+select pg_temp.ok((select adult_at is not null from public.age_checks), 'in India the age check already means 18');
+select pg_temp.act(3); select public.confirm_age('other'); select public.confirm_adult(); select public.confirm_age('US');
+select pg_temp.ok((select adult_at is not null from public.age_checks), 'moving keeps it');
+
 -- Answers and agreement
 select pg_temp.act(1);
 select public.save_match_answer(pg_temp.id('trip'), array['Hiking', 'Nature'], ' Boston ', 'Long drives');
@@ -63,8 +75,19 @@ reset role; set local role service_role;
 select pg_temp.fails($q$ select pg_temp.start(4, 'places') $q$, 'not_a_member', 'a stranger cannot search');
 select pg_temp.fails($q$ select pg_temp.start(3, 'places') $q$, 'answer_first', 'you need to have agreed to search');
 select pg_temp.fails($q$ select pg_temp.start(1, 'activities') $q$, 'no_place', 'things to do need a place first');
+-- Dev answered before the age rule and hasn't confirmed since
+reset role;
+insert into public.match_answers (trip_id, member_id, moods, leaving_from) values (pg_temp.id('trip'), pg_temp.id('dev'), array['City'], 'Austin');
+update public.age_checks set adult_at = null where user_id = pg_temp.uid(3);
+set local role service_role;
+select pg_temp.fails($q$ select pg_temp.start(3, 'places') $q$, 'adults_only', 'an old answer is not enough to search');
 insert into sent select 'one', pg_temp.start(1, 'places');
-select pg_temp.ok((select jsonb_array_length(v -> 'answers') = 2 and jsonb_array_length(v -> 'members') = 2 from sent), 'only people who agreed are sent');
+select pg_temp.ok((select jsonb_array_length(v -> 'answers') = 2 and jsonb_array_length(v -> 'members') = 2 from sent), 'only adults who agreed are sent');
+select pg_temp.ok((select v::text not like '%Austin%' and not v -> 'members' ? pg_temp.id('dev')::text from sent), 'an answer without the age is not sent');
+reset role;
+delete from public.match_answers where member_id = pg_temp.id('dev');
+update public.age_checks set adult_at = now() where user_id = pg_temp.uid(3);
+set local role service_role;
 select pg_temp.ok((select (v - 'members' - 'search')::text !~* 'ana|maya|dev|spring getaway|[0-9a-f]{8}-' from sent), 'no names, trip name or ids are sent');
 select pg_temp.ok((select v #>> '{trip,group_size}' = '3' and v #>> '{trip,nights}' = '3' and v -> 'trip' ? 'first_day' from sent), 'the trip facts are sent');
 select pg_temp.fails($q$ select pg_temp.start(2, 'places') $q$, 'already_searching', 'one search at a time');

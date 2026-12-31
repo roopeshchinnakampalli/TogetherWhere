@@ -100,7 +100,7 @@ struct PlacesView: View {
                 Spacer(minLength: 0)
             }
         } content: { _ in
-            MatchCard(trip: trip, friends: friends, me: me, status: store.sums[trip.id]?.match ?? MatchStatus()) { match($0) }
+            if !store.phoneSaysMinor { MatchCard(trip: trip, friends: friends, me: me, status: store.sums[trip.id]?.match ?? MatchStatus()) { match($0) } }
             ForEach(ranked) { row($0) }
             if places.isEmpty { BigButton(title: "Suggest a place", action: suggest) }
         }
