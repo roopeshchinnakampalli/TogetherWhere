@@ -18,7 +18,7 @@ private struct DeleteAccount: ViewModifier {
                 Button("Delete account", role: .destructive) { confirmWithApple() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Your name, votes, free days, private bookings and payment names are deleted right away and can't be brought back. Costs you're part of and things you shared stay, under \"Former member\", so your friends' sums still add up. Apple asks you to confirm first.")
+                Text("Your name, votes, free days and private bookings are deleted right away and can't be brought back. Costs you're part of and things you shared stay, under \"Former member\", so your friends' sums still add up. Apple asks you to confirm first.")
             }
             .alert("Delete without Apple?", isPresented: $deletingAnyway) {
                 Button("Delete account", role: .destructive) { store.deleteAccount(appleCode: nil) }
