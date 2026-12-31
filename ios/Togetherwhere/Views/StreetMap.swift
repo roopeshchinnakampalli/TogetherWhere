@@ -100,8 +100,8 @@ struct StreetMap: View {
                     before = (camera.positionedByUser ? nil : wanted(old.plan), .now + 0.3)
                     withAnimation(.easeInOut(duration: 0.5)) { camera = place(area.size) }
                 }
-                // The page and its card get their sizes a moment after the map appears. A map the person has moved stays where it is.
-                .onChange(of: [area.size.width, area.size.height, bottom]) { old, _ in
+                // The page, its card and the buttons at the side get their sizes a moment after the map appears. A map the person has moved stays where it is.
+                .onChange(of: [area.size.width, area.size.height, bottom, left, right]) { old, _ in
                     guard !camera.positionedByUser else { return }
                     guard settled else { camera = place(area.size); return }
                     // The same view first, in the new room, or the map would fit the old one into it with a jump. It glides a moment
