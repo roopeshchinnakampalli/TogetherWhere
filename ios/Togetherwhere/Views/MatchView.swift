@@ -57,6 +57,7 @@ struct MatchCard: View {
 struct MatchView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     let trip: Trip
     let friends: Friends
     let me: Member
@@ -186,28 +187,35 @@ struct MatchView: View {
                 Text("What isn't sent").font(.title3.bold())
                 Text("Your name, email, costs and votes. You can delete your answer at any time.").foregroundStyle(Color.muted)
             }
+            if largeText { VStack(spacing: 10) { choices } }
         }
-        .footer {
-            // Beside the button that waits for it, so that it's in view on every screen size
-            if !store.isAdult {
-                Toggle(isOn: $adult) {
-                    Text("I'm 18 or older").font(.headline)
-                    Text("Matching with AI is only for adults.").font(.subheadline).foregroundStyle(Color.muted)
-                }
-                .tint(.trail).padding(.horizontal, 6).frame(minHeight: 44)
+        .footer { if !largeText { choices } }
+    }
+
+    /// With large text they'd fill the screen and hide what is being agreed to, so they come at the end of the page instead
+    private var largeText: Bool { textSize >= .xxLarge }
+
+    @ViewBuilder private var choices: some View {
+        // Beside the button that waits for it, so that it's in view whenever the button is
+        if !store.isAdult {
+            Toggle(isOn: $adult) {
+                Text("I'm 18 or older").font(.headline).foregroundStyle(Color.ink)
+                Text("Matching with AI is only for adults.").font(.subheadline).foregroundStyle(Color.muted)
             }
-            BigButton(title: "Agree and share", busy: store.busy) {
-                store.saveAnswer(trip, answer) { if kind == .places { step = .group } else { find() } }
-            }
-            .disabled(!(store.isAdult || adult) || (agreed && !loaded))
-            BigButton(title: "Don't share", look: .tint) { dismiss(); store.notice = "Nothing was shared" }.disabled(store.busy)
+            .tint(.trail).padding(.horizontal, 6).frame(minHeight: 44)
         }
+        BigButton(title: "Agree and share", busy: store.busy) {
+            store.saveAnswer(trip, answer) { if kind == .places { step = .group } else { find() } }
+        }
+        .disabled(!(store.isAdult || adult) || (agreed && !loaded))
+        BigButton(title: "Don't share", look: .tint) { dismiss(); store.notice = "Nothing was shared" }.disabled(store.busy)
     }
 
     private func sent(_ what: String, _ value: String, last: Bool = false) -> some View {
         VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                Text(what).foregroundStyle(Color.muted).frame(width: 104, alignment: .leading)
+            let layout = largeText ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 16))
+            layout {
+                Text(what).foregroundStyle(Color.muted).frame(width: largeText ? nil : 104, alignment: .leading)
                 Text(value).fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 11)
