@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Togetherwhere for AI assistants (MCP)</title>
+<meta name="description" content="Connect Claude, ChatGPT, Gemini, Muse or another AI assistant to your Togetherwhere trips with MCP, and plan by asking.">
+<link rel="canonical" href="https://www.togetherwhere.com/assistants">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Togetherwhere">
+<meta property="og:title" content="Togetherwhere for AI assistants (MCP)">
+<meta property="og:description" content="Connect Claude, ChatGPT, Gemini, Muse or another AI assistant to your Togetherwhere trips with MCP, and plan by asking.">
+<meta property="og:image" content="https://www.togetherwhere.com/img/share.jpg?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="/img/favicon.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="pg"><header class="wrap top"><a class="brand" href="/"><img src="/img/icon.png" width="42" height="42" alt="" style="width:42px;height:42px">Togetherwhere</a><nav class="nav" aria-label="Main"><a class="wide" href="/#how">How it works</a><a class="wide" href="/assistants">AI assistants</a><a href="/help">Help</a></nav>
+</header>
+<main><section class="wrap aitop"><div class="tell"><h1>Plan your trip by asking</h1>
+<p>Togetherwhere connects to the AI assistant you already use. Ask about your trips in plain words, and let it mark your free days, vote and add to the packing list for you.</p>
+<p>It works through MCP, the open standard that Claude, ChatGPT, Gemini, Muse and other assistants use to reach apps.</p>
+<div class="row"><a class="btn" href="#connect">Connect yours</a><a class="btn soft" href="#can">What it can do</a></div></div>
+<div class="asked sunny"><ul aria-label="An example chat with an AI assistant">
+<li class="me"><span class="sr">You: </span>What’s left to sort out for the spring trip?</li>
+<li><span class="sr">Assistant: </span>The dates aren’t set yet. April 15 to 18 suits four of the five of you. Acadia leads the vote, and three things on the packing list still need someone.</li>
+<li class="me"><span class="sr">You: </span>Mark me free those days. And I’ll bring the speaker</li>
+<li><span class="sr">Assistant: </span>Done. You’re free April 15 to 18, and the speaker is yours.</li></ul></div>
+</section>
+<section class="wrap part"><h2>Things you can ask</h2>
+<ul class="wants">
+<li class="mint"><span class="bubble">Which dates work for the most of us?</span><p>It reads everyone’s free days and tells you the best match.</p></li>
+<li class="sky"><span class="bubble">What have we booked so far?</span><p>Stays, flights and cars you can see in the trip. Confirmation codes stay in the app.</p></li>
+<li class="lilac"><span class="bubble">Who do I owe, and how much?</span><p>It reads the shared costs and who should pay whom to be square.</p></li>
+<li class="sun"><span class="bubble">Suggest Banff and vote for it</span><p>The place joins the group’s vote under your name. Your friends may get a notification, just as in the app.</p></li>
+<li class="teal"><span class="bubble">Find us three things to do there</span><p>Once the group has picked a place, it can add things to do and say you’re in.</p></li>
+<li class="mint"><span class="bubble">Put a cooler on the packing list. I’ll bring it</span><p>It’s added for the whole group, with your name next to it.</p></li>
+</ul>
+</section>
+<section class="wrap part" id="can"><h2>You stay in charge</h2>
+<div class="limits"><div><h3>It can</h3>
+<ul class="ticks"><li>See your trips: people, free days, places, votes, things to do and packing lists</li><li>See shared costs and who owes what</li><li>See bookings, without confirmation codes</li><li>Mark your free days and cast your votes</li><li>Suggest places and things to do</li><li>Add to the packing list and say what you’ll bring</li></ul></div>
+<div><h3>It can’t</h3>
+<ul class="ticks no"><li>Change costs, payments or bookings</li><li>Invite or remove people</li><li>Pick the final dates or place</li><li>Delete anything</li></ul></div></div>
+<p>Before anything is connected, you sign in with Apple and see this list. Everything the assistant adds shows up for the group under your name. What it reads, including your friends’ names, free days and costs, goes to the company that runs the assistant, under that company’s privacy policy. You can disconnect it at any time on the <a href="/connections">connected assistants page</a>.</p>
+</section>
+<section class="wrap" id="connect"><div class="plug"><h2>Connect yours</h2>
+<p>You need a Togetherwhere account from the iPhone app, which is coming soon. Once you have one:</p>
+<ol><li>Copy the address of Togetherwhere’s MCP server.<span class="addr"><code id="address">https://www.togetherwhere.com/mcp</code><button id="copy" class="btn" type="button">Copy</button></span></li>
+<li>Add it to your assistant.
+<div class="how"><details><summary>Claude</summary><p>Open Customize, then Connectors. Choose “Add custom connector”, paste the address and choose Add. The free plan allows one custom connector.</p></details>
+<details><summary>ChatGPT</summary><p>On a computer, go to chatgpt.com/plugins. Select the plus button, then “Add custom MCP server”. Give it a name, paste the address and choose “Create as a plugin”.</p></details>
+<details><summary>Gemini</summary><p>On a computer, go to gemini.google.com and open Settings, then Connected Apps. Choose “Add a custom app” and paste the address. This works in the US, for people 18 or older with a personal Google Account.</p></details>
+<details><summary>Muse</summary><p>There’s no setting for it. Send Muse a message such as “Connect to the MCP server at https://www.togetherwhere.com/mcp”, and it takes you through the rest.</p></details>
+<details><summary>Another assistant</summary><p>Look in its settings for connectors, custom apps or MCP servers, and paste the address there.</p></details></div></li>
+<li>Sign in with Apple on our page, check what gets shared and tap Allow.</li></ol>
+<p class="muted">These companies change their menus from time to time, so the names may differ a little.</p></div>
+</section>
+<section class="qs"><div class="wrap"><h2>Good to know</h2>
+<div><details open><summary>What is MCP?</summary>
+<p>The Model Context Protocol, an open standard that lets AI assistants use other apps on your behalf. Togetherwhere’s MCP server is at https://www.togetherwhere.com/mcp.</p>
+</details>
+<details><summary>Does it cost anything?</summary>
+<p>Not from us. Some assistants only let you add connectors on certain plans or in certain countries.</p>
+</details>
+<details><summary>Do my friends need to connect one too?</summary>
+<p>No. They keep using the app. What your assistant adds shows up for them like anything else you do.</p>
+</details>
+<details><summary>Can it see my friends’ details?</summary>
+<p>It sees what you see in your trips: their names, free days, votes and shared costs. It never sees confirmation codes, and it can’t reach trips you aren’t on.</p>
+</details>
+<details><summary>How do I disconnect it?</summary>
+<p>Open the <a href="/connections">connected assistants page</a>, sign in and choose Disconnect. It stops working right away. Removing the connector in the assistant’s own settings is a good idea too.</p>
+</details>
+</div>
+</div>
+</section>
+</main>
+<footer class="wrap foot"><span class="muted">© 2026 Togetherwhere</span><nav aria-label="More"><a href="/join">I have an invite</a><a href="/assistants">AI assistants</a><a href="/help">Help</a><a href="/privacy">Privacy</a></nav><p class="muted legal">iPhone and Apple Maps are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc. Google Play and Gemini are trademarks of Google LLC. Other names belong to their owners.</p>
+</footer>
+</div>
+<script src="/copy.js" defer></script>
+</body>
+</html>
