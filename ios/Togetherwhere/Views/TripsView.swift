@@ -77,7 +77,7 @@ struct TripsView: View {
         .onAppear {
             // "-screen people" and so on, for checking one screen at a time with "-demo"
             switch UserDefaults.standard.string(forKey: "screen") {
-            case nil, "trips", "tripsdrawn", "first", "age", "ageindia", "young": break
+            case nil, "trips", "tripsdrawn", "first", "age", "ageindia", "young", "name": break
             case "create", "ready", "badword": sheet = .create
             case "join": sheet = .join
             case "account", "look": path = [.account]
