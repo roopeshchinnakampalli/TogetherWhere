@@ -6,7 +6,7 @@
   const API = local ? location.origin : 'https://vsojkfwuoukmqpkimkos.supabase.co';
   const KEY = 'sb_publishable_bA9d2wMkQWxA79SZiQD6Kw__b5q8v2m';   // public: it only names the project
   const APPLE_ID = 'com.roopesh.togetherwhere.web';   // the Services ID in the Apple developer account
-  const KNOWN = ['claude.ai', 'claude.com', 'chatgpt.com'];
+  const KNOWN = ['claude.ai', 'claude.com', 'chatgpt.com', 'agent.meta.ai'];
   const TROUBLE = 'Something went wrong. Check your connection and try again.';
   const $ = (id) => document.getElementById(id);
   const request = new URLSearchParams(location.search).get('authorization_id');
