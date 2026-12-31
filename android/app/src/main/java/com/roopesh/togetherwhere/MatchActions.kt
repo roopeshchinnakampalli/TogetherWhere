@@ -10,6 +10,7 @@ import com.roopesh.togetherwhere.data.Trip
 import com.roopesh.togetherwhere.data.Vote
 import com.roopesh.togetherwhere.data.answer
 import com.roopesh.togetherwhere.data.thingsToDo
+import com.roopesh.togetherwhere.ui.copy
 
 // What people can do with the matchmaker and with things to do
 
@@ -22,6 +23,7 @@ suspend fun AppViewModel.myAnswer(trip: Trip): MyAnswer? =
 
 /** Only called once you have agreed to share it with Claude: the server takes a saved answer as that agreement. */
 fun AppViewModel.saveAnswer(trip: Trip, answer: MyAnswer, done: () -> Unit) = work {
+    confirmAdult()
     Api.saveAnswer(trip.id, answer)
     refresh(trip.id)
     done()
@@ -50,7 +52,14 @@ fun AppViewModel.reportSuggestion(id: String) = work {
     notice = "Thanks, we'll look at it"
 }
 
-fun AppViewModel.addActivity(trip: Trip, name: String) = change(trip.id) { Api.addActivity(trip.id, name) }
+/** [refused] runs when the server doesn't allow a word in it */
+fun AppViewModel.addActivity(trip: Trip, name: String, refused: () -> Unit) = change(trip.id) {
+    try {
+        Api.addActivity(trip.id, name)
+    } catch (e: Exception) {
+        if (isBlockedWord(e)) refused() else throw e
+    }
+}
 
 fun AppViewModel.deleteActivity(trip: Trip, thing: Activity) =
     change(trip.id, { t -> t.copy(activities = t.activities.filterNot { it.id == thing.id }) }) { Api.deleteActivity(thing.id) }

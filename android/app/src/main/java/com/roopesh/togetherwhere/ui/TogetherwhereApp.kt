@@ -1,5 +1,7 @@
 package com.roopesh.togetherwhere.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,10 +16,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -37,6 +37,7 @@ import com.roopesh.togetherwhere.Access
 import com.roopesh.togetherwhere.AppViewModel
 import com.roopesh.togetherwhere.data.SearchKind
 import com.roopesh.togetherwhere.data.Trip
+import com.roopesh.togetherwhere.shown
 import kotlinx.coroutines.delay
 
 @Composable
@@ -47,7 +48,7 @@ fun TogetherwhereApp(app: AppViewModel) {
             Access.SignedOut -> Welcome(app)
             Access.SignedIn -> {
                 PhoneAgeCheck(app)
-                if (app.needsAge || app.phoneSaysUnder != null) AgeScreen(app) else Screens(app)
+                if (app.needsAge || app.phoneSaysUnder != null) AgeScreen(app) else if (app.needsName) NameScreen(app) else Screens(app)
             }
         }
         Notice(app)
@@ -64,13 +65,17 @@ private fun Screens(app: AppViewModel) {
     // For checking one screen at a time with the sample trip
     LaunchedEffect(app.demoScreen) {
         when (val screen = app.demoScreen) {
-            null, "trips", "first" -> Unit
+            null, "trips", "first", "name" -> Unit
             "create", "join", "account" -> nav.navigate(screen)
-            "people", "settle", "cost", "suggest", "photos", "addphoto", "bookings", "packing" -> nav.navigate("$screen/demo")
+            "ready", "badword" -> nav.navigate("create")
+            "look" -> nav.navigate("account")
+            "people", "settle", "cost", "photos", "addphoto", "bookings", "packing" -> nav.navigate("$screen/demo")
+            "suggest", "suggestideas", "suggested" -> nav.navigate("suggest/demo")
             "chatlink", "chatpaste", "chatadd" -> nav.navigate("chat/demo/WhatsApp")
             "nophotos" -> nav.navigate("photos/demo")
+            "house" -> nav.navigate("bookings/demo")
             "booking" -> nav.navigate("booking/demo?booking=3")
-            "pay", "upi" -> nav.navigate("settle/demo")
+            "pay", "payask", "paywait", "paydeclined", "rupees" -> nav.navigate("settle/demo")
             "remind" -> nav.navigate("dates/demo")
             "dateset" -> nav.navigate("dates/lake")
             "allset" -> nav.navigate("trip/lake")
@@ -78,7 +83,7 @@ private fun Screens(app: AppViewModel) {
             "square" -> nav.navigate("costs/lake")
             "ideas", "idea" -> nav.navigate("things/lake")
             "dates", "place", "things", "costs" -> nav.navigate("$screen/demo")
-            "vote", "paused" -> nav.navigate("place/demo")
+            "vote", "paused", "pick" -> nav.navigate("place/demo")
             "answer", "consent", "group", "searching", "matches" ->
                 nav.navigate("match/demo/${SearchKind.Places}/${MatchStep.entries.first { it.name.equals(screen, ignoreCase = true) }}")
             else -> nav.navigate("trip/demo")

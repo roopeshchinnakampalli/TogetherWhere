@@ -1,5 +1,7 @@
 package com.roopesh.togetherwhere.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Paint
@@ -7,35 +9,42 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -52,6 +61,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.jan.supabase.auth.providers.Google
 import java.io.File
 import java.util.TimeZone
 import kotlin.coroutines.resume
@@ -62,6 +72,7 @@ import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.tan
 import kotlinx.coroutines.Dispatchers
@@ -89,23 +100,92 @@ data class MapPin(
     val lead: Boolean = false,
     /** Shows the name under the pin */
     val named: Boolean = false,
-)
+    /** What a pin without a picture shows, such as a bed for a stay */
+    val icons: List<ImageVector> = emptyList(),
+) {
+    val isDot: Boolean get() = cover == null && icons.isEmpty()
+}
 
 private val NameTall = 28.dp
 
+/** Where a map shows a place, in pixels from its top left corner */
+private typealias Projector = (Double, Double) -> Offset
+
+/** Set while pictures are taken on a computer, where neither map can draw: the pins then lie on a plain color */
+val LocalPlainMap = staticCompositionLocalOf { false }
+
 /**
- * Our own map of the world. It's drawn from a file inside the app, so it works offline and tells nobody where you look.
+ * A map with pins. With a connection it's Google's, and otherwise our own drawing of the world, which is inside the app.
  * [top] and [bottom] say how much of it is covered by buttons and by a sheet. Pins are kept in between.
+ * With [focus] it goes to one pin and the streets around it.
+ * [zoom] is the closest that our own map starts, and [near] the closest that Google's does, which has streets.
  */
 @Composable
-fun WorldMap(pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, bottom: Dp = 0.dp, zoom: Double = 4.6, tap: ((String) -> Unit)? = null) {
+fun WorldMap(
+    pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, bottom: Dp = 0.dp, zoom: Double = 4.6, near: Double = zoom + 3,
+    line: List<Pair<Double, Double>> = emptyList(), focus: String? = null, tap: ((String) -> Unit)? = null,
+) {
+    val density = LocalDensity.current.density
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val hasStreets = hasStreets()
+    val plain = LocalPlainMap.current
+    // The pins are drawn over the map, not by it: TalkBack can read them, and they look the same on every phone and on both maps
+    Box(modifier.clipToBounds().onSizeChanged { size = it }) {
+        val height = size.height / density - top.value - bottom.value
+        // Room for a whole pin above its place
+        val seen = pins.filter { it.id == focus }.ifEmpty { pins }
+        val look = if (height < 60) null else frame(seen.map { it.lat to it.lon }, size.width / density - 100, height - 128, if (!hasStreets) zoom else if (seen.size == 1 && focus == seen[0].id) max(near, 13.0) else near)
+        key(hasStreets) {
+            var project by remember { mutableStateOf<Projector?>(null) }
+            /** Goes up whenever the map moves, so the pins move along */
+            var moves by remember { mutableIntStateOf(0) }
+            val moved: (Projector) -> Unit = { project = it; moves++ }
+            if (plain) {
+                val middle = Offset(size.width / 2f, (size.height + (top.value + 104 - bottom.value - 24) * density) / 2)
+                Box(Modifier.fillMaxSize().background(palette.water))
+                LaunchedEffect(look, middle) { if (look != null) moved { lat, lon -> middle + look.offset(lat, lon) * density } }
+            } else if (hasStreets) StreetMap(look, top, bottom, line, moved) else DrawnMap(look, top, bottom, moved)
+            project?.let { where ->
+                pins.forEach { pin ->
+                    key(pin.id) {
+                        PinView(
+                            pin,
+                            Modifier.layout { measurable, constraints ->
+                                val picture = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                                layout(picture.width, picture.height) {
+                                    if (moves > 0) {
+                                        val spot = where(pin.lat, pin.lon)
+                                        // The tip of a pin marks the spot, and so does the middle of a dot
+                                        val above = if (pin.isDot) picture.height / 2 else picture.height - (if (pin.named) NameTall.roundToPx() else 0)
+                                        picture.place(spot.x.roundToInt() - picture.width / 2, spot.y.roundToInt() - above)
+                                    }
+                                }
+                            }.then(if (tap == null) Modifier else Modifier.clip(if (pin.named) RoundedCornerShape(20.dp) else CircleShape).clickable { tap(pin.id) }),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The area of a trip behind the top of a page, on Google's map. Nothing on it can be tapped. */
+@Composable
+fun MapStrip(spots: List<MapPin>, modifier: Modifier = Modifier) = Box(modifier.clearAndSetSemantics {}) {
+    // Close enough to know the area by its coast and lakes. Google's name stays above the page.
+    val look = remember(spots) { frame(spots.map { it.lat to it.lon }, 300f, 200f, 6.5) }
+    if (LocalPlainMap.current) Box(Modifier.fillMaxSize().background(palette.water)) else StreetMap(look, 0.dp, 226.dp, emptyList(), still = true)
+}
+
+/**
+ * Our own map of the world. It's drawn from a file inside the app, so it works offline and tells nobody where you look.
+ */
+@Composable
+private fun DrawnMap(look: MapFrame?, top: Dp, bottom: Dp, moved: (Projector) -> Unit) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val colors = palette
-    var size by remember { mutableStateOf(IntSize.Zero) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    /** Goes up whenever the map moves, so the pins move along */
-    var moves by remember { mutableIntStateOf(0) }
     val view = remember {
         MapLibre.getInstance(context)
         val options = MapLibreMapOptions.createFromAttributes(context)
@@ -116,11 +196,12 @@ fun WorldMap(pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, 
             .textureMode(true)   // so it fades and moves together with the rest of the screen
         MapView(context, options).apply { onCreate(null) }
     }
-    FollowLifecycle(view)
+    val told by rememberUpdatedState(moved)
+    FollowLifecycle(view::onStart, view::onResume, view::onPause, view::onStop, view::onDestroy)
 
     LaunchedEffect(view) {
         val ready = suspendCancellableCoroutine { wait -> view.getMapAsync { if (wait.isActive) wait.resume(it) } }
-        ready.addOnCameraMoveListener { moves++ }
+        ready.addOnCameraMoveListener { told(ready.projector()) }
         map = ready
     }
     LaunchedEffect(map, colors) {
@@ -130,50 +211,27 @@ fun WorldMap(pins: List<MapPin>, modifier: Modifier = Modifier, top: Dp = 0.dp, 
         }
         here.setStyle(Style.Builder().fromJson(json).withImage("ridge", ridge(density, colors.tree)))
     }
-    LaunchedEffect(map, pins, top, bottom, size) {
+    LaunchedEffect(map, look, top, bottom) {
         val here = map ?: return@LaunchedEffect
-        val height = size.height / density - top.value - bottom.value
-        if (height < 60) return@LaunchedEffect
-        val look = frame(pins.map { it.lat to it.lon }, size.width / density - 100, height - 128, zoom)   // room for a whole pin above its place
+        if (look == null) return@LaunchedEffect
         here.moveCamera(
             CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder().target(LatLng(look.lat, look.lon)).zoom(look.zoom)
                     .padding(0.0, (top.value + 104.0) * density, 0.0, (bottom.value + 24.0) * density).build(),
             ),
         )
-        moves++
+        told(here.projector())
     }
-    // The pins are drawn over the map, not by it: TalkBack can read them, and they look the same on every phone
-    Box(modifier.clipToBounds().onSizeChanged { size = it }) {
-        AndroidView({ view }, Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = "Map" })
-        map?.let { here ->
-            pins.forEach { pin ->
-                key(pin.id) {
-                    PinView(
-                        pin,
-                        Modifier.layout { measurable, constraints ->
-                            val picture = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                            layout(picture.width, picture.height) {
-                                if (moves > 0) {
-                                    val spot = here.projection.toScreenLocation(LatLng(pin.lat, pin.lon))
-                                    // The tip of a pin marks the spot, and so does the middle of a dot
-                                    val above = if (pin.cover == null) picture.height / 2 else picture.height - (if (pin.named) NameTall.roundToPx() else 0)
-                                    picture.place(spot.x.roundToInt() - picture.width / 2, spot.y.roundToInt() - above)
-                                }
-                            }
-                        }.then(if (tap == null) Modifier else Modifier.clip(if (pin.named) RoundedCornerShape(20.dp) else CircleShape).clickable { tap(pin.id) }),
-                    )
-                }
-            }
-        }
-    }
+    AndroidView({ view }, Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = "Map" })
 }
+
+private fun MapLibreMap.projector(): Projector = { lat, lon -> projection.toScreenLocation(LatLng(lat, lon)).let { Offset(it.x, it.y) } }
 
 @Composable
 private fun PinView(pin: MapPin, modifier: Modifier) {
     val color = if (pin.lead) palette.trail else palette.pin
     val spoken = modifier.semantics(mergeDescendants = true) { contentDescription = pin.name }
-    if (pin.cover == null) {
+    if (pin.isDot) {
         Box(spoken.padding(15.dp).size(18.dp).shadow(3.dp, CircleShape).background(Color.White, CircleShape).border(5.dp, palette.trail, CircleShape))
         return
     }
@@ -189,7 +247,19 @@ private fun PinView(pin: MapPin, modifier: Modifier) {
 
 @Composable
 private fun PinTop(pin: MapPin, color: Color, modifier: Modifier = Modifier) {
-    val cover = pin.cover ?: return
+    if (pin.cover == null) {
+        Box(modifier.height(pin.size + 13.dp)) {
+            Canvas(Modifier.align(Alignment.BottomCenter).size(24.dp, 16.dp)) {
+                drawPath(Path().apply { lineTo(size.width, 0f); lineTo(size.width / 2, size.height); close() }, color)
+            }
+            Row(
+                Modifier.height(pin.size).defaultMinSize(minWidth = pin.size).shadow(5.dp, CircleShape).background(color).padding(horizontal = if (pin.icons.size > 1) 12.dp else 0.dp),
+                Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+            ) { pin.icons.forEach { Icon(it, null, Modifier.size(pin.size * 0.48f), if (palette.isDark && !pin.lead) palette.sheet else Color.White) } }
+        }
+        return
+    }
+    val cover = pin.cover
     Box(modifier.size(pin.size, pin.size + 13.dp)) {
         Canvas(Modifier.align(Alignment.BottomCenter).size(24.dp, 16.dp)) {
             drawPath(Path().apply { lineTo(size.width, 0f); lineTo(size.width / 2, size.height); close() }, color)
@@ -206,13 +276,13 @@ private fun PinTop(pin: MapPin, color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FollowLifecycle(view: MapView) {
+fun FollowLifecycle(onStart: () -> Unit, onResume: () -> Unit, onPause: () -> Unit, onStop: () -> Unit, onDestroy: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, view) {
+    DisposableEffect(lifecycle) {
         var started = false
         var resumed = false
-        fun start(on: Boolean) { if (on != started) { started = on; if (on) view.onStart() else view.onStop() } }
-        fun resume(on: Boolean) { if (on != resumed) { resumed = on; if (on) view.onResume() else view.onPause() } }
+        fun start(on: Boolean) { if (on != started) { started = on; if (on) onStart() else onStop() } }
+        fun resume(on: Boolean) { if (on != resumed) { resumed = on; if (on) onResume() else onPause() } }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> start(true)
@@ -227,12 +297,21 @@ private fun FollowLifecycle(view: MapView) {
             lifecycle.removeObserver(observer)
             resume(false)
             start(false)
-            view.onDestroy()
+            onDestroy()
         }
     }
 }
 
-data class MapFrame(val lat: Double, val lon: Double, val zoom: Double)
+data class MapFrame(val lat: Double, val lon: Double, val zoom: Double) {
+    /** How far a place is from the middle, in dp */
+    fun offset(lat: Double, lon: Double): Offset {
+        val scale = 512 * 2.0.pow(zoom)
+        return Offset(((lon - this.lon) / 360 * scale).toFloat(), ((north(this.lat) - north(lat)) * scale).toFloat())
+    }
+}
+
+/** How far up a latitude lies on the map, where the whole map is 1 wide */
+private fun north(lat: Double) = ln(tan(PI / 4 + lat * PI / 360)) / (2 * PI)
 
 /** Where to look so that every place fits in a space of [width] by [height] dp, no closer than [closest]. */
 fun frame(places: List<Pair<Double, Double>>, width: Float, height: Float, closest: Double): MapFrame {
@@ -240,7 +319,7 @@ fun frame(places: List<Pair<Double, Double>>, width: Float, height: Float, close
     if (places.isEmpty()) return MapFrame(39.0, TimeZone.getDefault().rawOffset / 240_000.0, 3.6)
     // The map is a square of 512 dp at zoom 0, and twice as big at every next zoom
     val xs = places.map { (_, lon) -> lon / 360 }
-    val ys = places.map { (lat, _) -> ln(tan(PI / 4 + lat * PI / 360)) / (2 * PI) }
+    val ys = places.map { (lat, _) -> north(lat) }
     val wide = xs.max() - xs.min()
     val tall = ys.max() - ys.min()
     val zoom = min(closest, min(fit(width, wide), fit(height, tall)))

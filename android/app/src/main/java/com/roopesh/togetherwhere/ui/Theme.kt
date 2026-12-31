@@ -1,6 +1,8 @@
 package com.roopesh.togetherwhere.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -11,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
@@ -23,6 +26,8 @@ data class Palette(
     // Words and surfaces
     val ink: Color,
     val muted: Color,
+    /** The example in an empty field */
+    val hint: Color,
     val sheet: Color,
     val card: Color,
     val panel: Color,
@@ -55,7 +60,7 @@ data class Palette(
 
 val LightPalette = Palette(
     isDark = false,
-    ink = Color(0xFF0D2340), muted = Color(0xFF4B5F7A), sheet = Color.White, card = Color.White,
+    ink = Color(0xFF0D2340), muted = Color(0xFF4B5F7A), hint = Color(0xFF5F6E83), sheet = Color.White, card = Color.White,
     panel = Color(0xFFEFF5FC), field = Color(0xFFEEF3F9), line = Color(0xFFE1E8F1), track = Color(0xFFD3DEEC),
     notYet = Color(0xFFD8E0EA), danger = Color(0xFFB3261E),
     go = Color(0xFF0B57C9), onGo = Color.White, tint = Color(0xFFE1EDFD), onTint = Color(0xFF0B57C9),
@@ -65,16 +70,17 @@ val LightPalette = Palette(
     border = Color.White, tree = Color(0xFFE0BE7F), trunk = Color(0xFFB8925A),
 )
 
+/** Black and grey, the same as on the iPhone */
 val DarkPalette = Palette(
     isDark = true,
-    ink = Color(0xFFEEF5FF), muted = Color(0xFFA9BBD3), sheet = Color(0xFF0F1B2E), card = Color(0xFF24395A),
-    panel = Color(0xFF1A2A44), field = Color(0xFF1A2A44), line = Color(0xFF294060), track = Color(0xFF33496B),
-    notYet = Color(0xFF47597A), danger = Color(0xFFFFB4A9),
-    go = Color(0xFFA9CFFF), onGo = Color(0xFF06264F), tint = Color(0xFF30496F), onTint = Color(0xFFD3E6FF),
-    hot = Color(0xFF5C2A20), onHot = Color(0xFFFFCABD), chosen = Color(0xFF2467C9),
-    trail = Color(0xFFFF7A5C), onTrail = Color(0xFF0D2340), road = Color(0xFF0B1626), pin = Color(0xFFEEF5FF),
-    land = Color(0xFF1B2C46), contour = Color(0xFF263B5A), water = Color(0xFF081527), shallows = Color(0xFF0E2038),
-    border = Color(0xFF34496A), tree = Color(0xFF3F5C86), trunk = Color(0xFF33496B),
+    ink = Color(0xFFF5F5F7), muted = Color(0xFFA6A6AD), hint = Color(0xFF9A9AA1), sheet = Color(0xFF1C1C1E), card = Color(0xFF2C2C2E),
+    panel = Color(0xFF2C2C2E), field = Color(0xFF2C2C2E), line = Color(0xFF38383A), track = Color(0xFF48484A),
+    notYet = Color(0xFF3F3F42), danger = Color(0xFFFF6961),
+    go = Color(0xFF2270EA), onGo = Color.White, tint = Color(0xFF3A3A3C), onTint = Color(0xFF8CC4FF),
+    hot = Color(0xFF4F261C), onHot = Color(0xFFFFB3A1), chosen = Color(0xFF2270EA),
+    trail = Color(0xFFFF6A4A), onTrail = Color(0xFF1C1C1E), road = Color.Black, pin = Color.White,
+    land = Color(0xFF262628), contour = Color(0xFF38383A), water = Color(0xFF0B0B0C), shallows = Color(0xFF161618),
+    border = Color(0xFF3F3F42), tree = Color(0xFF4A4A4D), trunk = Color(0xFF38383A),
 )
 
 private val LocalPalette = staticCompositionLocalOf { LightPalette }

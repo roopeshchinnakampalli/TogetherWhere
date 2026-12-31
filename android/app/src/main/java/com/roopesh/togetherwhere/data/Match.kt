@@ -1,5 +1,8 @@
 package com.roopesh.togetherwhere.data
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.key
+import com.roopesh.togetherwhere.ui.of
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.Instant

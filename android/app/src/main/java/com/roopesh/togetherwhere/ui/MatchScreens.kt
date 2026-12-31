@@ -1,6 +1,7 @@
 package com.roopesh.togetherwhere.ui
 
-import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,27 +15,29 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -42,6 +45,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import androidx.navigation.NavHostController
 import com.roopesh.togetherwhere.AppViewModel
 import com.roopesh.togetherwhere.addIdeas
@@ -57,6 +63,7 @@ import com.roopesh.togetherwhere.data.MOODS
 import com.roopesh.togetherwhere.data.MatchStatus
 import com.roopesh.togetherwhere.data.Member
 import com.roopesh.togetherwhere.data.MyAnswer
+import com.roopesh.togetherwhere.data.Place
 import com.roopesh.togetherwhere.data.PlaceIdea
 import com.roopesh.togetherwhere.data.SearchKind
 import com.roopesh.togetherwhere.data.SearchProgress
@@ -75,6 +82,7 @@ import com.roopesh.togetherwhere.myAnswer
 import com.roopesh.togetherwhere.reportSuggestion
 import com.roopesh.togetherwhere.saveAnswer
 import com.roopesh.togetherwhere.startSearch
+import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -159,17 +167,18 @@ fun MatchScreen(app: AppViewModel, nav: NavHostController, trip: Trip, kind: Sea
     Box(Modifier.fillMaxSize().background(palette.sheet)) {
         when (step) {
             MatchStep.Answer -> AnswerPage(
-                app, trip, agreed, !agreed || loaded, moods, from, avoid,
+                app, trip, agreed, agreed && app.isAdult, !agreed || loaded, moods, from, avoid,
                 { moods = it }, { from = it.take(60) }, { avoid = it.take(200) }, close,
             ) {
-                if (agreed) app.saveAnswer(trip, MyAnswer(moods, from.trim(), avoid.trim())) { step = MatchStep.Group } else step = MatchStep.Consent
+                // Someone who agreed before the matchmaker was only for adults is asked once more
+                if (agreed && app.isAdult) app.saveAnswer(trip, MyAnswer(moods, from.trim(), avoid.trim())) { step = MatchStep.Group } else step = MatchStep.Consent
             }
             MatchStep.Consent -> ConsentPage(
-                app, moods, from.trim(), avoid.trim(), { close(); app.notice = "Nothing was shared" },
+                app, !agreed || loaded, moods, from.trim(), avoid.trim(), { close(); app.notice = "Nothing was shared" },
             ) {
                 app.saveAnswer(trip, MyAnswer(moods, from.trim(), avoid.trim())) { if (kind == SearchKind.Places) step = MatchStep.Group else search() }
             }
-            MatchStep.Group -> GroupPage(app, trip, { step = MatchStep.Answer }, search)
+            MatchStep.Group -> GroupPage(app, trip, { step = MatchStep.Answer }) { if (app.isAdult) search() else step = MatchStep.Consent }
             MatchStep.Searching -> SearchingPage(app, trip, kind, watching) { worked ->
                 if (!worked) app.notice = "That search didn't work, and it didn't count. Try again."
                 if (kind == SearchKind.Places) step = if (worked) MatchStep.Matches else MatchStep.Group else close()
@@ -198,19 +207,19 @@ private fun WithFooter(footer: @Composable ColumnScope.() -> Unit, page: @Compos
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AnswerPage(
-    app: AppViewModel, trip: Trip, agreed: Boolean, ready: Boolean, moods: List<String>, from: String, avoid: String,
+    app: AppViewModel, trip: Trip, agreed: Boolean, allowed: Boolean, ready: Boolean, moods: List<String>, from: String, avoid: String,
     setMoods: (List<String>) -> Unit, setFrom: (String) -> Unit, setAvoid: (String) -> Unit, close: () -> Unit, next: () -> Unit,
 ) {
     var problem by remember { mutableStateOf<String?>(null) }
     var forgetting by remember { mutableStateOf(false) }
     WithFooter({
         problem?.let { Text(it, color = palette.danger, fontWeight = FontWeight.SemiBold) }
-        BigButton(if (agreed) "Save" else "Continue", {
+        BigButton(if (allowed) "Save" else "Continue", {
             problem = if (moods.isEmpty()) "Pick at least one mood." else if (from.isBlank()) "Say where you would leave from." else null
             if (problem == null) next()
         }, busy = app.busy || !ready)
     }) {
-        PanelPage {
+        PanelPage(plain = true) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("What are you up for?", style = Heading)
                 Text("Your friends see your moods. Only you see the rest.", style = Body)
@@ -241,12 +250,28 @@ private fun AnswerPage(
 }
 
 @Composable
-private fun ConsentPage(app: AppViewModel, moods: List<String>, from: String, avoid: String, refuse: () -> Unit, agree: () -> Unit) {
-    WithFooter({
-        BigButton("Agree and share", agree, busy = app.busy)
+private fun ConsentPage(app: AppViewModel, ready: Boolean, moods: List<String>, from: String, avoid: String, refuse: () -> Unit, agree: () -> Unit) {
+    // They say they're 18 or older. Never on by itself.
+    var adult by rememberSaveable { mutableStateOf(false) }
+    val choices: @Composable ColumnScope.() -> Unit = {
+        // Beside the button that waits for it, so that it's in view whenever the button is
+        if (!app.isAdult) Row(
+            Modifier.fillMaxWidth().toggleable(adult, role = Role.Switch) { adult = it }.heightIn(min = 48.dp).padding(horizontal = 6.dp),
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("I'm 18 or older", style = RowTitle)
+                Text("Matching with AI is only for adults.", style = Small.copy(fontSize = 15.sp))
+            }
+            Switch(adult, null)
+        }
+        BigButton("Agree and share", agree, busy = app.busy, enabled = (app.isAdult || adult) && ready)
         BigButton("Don't share", { if (!app.busy) refuse() }, look = Look.Tint)
-    }) {
-        PanelPage {
+    }
+    // With large text they'd fill the screen and hide what is being agreed to, so they come at the end of the page instead
+    val large = LocalDensity.current.fontScale > 1.3f
+    WithFooter({ if (!large) choices() }) {
+        PanelPage(plain = true) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Share with Claude?", style = Heading)
                 Text("Claude is an AI made by Anthropic, a separate company. Togetherwhere sends it your answer when someone on this trip starts a search, so it can suggest places and things to do.", style = Body)
@@ -268,6 +293,7 @@ private fun ConsentPage(app: AppViewModel, moods: List<String>, from: String, av
                 Text("What isn't sent", style = Title)
                 Text("Your name, email, costs and votes. You can delete your answer at any time.", style = Body)
             }
+            if (large) choices()
         }
     }
 }
@@ -288,7 +314,7 @@ private fun GroupPage(app: AppViewModel, trip: Trip, edit: () -> Unit, search: (
         )
         Text(if (status.paused) "Matching is taking a break. Try again tomorrow." else "${searches(status.placesLeft)} left for this trip", style = Small)
     }) {
-        PanelPage {
+        PanelPage(plain = true) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(if (waiting.isNotEmpty()) "${answered.size} of ${trip.people.size} are in" else if (answered.size == 1) "You're in" else "Everyone is in", style = Heading)
                 Text("The more answers, the better the match.", style = Body)
@@ -313,7 +339,7 @@ private fun GroupPage(app: AppViewModel, trip: Trip, edit: () -> Unit, search: (
                         if (friend.isMe) SmallButton("Edit", edit, look = Look.Tint)
                         else if (theirs == null) SmallButton("Remind", {
                             val text = "Tell Togetherwhere what you're in the mood for, so it can find a place for ${trip.name}. Open the trip, then Place."
-                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+                            shareText(context, text)
                         }, Modifier.semantics { contentDescription = "Remind ${friend.name}" }, Look.Tint)
                     }
                 }
@@ -323,7 +349,7 @@ private fun GroupPage(app: AppViewModel, trip: Trip, edit: () -> Unit, search: (
                         Text("3 places to vote on", style = RowTitle)
                         val start = trip.start ?: best
                         Text(
-                            if (start == null) "For ${plural(trip.nights, "night")}, with no dates yet" else "For ${dateRange(start, trip.nights)}" + if (trip.start == null) ", your best dates so far" else "",
+                            if (start == null && trip.nights == 0) "For a day trip, with no date yet" else if (start == null) "For ${plural(trip.nights, "night")}, with no dates yet" else "For ${dateRange(start, trip.nights)}" + if (trip.start == null) ", your best dates so far" else "",
                             style = Small,
                         )
                     }
@@ -372,12 +398,12 @@ private fun MatchesPage(app: AppViewModel, trip: Trip, me: Member, again: () -> 
     val ideas = trip.newestIdeas
     val status = matchStatus(app, trip)
     val pins = remember(ideas) {
-        ideas.mapNotNull { if (it.lat == null || it.lon == null) null else MapPin(it.id, it.name, it.lat, it.lon, Cover.of(it.cover), null, 58.dp, it.placeId != null) }
+        ideas.mapNotNull { if (it.lat == null || it.lon == null) null else MapPin(it.id, it.name, it.lat, it.lon, Cover.of(it.cover), null, 58.dp, it.placeId != null, named = true) }
     }
     WithFooter({
         if (ideas.all { it.placeId == null }) BigButton("Add all ${ideas.size} to the vote", { app.addIdeas(trip, ideas) }) else BigButton("Go to the vote", close)
     }) {
-        MapPage(pins, zoom = 5.0, head = {
+        MapPage(pins, zoom = 5.0, near = 7.0, head = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("${plural(ideas.size, "place")} for you all", style = Heading)
                 Text(if (trip.answered.size == trip.people.size) "Picked from everyone's answers." else "From ${trip.answered.size} of ${trip.people.size} answers.", style = Body)
@@ -394,6 +420,8 @@ private fun MatchesPage(app: AppViewModel, trip: Trip, me: Member, again: () -> 
 private fun IdeaCard(app: AppViewModel, trip: Trip, me: Member, idea: PlaceIdea) {
     val friends = trip.friends(app.userId)
     val place = trip.places.firstOrNull { it.id == idea.placeId }
+    var removing by remember { mutableStateOf(false) }
+    if (removing && place != null) Confirm("Take ${place.name} out of the vote?", place.removeNote, "Take it out", { removing = false }) { app.deletePlace(trip, place) }
     Panel {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -421,7 +449,7 @@ private fun IdeaCard(app: AppViewModel, trip: Trip, me: Member, idea: PlaceIdea)
                     SmallButton("Add to vote", { app.addIdeas(trip, listOf(idea)) }, Modifier.semantics { contentDescription = "Add ${idea.name} to the vote" })
                 } else {
                     val mine = me.role == "organizer" || place.suggestedBy == me.id
-                    SmallButton("In the vote", { if (mine) app.deletePlace(trip, place) }, Modifier.semantics { if (mine) contentDescription = "Take ${idea.name} out of the vote" }, Look.Hot)
+                    SmallButton("In the vote", { if (mine) removing = true }, Modifier.semantics { if (mine) contentDescription = "Take ${idea.name} out of the vote" }, Look.Hot)
                 }
                 TextButton({ app.reportSuggestion(idea.id) }, Modifier.semantics { contentDescription = "Report the ${idea.name} suggestion" }) {
                     Text("Report", color = palette.muted, fontWeight = FontWeight.SemiBold)

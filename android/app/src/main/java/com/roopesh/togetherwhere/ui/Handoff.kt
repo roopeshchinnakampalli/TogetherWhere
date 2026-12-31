@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.CalendarContract
 import android.util.Log
 import android.view.textclassifier.TextClassifier
+import androidx.compose.ui.draw.clip
 import androidx.core.net.toUri
 import com.roopesh.togetherwhere.data.Trip
 import java.time.ZoneOffset

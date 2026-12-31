@@ -23,21 +23,6 @@ class ToolsTest {
     }
 
     @Test
-    fun `payment names and links`() {
-        assertEquals("maya-r", PayNames.clean(" @maya-r "))
-        assertEquals("mayar", PayNames.clean("https://paypal.me/mayar?x=1"))
-        assertNull(PayNames.clean(" @ "))
-        val maya = PayNames("maya-r", "mayar", "98765@okaxis")
-        assertNull(maya.problem)
-        assertNotNull(PayNames(venmo = "maya r").problem)
-        assertNotNull(PayNames(upi = "maya").problem)
-        assertEquals("https://venmo.com/maya-r?txn=pay&amount=18.05&note=Beach%20%26%20sun", maya.venmoLink(1805, "Beach & sun"))
-        assertEquals("https://paypal.me/mayar/18.05USD", maya.paypalLink(1805))
-        assertFalse(PayNames("maya-r").worksFor("INR"))
-        assertTrue(maya.worksFor("INR"))
-    }
-
-    @Test
     fun `bookings say when they are`() {
         val (stay, van) = Demo.trip.bookings
         assertEquals("Apr 15 to 18", stay.whenText(Locale.US))
@@ -62,7 +47,6 @@ class ToolsTest {
             "bookings":[{"id":"b","kind":"flight","name":"Flight","trip_id":"t","added_by":"a","everyone":false,"end_day":null,"start_day":"2030-04-10","start_time":"08:05:00","confirmation":"","created_at":"3"}],
             "packing":[{"id":"g","name":"Cooler","trip_id":"t","added_by":"a","brought_by":null,"created_at":"3"}]}""",
         )
-        assertEquals("ana@okaxis", trip.people[0].pay?.upi)
         assertEquals(BookingKind.Flight, trip.bookings[0].kind)
         assertFalse(trip.bookings[0].everyone)
         assertNull(trip.packing[0].broughtBy)

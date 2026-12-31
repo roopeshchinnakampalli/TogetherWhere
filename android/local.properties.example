@@ -1,4 +1,6 @@
 # Copy to local.properties and fill in. local.properties is never committed.
 SUPABASE_URL=https://YOUR-PROJECT.supabase.co
 SUPABASE_KEY=YOUR-PUBLISHABLE-KEY
+# Google Maps. Without it the app shows its own drawn map.
+GOOGLE_MAPS_KEY=
 GOOGLE_WEB_CLIENT_ID=YOUR-WEB-CLIENT-ID.apps.googleusercontent.com

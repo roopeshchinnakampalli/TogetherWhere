@@ -1,22 +1,29 @@
 package com.roopesh.togetherwhere
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import android.app.Application
 import android.content.Context
 import android.util.Log
-import androidx.compose.runtime.getValue
+import androidx.compose.foundation.background
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.core.content.edit
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.roopesh.togetherwhere.data.Api
 import com.roopesh.togetherwhere.data.AuthService
 import com.roopesh.togetherwhere.data.Backend
 import com.roopesh.togetherwhere.data.Demo
-import com.roopesh.togetherwhere.data.Home
+import com.roopesh.togetherwhere.data.Face
 import com.roopesh.togetherwhere.data.FreeDay
 import com.roopesh.togetherwhere.data.FriendlyException
+import com.roopesh.togetherwhere.data.Home
+import com.roopesh.togetherwhere.data.LastTime
+import com.roopesh.togetherwhere.data.LastTimeFile
 import com.roopesh.togetherwhere.data.Member
-import com.roopesh.togetherwhere.data.PayNames
+import com.roopesh.togetherwhere.data.Money
+import com.roopesh.togetherwhere.data.Payment
 import com.roopesh.togetherwhere.data.Place
 import com.roopesh.togetherwhere.data.Settlement
 import com.roopesh.togetherwhere.data.Spot
@@ -24,18 +31,33 @@ import com.roopesh.togetherwhere.data.Trip
 import com.roopesh.togetherwhere.data.TripPreview
 import com.roopesh.togetherwhere.data.TripSums
 import com.roopesh.togetherwhere.data.Vote
+import com.roopesh.togetherwhere.data.answer
+import com.roopesh.togetherwhere.data.answered
+import com.roopesh.togetherwhere.data.money
+import com.roopesh.togetherwhere.data.time
+import com.roopesh.togetherwhere.ui.Loading
+import com.roopesh.togetherwhere.ui.WordNote
+import com.roopesh.togetherwhere.ui.copy
+import com.roopesh.togetherwhere.ui.friends
+import com.roopesh.togetherwhere.ui.of
+import com.roopesh.togetherwhere.ui.spots
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.exceptions.HttpRequestException
-import io.github.jan.supabase.exceptions.RestException
 import java.io.IOException
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class Access { Loading, SignedOut, SignedIn }
 
-class AppViewModel : ViewModel() {
+class AppViewModel(application: Application) : AndroidViewModel(application) {
     var access by mutableStateOf(Access.Loading)
         private set
     var userId by mutableStateOf<String?>(null)
@@ -43,8 +65,8 @@ class AppViewModel : ViewModel() {
     var name by mutableStateOf("")
         private set
 
-    /** How friends pay you */
-    var pay by mutableStateOf(PayNames())
+    /** The picture and color you picked for yourself */
+    var face by mutableStateOf(Face())
         private set
 
     /** Null until the first load. */
@@ -56,6 +78,9 @@ class AppViewModel : ViewModel() {
 
     /** A short message at the top of the screen. */
     var notice by mutableStateOf<String?>(null)
+
+    /** Something typed on the page that is open has a word we don't allow. The page says so under the box, with a WordNote. */
+    var wordRefused by mutableStateOf(false)
     var loadFailed by mutableStateOf(false)
         private set
     var busy by mutableStateOf(false)
@@ -68,18 +93,39 @@ class AppViewModel : ViewModel() {
     var needsAge by mutableStateOf(false)
         private set
 
+    /** Nobody shared a name, so the server calls them "Traveler" until they're asked once what friends should call them */
+    var needsName by mutableStateOf(false)
+        private set
+
+    /** Whether they said they're 18 or older, which the matchmaker needs */
+    var isAdult by mutableStateOf(false)
+        private set
+
+    /** The phone says they're under 18, so nothing from the matchmaker is offered */
+    val phoneSaysMinor: Boolean get() = range?.let { (from, to) -> Home.India.tooYoung(from, to) } != null
+
     /** The age limit, when the phone says that someone is under it */
     var phoneSaysUnder by mutableStateOf<Int?>(null)
         private set
-    private var home: Home? = null
+    private var home by mutableStateOf<Home?>(null)
+    val usualMoney: Money get() = Money.usual(home)
 
     // The range isn't kept, only used while the app is open
-    private var range: Pair<Int?, Int?>? = null
+    private var range by mutableStateOf<Pair<Int?, Int?>?>(null)
 
     // A reload that started before a change was made would undo it on screen, so it's dropped.
     private var changes = 0
     private var saving = 0
     private var isDemo = false
+
+    // True once the server has said who you are, since the app was opened. Until then it can be from last time.
+    private var knowsMe = false
+    private var knowsHome = false
+
+    /** The first load is on its way, so nothing else has to ask for the same */
+    private var opening = false
+    private val lastTime = LastTimeFile(application.noBackupFilesDir)
+    private val asked = application.getSharedPreferences("asked", Context.MODE_PRIVATE)
 
     init {
         if (!Backend.isConfigured) {
@@ -93,12 +139,13 @@ class AppViewModel : ViewModel() {
                             val id = Backend.userId
                             if (id != userId) clear()
                             userId = id
+                            if (id != null && trips == null && !opening) open(id)
                             access = Access.SignedIn
-                            if (trips == null) refresh()
                         }
                         is SessionStatus.NotAuthenticated -> {
                             clear()
                             access = Access.SignedOut
+                            lastTime.forget()
                         }
                         // Offline with a saved sign-in: stay in, and let the next request try again.
                         is SessionStatus.RefreshFailure -> if (access == Access.Loading) access = Access.SignedIn
@@ -122,13 +169,33 @@ class AppViewModel : ViewModel() {
         sums[Demo.lake.id] = Demo.square
         demoScreen = screen
         needsAge = screen in setOf("age", "ageindia", "young")
+        needsName = screen == "name"
         access = Access.SignedIn
+    }
+
+    /** The time now. The sample trips can set their own. */
+    fun now(): LocalDateTime = demoScreen?.let(Demo::nowFor) ?: LocalDateTime.now()
+
+    /** What was there last time shows at once, and what's new takes its place a moment later */
+    private suspend fun open(id: String) {
+        opening = true
+        viewModelScope.launch {
+            load()
+            if (id == userId) opening = false
+        }
+        val (last, lastTrips) = lastTime.read(id) ?: return
+        if (id != userId || trips != null) return
+        name = last.name
+        face = last.face
+        blocked = last.blocked
+        home = last.home
+        trips = lastTrips
     }
 
     private fun clear() {
         userId = null
         name = ""
-        pay = PayNames()
+        face = Face()
         trips = null
         sums.clear()
         blocked = emptySet()
@@ -137,6 +204,12 @@ class AppViewModel : ViewModel() {
         home = null
         range = null
         phoneSaysUnder = null
+        needsName = false
+        isAdult = false
+        knowsMe = false
+        knowsHome = false
+        opening = false
+        answer = null
     }
 
     fun trip(id: String): Trip? = trips?.firstOrNull { it.id == id }
@@ -152,9 +225,18 @@ class AppViewModel : ViewModel() {
         work {
             Api.confirmAge(home)
             this.home = home
+            knowsHome = true
             needsAge = false
+            if (home == Home.India) isAdult = true
             checkRange()
         }
+    }
+
+    /** Their answer to the matchmaker goes with it, so that one tap does both */
+    internal suspend fun confirmAdult() {
+        if (isAdult) return
+        Api.confirmAdult()
+        isAdult = true
     }
 
     fun phoneSaid(from: Int?, to: Int?) {
@@ -171,47 +253,75 @@ class AppViewModel : ViewModel() {
     // Loading
 
     suspend fun refresh(openTrip: String? = null) {
+        if (openTrip == null && opening) return
+        load(openTrip)
+    }
+
+    /** Everything is asked for together, so that opening the app waits for the slowest answer and not for all of them in a row */
+    private suspend fun load(openTrip: String? = null) {
+        val id = userId ?: return
         if (isDemo) return
         val before = changes
         try {
-            val loaded = Api.trips()
-            val worked = openTrip?.takeIf { id -> loaded.any { it.id == id } }?.let { Api.sums(it) }
-            if (name.isEmpty()) {
-                val me = userId?.let { Api.profile(it) }
-                blocked = Api.blocked()
-                if (me != null) {
-                    pay = me.pay
-                    name = me.displayName
+            coroutineScope {
+                val all = async { Api.trips() }
+                val me = if (knowsMe) null else async { Api.profile(id) }
+                val blocks = if (knowsMe) null else async { Api.blocked() }
+                // On its own, so that a problem with it never hides the trips
+                val checks = if (knowsHome || needsAge) null else async { ageChecks(id) }
+                val answer = all.await()
+                val loaded = withContext(Dispatchers.Default) { Backend.json.decodeFromString<List<Trip>>(answer) }
+                val worked = openTrip?.takeIf { trip -> loaded.any { it.id == trip } }?.let { Api.sums(it) }
+                val profile = me?.await()
+                val nobody = blocks?.await()
+                val ages = checks?.await()
+                if (id != userId) return@coroutineScope
+                if (profile != null && nobody != null) {
+                    name = profile.displayName
+                    face = profile.face
+                    blocked = nobody
+                    knowsMe = true
+                    needsName = profile.displayName == NO_NAME && !asked.getBoolean(id, false)
                 }
+                if (ages != null) {
+                    home = ages.firstOrNull()?.home
+                    isAdult = ages.firstOrNull()?.adultAt != null
+                    needsAge = ages.isEmpty()
+                    knowsHome = true
+                    checkRange()
+                }
+                if (before == changes && saving == 0) {
+                    trips = loaded
+                    if (openTrip != null && worked != null) sums[openTrip] = worked
+                    this@AppViewModel.answer = answer
+                    keep()
+                }
+                loadFailed = false
             }
-            if (home == null && !needsAge) checkAge()
-            if (before == changes && saving == 0) {
-                trips = loaded
-                if (openTrip != null && worked != null) sums[openTrip] = worked
-            }
-            loadFailed = false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w("Togetherwhere", "Refresh failed", e)
-            loadFailed = true
+            if (id == userId) loadFailed = true
         }
     }
 
-    /** On its own, so that a problem with it never hides the trips */
-    private suspend fun checkAge() {
-        val id = userId ?: return
+    private suspend fun ageChecks(id: String): List<Api.AgeCheck>? =
         try {
-            val answers = Api.homes(id)
-            if (id != userId) return
-            home = answers.firstOrNull()
-            needsAge = answers.isEmpty()
-            checkRange()
+            Api.ageChecks(id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w("Togetherwhere", "Couldn't check the age answer", e)
+            null
         }
+
+    /** The trips as the server sent them */
+    private var answer: String? = null
+
+    /** For the next time the app opens. Not before the age question is answered, because the trips would show first then. */
+    private suspend fun keep() {
+        if (knowsMe && !needsAge) lastTime.keep(LastTime(userId ?: return, name, face, blocked, home ?: return, answer ?: return))
     }
 
     fun retry() {
@@ -226,13 +336,13 @@ class AppViewModel : ViewModel() {
         done(id)
     }
 
-    fun editTrip(trip: Trip, name: String, cover: String, nights: Int, currency: String, done: () -> Unit) = work {
-        Api.editTrip(trip.id, name, cover, nights, currency)
+    fun editTrip(trip: Trip, name: String, cover: String, nights: Int, done: () -> Unit) = work {
+        Api.editTrip(trip.id, name, cover, nights)
         refresh(trip.id)
         done()
     }
 
-    fun preview(code: String, done: (TripPreview?) -> Unit) = work { done(Api.preview(code)) }
+    suspend fun preview(code: String): TripPreview? = Api.preview(code)
 
     fun join(code: String, done: (String) -> Unit) = work {
         val id = Api.join(code).id
@@ -272,7 +382,14 @@ class AppViewModel : ViewModel() {
     suspend fun searchSpots(query: String): List<Spot> =
         if (isDemo) Demo.spots.filter { it.name.startsWith(query, ignoreCase = true) } else Api.searchSpots(query)
 
-    fun addPlace(trip: Trip, name: String, spot: Spot? = null) = change(trip.id) { Api.addPlace(trip.id, name, spot?.id) }
+    fun addPlace(trip: Trip, spot: Spot) = change(trip.id) { Api.addPlace(trip.id, spot.name, spot.id) }
+
+    /** A name that isn't on our list. The server checks its words, so this waits for the answer. */
+    fun addPlace(trip: Trip, typed: String, done: () -> Unit) = work {
+        Api.addPlace(trip.id, typed, null)
+        refresh(trip.id)
+        done()
+    }
 
     fun deletePlace(trip: Trip, place: Place) =
         change(trip.id, { t -> t.copy(places = t.places - place, placeId = t.placeId.takeIf { it != place.id }) }) { Api.deletePlace(place.id) }
@@ -286,7 +403,7 @@ class AppViewModel : ViewModel() {
     }
 
     fun setPlace(trip: Trip, place: Place?) =
-        change(trip.id, { it.copy(placeId = place?.id) }) { Api.setPlace(trip.id, place?.id) }
+        change(trip.id, { it.picking(place) }) { Api.setPlace(trip.id, place?.id, place?.cover) }
 
     // Costs
 
@@ -298,25 +415,58 @@ class AppViewModel : ViewModel() {
     }
 
     fun deleteCost(trip: Trip, costId: String) = change(trip.id) { Api.deleteCost(costId) }
-    /** What's owed goes from the list at once, so a second tap can't record it twice */
-    fun markPaid(trip: Trip, payment: Settlement, me: Member) {
+
+    /** Waits for the other person when you paid, and counts at once when you're the one who got the money */
+    fun markPaid(trip: Trip, payment: Settlement, me: Member, cash: Boolean = false) {
+        // What's owed goes from the list at once, so a second tap can't record it twice
         val now = sums[trip.id] ?: return
         if (payment !in now.settlements) return
         if (!isDemo) sums[trip.id] = now.copy(settlements = now.settlements - payment)
-        change(trip.id) { Api.addPayment(trip.id, payment, me.id) }
+        change(trip.id) { Api.addPayment(trip.id, payment, me.id, cash) }
     }
 
-    fun undoPayment(trip: Trip, paymentId: String) = change(trip.id) { Api.deletePayment(paymentId) }
+    /** The person who was owed says whether the money arrived */
+    fun answerPayment(trip: Trip, payment: Payment, arrived: Boolean) {
+        val now = "${Instant.now()}"
+        val answered = payment.copy(confirmedAt = now.takeIf { arrived }, declinedAt = now.takeIf { !arrived })
+        change(trip.id, { t -> t.copy(payments = t.payments.map { if (it.id == payment.id) answered else it }) }) { Api.answerPayment(payment.id, arrived) }
+    }
+
+    fun undoPayment(trip: Trip, payment: Payment) =
+        change(trip.id, { t -> t.copy(payments = t.payments.filterNot { it.id == payment.id }) }) { Api.deletePayment(payment.id) }
 
     // People
 
-    fun saveAccount(newName: String, newPay: PayNames) = work {
-        val id = userId ?: return@work
-        Api.saveProfile(id, newName, newPay)
-        name = newName
-        pay = newPay
-        refresh()
-        notice = "Saved"
+    /** Their answer to "What should friends call you?", asked once */
+    fun chooseName(newName: String) {
+        if (isDemo) {
+            name = newName
+            needsName = false
+        }
+        work {
+            val id = userId ?: return@work
+            Api.rename(id, newName)
+            asked.edit { putBoolean(id, true) }
+            name = newName
+            needsName = false
+            keep()
+        }
+    }
+
+    fun saveAccount(newName: String, newFace: Face) {
+        // Sample data has no server, so it only shows the change
+        if (isDemo) {
+            name = newName
+            face = newFace
+        }
+        work {
+            val id = userId ?: return@work
+            Api.saveProfile(id, newName, newFace)
+            name = newName
+            face = newFace
+            refresh()
+            notice = "Saved"
+        }
     }
 
     fun removeMember(trip: Trip, member: Member) = change(trip.id) {
@@ -328,12 +478,14 @@ class AppViewModel : ViewModel() {
         val id = member.userId ?: return@work
         Api.block(id)
         blocked = blocked + id
+        keep()
         notice = "${member.name} is blocked"
     }
 
     fun unblock(blockedId: String) = work {
         Api.unblock(blockedId)
         blocked = blocked - blockedId
+        keep()
     }
 
     fun report(trip: Trip, member: Member, reason: String) = work {
@@ -354,7 +506,8 @@ class AppViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.w("Togetherwhere", "Request failed", e)
-                notice = explain(e)
+                // A word we don't allow is said under the box it was typed in, and anything else at the top
+                if (isBlockedWord(e)) wordRefused = true else notice = explain(e)
             } finally {
                 busy = false
             }
@@ -382,10 +535,13 @@ class AppViewModel : ViewModel() {
         }
     }
 
+    fun isBlockedWord(e: Exception): Boolean = "blocked_word" in e.message.orEmpty()
+
     fun explain(e: Exception): String {
         val text = e.message.orEmpty()
         return when {
             e is FriendlyException -> text
+            isBlockedWord(e) -> BLOCKED_WORD
             "invalid_code" in text -> "That code doesn't match a trip. Check it with your friend."
             "trip_full" in text -> "That trip is full. Trips hold up to 50 people."
             "too_many_places" in text -> "This trip already has 50 places. Remove one first."
@@ -396,14 +552,22 @@ class AppViewModel : ViewModel() {
             "too_many_today" in text -> "That's a lot of searches for one day. Try again tomorrow."
             "no_place" in text -> "Pick a place first."
             "too_many_activities" in text -> "This trip already has 100 things to do. Remove one first."
-            "already_settled" in text -> "That's already settled. The list is up to date now."
+            "already_settled" in text -> "That's already marked paid, or the costs just changed."
+            "not_your_payment" in text -> "Only the person who was paid can confirm it."
+            "already_answered" in text -> "That payment was already answered."
+            "adults_only" in text -> "Matching is only for people 18 or older."
             "too_many_items" in text -> "This list is full at 100. Remove something first."
             "has_costs" in text -> "This trip already has costs, so its currency can't change."
             "not_in_trip" in text -> "Someone in that split just left the trip. Check who's in and try again."
             "not_a_member" in text || "not_allowed" in text -> "You can't do that on this trip anymore."
             e is HttpRequestException || e is IOException -> "You're offline. Check your connection and try again."
-            e is RestException -> "That didn't save. Try again."
-            else -> "Something went wrong. Try again."
+            else -> "That didn't work. Try again."
         }
+    }
+
+    companion object {
+        /** What the server calls someone whose name wasn't shared */
+        private const val NO_NAME = "Traveler"
+        const val BLOCKED_WORD = "That has a word we don't allow. Try different words."
     }
 }

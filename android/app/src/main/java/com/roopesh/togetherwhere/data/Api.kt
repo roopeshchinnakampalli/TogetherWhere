@@ -1,5 +1,24 @@
 package com.roopesh.togetherwhere.data
 
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import com.roopesh.togetherwhere.addActivity
+import com.roopesh.togetherwhere.addPacking
+import com.roopesh.togetherwhere.addPhotos
+import com.roopesh.togetherwhere.deleteActivity
+import com.roopesh.togetherwhere.deleteAnswer
+import com.roopesh.togetherwhere.deleteBooking
+import com.roopesh.togetherwhere.deletePacking
+import com.roopesh.togetherwhere.deletePhotos
+import com.roopesh.togetherwhere.myAnswer
+import com.roopesh.togetherwhere.reportSuggestion
+import com.roopesh.togetherwhere.saveAnswer
+import com.roopesh.togetherwhere.saveBooking
+import com.roopesh.togetherwhere.setBringing
+import com.roopesh.togetherwhere.setChatLink
+import com.roopesh.togetherwhere.startSearch
+import com.roopesh.togetherwhere.ui.of
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.postgrest
@@ -8,8 +27,10 @@ import io.github.jan.supabase.postgrest.query.Order
 import io.ktor.client.call.body
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -26,14 +47,14 @@ object Api {
 
     // "places" needs its link named, because a trip also points at the place that was picked.
     private val TRIP = Columns.raw(
-        "*,members:trip_members(*,free_days(day),pay:profiles!trip_members_user_id_fkey(venmo,paypal,upi)),places!places_trip_id_fkey(*,votes:place_votes(member_id))," +
+        "*,members:trip_members(*,free_days(day),face:profiles!trip_members_user_id_fkey(avatar,avatar_color)),places!places_trip_id_fkey(*,votes:place_votes(member_id))," +
             "costs(*,shares:cost_shares(member_id,share_cents)),payments(*)," +
             "answers:match_answers(member_id,moods),searches:match_searches(id,kind,place_id,status,created_at),ideas:place_ideas(*)," +
             "activities(*,votes:activity_votes(member_id)),photos:photo_links(*),bookings(*),packing:packing_items(*)",
     )
 
-    suspend fun trips(): List<Trip> =
-        db.from("trips").select(TRIP) { order("created_at", Order.ASCENDING) }.decodeList()
+    /** The trips in the server's own words, which are kept for the next time the app opens */
+    suspend fun trips(): String = db.from("trips").select(TRIP) { order("created_at", Order.ASCENDING) }.data
 
     suspend fun sums(tripId: String): TripSums = coroutineScope {
         val trip = buildJsonObject { put("p_trip", tripId) }
@@ -54,18 +75,20 @@ object Api {
             put("p_currency", currency)
         }).decodeAs()
 
-    suspend fun editTrip(tripId: String, name: String, cover: String, nights: Int, currency: String) = updateTrip(tripId, buildJsonObject {
+    suspend fun editTrip(tripId: String, name: String, cover: String, nights: Int) = updateTrip(tripId, buildJsonObject {
         put("name", name)
         put("cover", cover)
         put("nights", nights)
-        put("currency", currency)
     })
 
     suspend fun setStart(tripId: String, day: String?) =
         updateTrip(tripId, JsonObject(mapOf("start_date" to (day?.let(::JsonPrimitive) ?: JsonNull))))
 
-    suspend fun setPlace(tripId: String, placeId: String?) =
-        updateTrip(tripId, JsonObject(mapOf("place_id" to (placeId?.let(::JsonPrimitive) ?: JsonNull))))
+    /** The trip takes the picture of the place that is picked */
+    suspend fun setPlace(tripId: String, placeId: String?, cover: String?) = updateTrip(tripId, buildJsonObject {
+        put("place_id", placeId)
+        if (cover != null) put("cover", cover)
+    })
 
     private suspend fun updateTrip(tripId: String, values: JsonObject) {
         db.from("trips").update(values) { filter { eq("id", tripId) } }
@@ -155,6 +178,7 @@ object Api {
 
     suspend fun reportSuggestion(id: String) {
         db.rpc("report_suggestion", buildJsonObject { put("p_id", id) })
+        alertUs()
     }
 
     suspend fun addActivity(tripId: String, name: String) {
@@ -199,6 +223,7 @@ object Api {
             put("start_time", booking.startTime)
             put("end_day", booking.endDay)
             put("confirmation", booking.confirmation)
+            booking.address?.let { put("address", it) }
             put("everyone", booking.everyone)
         }
         if (booking.id.isEmpty()) db.from("bookings").insert(values) else db.from("bookings").update(values) { filter { eq("id", booking.id) } }
@@ -230,13 +255,18 @@ object Api {
 
     suspend fun deleteCost(costId: String) = delete("costs", costId)
 
-    suspend fun addPayment(tripId: String, payment: Settlement, recordedBy: String) {
+    suspend fun answerPayment(paymentId: String, arrived: Boolean) {
+        db.rpc("answer_payment", buildJsonObject { put("p_payment", paymentId); put("p_arrived", arrived) })
+    }
+
+    suspend fun addPayment(tripId: String, payment: Settlement, recordedBy: String, cash: Boolean) {
         db.from("payments").insert(buildJsonObject {
             put("trip_id", tripId)
             put("from_member", payment.from)
             put("to_member", payment.to)
             put("amount_cents", payment.amountCents)
             put("recorded_by", recordedBy)
+            if (cash) put("cash", true)
         })
     }
 
@@ -245,19 +275,29 @@ object Api {
     // People
 
     suspend fun profile(userId: String): Profile =
-        db.from("profiles").select { filter { eq("id", userId) } }.decodeSingle()
+        db.from("profiles").select(Columns.raw("id,display_name,avatar,avatar_color")) { filter { eq("id", userId) } }.decodeSingle()
 
-    suspend fun saveProfile(userId: String, name: String, pay: PayNames) {
-        val values = buildJsonObject { put("display_name", name); put("venmo", pay.venmo); put("paypal", pay.paypal); put("upi", pay.upi) }
+    suspend fun rename(userId: String, name: String) {
+        db.from("profiles").update(buildJsonObject { put("display_name", name) }) { filter { eq("id", userId) } }
+    }
+
+    suspend fun saveProfile(userId: String, name: String, face: Face) {
+        val values = buildJsonObject { put("display_name", name); put("avatar", face.picture); put("avatar_color", face.color) }
         db.from("profiles").update(values) { filter { eq("id", userId) } }
     }
 
     @Serializable
-    private data class AgeCheck(val country: String)
+    data class AgeCheck(val country: String, @SerialName("adult_at") val adultAt: String? = null) {
+        val home: Home get() = Home.entries.firstOrNull { it.code == country } ?: Home.Other
+    }
 
-    /** Where someone said they live when they confirmed their age, or an empty list if they haven't */
-    suspend fun homes(userId: String): List<Home> =
-        db.from("age_checks").select(Columns.raw("country")) { filter { eq("user_id", userId) } }.decodeList<AgeCheck>().mapNotNull { check -> Home.entries.firstOrNull { it.code == check.country } }
+    /** Where someone said they live when they confirmed their age and whether they said they're 18, or an empty list if they haven't */
+    suspend fun ageChecks(userId: String): List<AgeCheck> =
+        db.from("age_checks").select(Columns.raw("country, adult_at")) { filter { eq("user_id", userId) } }.decodeList()
+
+    suspend fun confirmAdult() {
+        db.rpc("confirm_adult")
+    }
 
     suspend fun confirmAge(home: Home) {
         db.rpc("confirm_age", buildJsonObject { put("p_country", home.code) })
@@ -280,6 +320,18 @@ object Api {
             put("trip_id", tripId)
             put("reason", reason)
         })
+        alertUs()
+    }
+
+    /** Emails us about new reports. The report itself is already saved, so a failure here is not the person's problem. */
+    private suspend fun alertUs() {
+        try {
+            Backend.client.functions.invoke("report-alert")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Togetherwhere", "No email about the report", e)
+        }
     }
 
     suspend fun deleteAccount() {

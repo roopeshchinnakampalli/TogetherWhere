@@ -1,5 +1,7 @@
 package com.roopesh.togetherwhere.data
 
+import androidx.compose.runtime.key
+import com.roopesh.togetherwhere.ui.Picture
 import java.net.URI
 import java.time.LocalDate
 import java.time.LocalTime
@@ -9,8 +11,9 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.put
 
-// The trip's tools: the group's chat link, photo albums, bookings, who brings what, and how friends pay each other
+// The trip's tools: the group's chat link, photo albums, bookings and who brings what, and the pictures people pick for themselves
 
 /** Something a friend added. It's hidden from people who blocked them. */
 interface Added { val addedBy: String }
@@ -44,6 +47,8 @@ data class Booking(
     @SerialName("start_time") val startTime: String? = null,
     @SerialName("end_day") val endDay: String? = null,
     val confirmation: String = "",
+    /** Where it is, as typed: a street address, or an airport */
+    val address: String? = null,
     /** False when only the person who added it can see it */
     val everyone: Boolean,
 ) : Added {
@@ -71,37 +76,50 @@ data class PackingItem(
 // Money
 
 /** The app is for the US and India */
-enum class Money(val code: String, val label: String) {
-    Dollars("USD", "$ US dollars"), Rupees("INR", "₹ Indian rupees");
+enum class Money(val code: String) {
+    Dollars("USD"), Rupees("INR");
 
     companion object {
-        val usual: Money get() = if (Locale.getDefault().country == "IN") Rupees else Dollars
+        /** What a new trip splits its costs in: by where the person said they live, or by the phone's region if that's somewhere else or not known yet */
+        fun usual(home: Home?, region: String = Locale.getDefault().country): Money = when (home) {
+            Home.India -> Rupees
+            Home.US -> Dollars
+            else -> if (region == "IN") Rupees else Dollars
+        }
     }
 }
 
-/** How friends pay someone: Venmo and PayPal for dollars, UPI for rupees */
+// People
+
+/** The little picture and the color someone picked for themselves. Kept as words, so that both apps draw the same thing. */
 @Serializable
-data class PayNames(val venmo: String? = null, val paypal: String? = null, val upi: String? = null) {
-    fun worksFor(currency: String): Boolean = if (currency == Money.Rupees.code) upi != null else venmo != null || paypal != null
+data class Face(@SerialName("avatar") val picture: String? = null, @SerialName("avatar_color") val color: String? = null) {
+    class Picture(val id: String, val emoji: String, val name: String)
+    class Shade(val id: String, val argb: Long, val name: String)
 
-    /** What to fix, or null when every name could be right. The same rules as the database's. */
-    val problem: String? get() = when {
-        venmo != null && !Regex("[A-Za-z0-9_-]{1,30}").matches(venmo) -> "Check your Venmo username. It has only letters, numbers, - and _."
-        paypal != null && !Regex("[A-Za-z0-9]{1,20}").matches(paypal) -> "Check your PayPal.Me name. It has only letters and numbers."
-        upi != null && !Regex("[A-Za-z0-9._-]{2,80}@[A-Za-z0-9.-]{2,40}").matches(upi) -> "Check your UPI ID. It looks like name@bank."
-        else -> null
-    }
-
-    fun venmoLink(cents: Long, note: String): String? =
-        venmo?.let { "https://venmo.com/$it?txn=pay&amount=${amount(cents)}&note=${java.net.URLEncoder.encode(note, "UTF-8").replace("+", "%20")}" }
-
-    fun paypalLink(cents: Long): String? = paypal?.let { "https://paypal.me/$it/${amount(cents)}USD" }
+    /** Null for a word that a newer app might have saved */
+    val emoji: String? get() = pictures.firstOrNull { it.id == picture }?.emoji
+    val argb: Long? get() = colors.firstOrNull { it.id == color }?.argb
 
     companion object {
-        private fun amount(cents: Long) = "${cents / 100}.${"${cents % 100}".padStart(2, '0')}"
-
-        /** "@maya-r" and "https://venmo.com/u/maya-r" are both "maya-r". Null when nothing is left. */
-        fun clean(text: String): String? = text.trim().substringBefore('?').trimEnd('/').substringAfterLast('/').trimStart('@').ifEmpty { null }
+        /** The same as on the iPhone. The database only checks that these are short words, so more can be added in both. */
+        val pictures = listOf(
+            Picture("fox", "🦊", "Fox"), Picture("panda", "🐼", "Panda"), Picture("owl", "🦉", "Owl"), Picture("turtle", "🐢", "Turtle"),
+            Picture("butterfly", "🦋", "Butterfly"), Picture("octopus", "🐙", "Octopus"), Picture("cactus", "🌵", "Cactus"), Picture("melon", "🍉", "Watermelon"),
+            Picture("mountain", "🏔️", "Mountain"), Picture("surfer", "🏄", "Surfer"), Picture("backpack", "🎒", "Backpack"), Picture("compass", "🧭", "Compass"),
+            Picture("lion", "🦁", "Lion"), Picture("tiger", "🐯", "Tiger"), Picture("monkey", "🐵", "Monkey"), Picture("koala", "🐨", "Koala"),
+            Picture("penguin", "🐧", "Penguin"), Picture("frog", "🐸", "Frog"), Picture("unicorn", "🦄", "Unicorn"), Picture("dinosaur", "🦖", "Dinosaur"),
+            Picture("whale", "🐳", "Whale"), Picture("shark", "🦈", "Shark"), Picture("parrot", "🦜", "Parrot"), Picture("flamingo", "🦩", "Flamingo"),
+            Picture("sloth", "🦥", "Sloth"), Picture("llama", "🦙", "Llama"), Picture("bee", "🐝", "Bee"), Picture("alien", "👽", "Alien"),
+            Picture("robot", "🤖", "Robot"), Picture("ghost", "👻", "Ghost"), Picture("astronaut", "🧑‍🚀", "Astronaut"), Picture("ninja", "🥷", "Ninja"),
+            Picture("wizard", "🧙", "Wizard"), Picture("mermaid", "🧜", "Merperson"), Picture("superhero", "🦸", "Superhero"), Picture("pirate", "🏴‍☠️", "Pirate flag"),
+            Picture("rocket", "🚀", "Rocket"), Picture("camper", "🚐", "Camper van"), Picture("palm", "🌴", "Palm tree"), Picture("pizza", "🍕", "Pizza"),
+            Picture("avocado", "🥑", "Avocado"), Picture("donut", "🍩", "Donut"),
+        )
+        val colors = listOf(
+            Shade("sun", 0xFFF9BC15, "Yellow"), Shade("coral", 0xFFFF7F6B, "Coral"), Shade("mint", 0xFF7FD6B5, "Mint"),
+            Shade("sky", 0xFF72B9F5, "Sky blue"), Shade("lilac", 0xFFB798EA, "Lilac"), Shade("rose", 0xFFF08FB8, "Pink"),
+        )
     }
 }
 

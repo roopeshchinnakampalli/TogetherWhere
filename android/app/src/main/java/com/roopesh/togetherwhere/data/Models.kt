@@ -1,5 +1,8 @@
 package com.roopesh.togetherwhere.data
 
+import androidx.compose.foundation.layout.size
+import com.roopesh.togetherwhere.ui.copy
+import com.roopesh.togetherwhere.ui.of
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
@@ -10,6 +13,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.add
 
 @Serializable
 data class Trip(
@@ -52,17 +56,29 @@ data class Trip(
     /** More than one person paid or shares a cost. A cost that's all yours has nothing to settle. */
     val costsShared: Boolean get() = costs.flatMap { cost -> cost.shares.map { it.memberId } + cost.paidBy }.distinct().size > 1
     /** People split costs, and nobody owes anybody */
-    val costsSet: Boolean get() {
+    val costsSet: Boolean get() = costsShared && net.values.all { it == 0L }
+
+    /** What each person is owed, or owes when it's below zero. Only confirmed payments count. */
+    val net: Map<String, Long> get() {
         val net = mutableMapOf<String, Long>()
         fun add(who: String, cents: Long) { net[who] = (net[who] ?: 0) + cents }
         costs.forEach { cost ->
             add(cost.paidBy, cost.amountCents)
             cost.shares.forEach { add(it.memberId, -it.cents) }
         }
-        payments.forEach { add(it.from, it.amountCents); add(it.to, -it.amountCents) }
-        return costsShared && net.values.all { it == 0L }
+        payments.filter { it.state == PaymentState.Confirmed }.forEach { add(it.from, it.amountCents); add(it.to, -it.amountCents) }
+        return net
     }
     val setCount: Int get() = listOf(peopleSet, datesSet, placeSet, todoSet, costsSet).count { it }
+
+    /** "3 nights", or "Day trip" when nobody stays over */
+    val length: String get() = if (nights == 0) "Day trip" else plural(nights, "night")
+
+    /** Picking a place gives the trip that place's picture, so a beach trip shows a beach. The cover can still be changed afterwards. */
+    fun picking(place: Place?): Trip = copy(placeId = place?.id, cover = place?.cover ?: cover)
+
+    /** Who can say that a payment arrived: the person it's for, or the organizer once that person has left */
+    fun mayConfirm(me: Member, to: String): Boolean = me.id == to || me.role == "organizer" && member(to)?.leftAt != null
 
     fun me(userId: String?): Member? = people.firstOrNull { it.userId == userId }
     fun member(id: String): Member? = everyone.firstOrNull { it.id == id }
@@ -79,8 +95,8 @@ data class Member(
     @SerialName("joined_at") val joinedAt: String = "",
     @SerialName("left_at") val leftAt: String? = null,
     @SerialName("free_days") val freeDays: List<FreeDay> = emptyList(),
-    /** Empty for deleted accounts. People who left can still be owed money, so theirs stay. */
-    val pay: PayNames? = null,
+    /** Empty for deleted accounts, and until someone picks one */
+    val face: Face? = null,
 ) {
     fun isFree(day: LocalDate): Boolean = freeDays.any { it.day == day.toString() }
 }
@@ -134,7 +150,16 @@ data class Payment(
     @SerialName("amount_cents") val amountCents: Long,
     @SerialName("recorded_by") val recordedBy: String,
     @SerialName("created_at") val createdAt: String = "",
-)
+    @SerialName("confirmed_at") val confirmedAt: String? = null,
+    @SerialName("declined_at") val declinedAt: String? = null,
+    /** Handed over in person */
+    val cash: Boolean = false,
+) {
+    /** Only a confirmed payment changes what people owe. The person who was owed confirms it. */
+    val state: PaymentState get() = if (confirmedAt != null) PaymentState.Confirmed else if (declinedAt != null) PaymentState.Declined else PaymentState.Waiting
+}
+
+enum class PaymentState { Waiting, Confirmed, Declined }
 
 @Serializable
 data class Balance(@SerialName("member_id") val memberId: String, val name: String, @SerialName("net_cents") val cents: Long)
@@ -167,11 +192,10 @@ data class TripPreview(
 data class Profile(
     val id: String,
     @SerialName("display_name") val displayName: String,
-    val venmo: String? = null,
-    val paypal: String? = null,
-    val upi: String? = null,
+    val avatar: String? = null,
+    @SerialName("avatar_color") val avatarColor: String? = null,
 ) {
-    val pay: PayNames get() = PayNames(venmo, paypal, upi)
+    val face: Face get() = Face(avatar, avatarColor)
 }
 
 @Serializable
@@ -224,7 +248,8 @@ fun evenShares(cents: Long, count: Int): List<Long> =
 fun dateRange(start: LocalDate, nights: Int, locale: Locale = Locale.getDefault()): String {
     val end = start.plusDays(nights.toLong())
     val day = DateTimeFormatter.ofPattern("MMM d", locale)
-    return if (start.month == end.month) "${start.format(day)} to ${end.dayOfMonth}" else "${start.format(day)} to ${end.format(day)}"
+    // A day trip is one day
+    return if (nights <= 0) start.format(day) else if (start.month == end.month) "${start.format(day)} to ${end.dayOfMonth}" else "${start.format(day)} to ${end.format(day)}"
 }
 
 /**

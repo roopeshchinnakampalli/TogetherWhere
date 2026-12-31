@@ -1,5 +1,7 @@
 package com.roopesh.togetherwhere.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
@@ -15,6 +17,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,8 +26,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +39,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,17 +65,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -99,10 +106,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.roopesh.togetherwhere.AppViewModel
 import com.roopesh.togetherwhere.R
+import com.roopesh.togetherwhere.data.Face
 import com.roopesh.togetherwhere.data.Member
 import com.roopesh.togetherwhere.data.Trip
 import com.roopesh.togetherwhere.data.initials
+import com.roopesh.togetherwhere.shown
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -123,7 +133,14 @@ val Small: TextStyle @Composable get() = TextStyle(fontSize = 14.sp, lineHeight 
 // People
 
 /** How one person looks on one trip: their name, their letters and their color. */
-data class Friend(val id: String, val name: String, val letters: String, val color: Color, val isMe: Boolean)
+data class Friend(
+    val id: String, val name: String, val letters: String, val color: Color, val isMe: Boolean,
+    /** The picture they picked, shown in place of their letters */
+    val picture: String? = null,
+)
+
+/** You, outside any trip: on the Trips page and on Your account */
+fun meAs(name: String, face: Face) = Friend("me", name, initials(listOf(name)).first(), face.argb?.let { Color(it) } ?: Sunny, true, face.emoji)
 
 fun Trip.friends(userId: String?): Map<String, Friend> {
     val all = everyone.sortedWith(compareBy({ it.joinedAt }, { it.id }))
@@ -132,9 +149,17 @@ fun Trip.friends(userId: String?): Map<String, Friend> {
     var next = 0
     return all.mapIndexed { i, member ->
         val me = member.userId == userId
-        val color = if (me) Sunny else FriendColors[next++ % FriendColors.size]
-        member.id to Friend(member.id, names[i], letters[i], color, me)
+        val turn = if (me) Sunny else FriendColors[next++ % FriendColors.size]
+        // A color someone picked goes first. Without one, you are yellow and friends take turns.
+        member.id to Friend(member.id, names[i], letters[i], member.face?.argb?.let { Color(it) } ?: turn, me, member.face?.emoji)
     }.toMap()
+}
+
+/** The first name where there's little room, unless two people share it */
+fun Map<String, Friend>.shortName(id: String): String {
+    val name = of(id).name
+    val first = name.substringBefore(' ')
+    return if (first.isEmpty() || values.any { it.id != id && it.name.substringBefore(' ') == first }) name else first
 }
 
 fun Map<String, Friend>.of(member: Member?): Friend = of(member?.id)
@@ -151,7 +176,10 @@ fun Avatar(friend: Friend, size: Dp, modifier: Modifier = Modifier, ring: Color?
             .clearAndSetSemantics { contentDescription = friend.name },
         contentAlignment = Alignment.Center,
     ) {
-        Text(friend.letters, fontSize = (size.value * if (friend.letters.length > 2) 0.3f else 0.38f).sp, fontWeight = FontWeight.Bold, color = if (faded) palette.ink else OnFriend, maxLines = 1)
+        // The circle has its size, however large the phone's text is
+        val dp = with(LocalDensity.current) { 1.dp.toSp() }
+        if (friend.picture != null) Text(friend.picture, Modifier.alpha(if (faded) 0.45f else 1f), fontSize = dp * (size.value * 0.52f), lineHeight = dp * size.value, maxLines = 1)
+        else Text(friend.letters, fontSize = dp * (size.value * if (friend.letters.length > 2) 0.3f else 0.38f), fontWeight = FontWeight.Bold, color = if (faded) palette.ink else OnFriend, maxLines = 1)
     }
 }
 
@@ -255,10 +283,10 @@ fun RowScope.Gap() = Spacer(Modifier.weight(1f))
 
 /** One line to type in. [label] is read out by TalkBack. */
 @Composable
-fun Field(value: String, onChange: (String) -> Unit, label: String, hint: String, words: KeyboardCapitalization = KeyboardCapitalization.Sentences, end: (@Composable () -> Unit)? = null) {
+fun Field(value: String, onChange: (String) -> Unit, label: String, hint: String, words: KeyboardCapitalization = KeyboardCapitalization.Sentences, focus: FocusRequester? = null, start: (@Composable () -> Unit)? = null, end: (@Composable () -> Unit)? = null) {
     BasicTextField(
         value, onChange,
-        Modifier.fillMaxWidth().semantics { contentDescription = label },
+        Modifier.fillMaxWidth().then(if (focus == null) Modifier else Modifier.focusRequester(focus)).semantics { contentDescription = label },
         singleLine = true,
         textStyle = RowTitle.copy(fontWeight = FontWeight.Medium),
         cursorBrush = SolidColor(palette.go),
@@ -268,14 +296,26 @@ fun Field(value: String, onChange: (String) -> Unit, label: String, hint: String
                 Modifier.clip(RoundedCornerShape(18.dp)).background(palette.field).heightIn(min = 54.dp).padding(start = 18.dp, end = if (end == null) 18.dp else 4.dp),
                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
             ) {
+                start?.invoke()
                 Box(Modifier.weight(1f), Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(hint, style = RowTitle, fontWeight = FontWeight.Medium, color = palette.muted)
+                    if (value.isEmpty()) Text(hint, style = RowTitle, fontWeight = FontWeight.Medium, color = palette.hint)
                     field()
                 }
                 end?.invoke()
             }
         },
     )
+}
+
+/** Under a box, when what was typed in it has a word we don't allow */
+@Composable
+fun WordNote() = GroupNote(AppViewModel.BLOCKED_WORD, palette.danger)
+
+/** Takes that note away as soon as the text changes, and when the page closes */
+@Composable
+fun ClearsWordNote(app: AppViewModel, vararg typed: String) = DisposableEffect(typed.toList()) {
+    app.wordRefused = false
+    onDispose { app.wordRefused = false }
 }
 
 // Pages
@@ -286,26 +326,25 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = palette.panel, contentColor = palette.ink, content = content)
 }
 
-/** A row in a tinted card, such as on Your account */
-@Composable
-fun PanelRow(text: String, onClick: () -> Unit, color: Color = palette.ink) {
-    Surface(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = palette.panel) {
-        Text(text, Modifier.padding(horizontal = 18.dp, vertical = 16.dp), style = RowTitle, fontWeight = FontWeight.Medium, color = color)
-    }
-}
-
 val SheetShape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
 
-/** A sheet over a strip of map, or over a picture. Most screens are one of these. */
+/**
+ * A sheet over a strip of map, or over a picture. A [plain] one has neither. With [spots] the strip shows where the trip may go, or goes.
+ */
 @Composable
-fun PanelPage(cover: Cover? = null, content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(palette.sheet)) {
-        if (cover == null) Image(painterResource(R.drawable.map_strip), null, Modifier.fillMaxWidth().height(300.dp), Alignment.TopCenter, ContentScale.Crop)
+fun PanelPage(cover: Cover? = null, plain: Boolean = false, spots: List<MapPin>? = null, content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(palette.sheet)) {
+        val above = if (plain) 48.dp else if (cover == null) 72.dp else 200.dp
+        // A short page still covers the strip down to the bottom of the screen
+        val least = maxHeight - above - WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        if (plain) Unit
+        else if (cover == null && !spots.isNullOrEmpty() && hasStreets()) MapStrip(spots, Modifier.fillMaxWidth().height(300.dp))
+        else if (cover == null) Image(painterResource(R.drawable.map_strip), null, Modifier.fillMaxWidth().height(300.dp), Alignment.TopCenter, ContentScale.Crop)
         else Crossfade(cover, label = "cover") { Picture(it, Modifier.fillMaxWidth().height(330.dp)) }
         Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).statusBarsPadding()) {
-            Spacer(Modifier.height(if (cover == null) 72.dp else 200.dp))
+            Spacer(Modifier.height(above))
             Column(
-                Modifier.fillMaxWidth().clip(SheetShape).background(palette.sheet).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 28.dp),
+                Modifier.fillMaxWidth().heightIn(min = least).clip(SheetShape).background(palette.sheet).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 content = content,
             )
@@ -322,14 +361,16 @@ enum class CardHeight { Low, Half, Full }
  */
 @Composable
 fun MapPage(
-    pins: List<MapPin>, zoom: Double = 4.6, tap: ((String) -> Unit)? = null, unfolds: Boolean = false, start: CardHeight = CardHeight.Half,
-    head: @Composable (CardHeight) -> Unit, content: @Composable ColumnScope.(CardHeight) -> Unit,
+    pins: List<MapPin>, zoom: Double = 4.6, near: Double = zoom + 3, tap: ((String) -> Unit)? = null, unfolds: Boolean = false, start: CardHeight = CardHeight.Half,
+    focus: String? = null, foot: (@Composable () -> Unit)? = null, head: @Composable (CardHeight) -> Unit, content: @Composable ColumnScope.(CardHeight) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+    // The card stands on the foot, which stays at the bottom of the screen
+    BoxWithConstraints(Modifier.weight(1f).then(if (foot == null) Modifier else Modifier.consumeWindowInsets(WindowInsets.navigationBars))) {
         val density = LocalDensity.current
         val room = constraints.maxHeight.toFloat()
         val above = WindowInsets.statusBars.getTop(density) + with(density) { 72.dp.toPx() }
-        val below = WindowInsets.navigationBars.getBottom(density).toFloat()
+        val below = if (foot != null) 0f else WindowInsets.navigationBars.getBottom(density).toFloat()
         var headTall by remember { mutableFloatStateOf(with(density) { 100.dp.toPx() }) }
         var folded by remember { mutableFloatStateOf(with(density) { 260.dp.toPx() }) }
         var height by rememberSaveable { mutableStateOf(start) }
@@ -394,7 +435,7 @@ fun MapPage(
         }
 
         // The map stays where the person left it when the card moves
-        WorldMap(pins, Modifier.fillMaxSize(), top = 100.dp, bottom = with(density) { half.toDp() }, zoom = zoom, tap = tap)
+        WorldMap(pins, Modifier.fillMaxSize(), top = 100.dp, bottom = with(density) { half.toDp() }, zoom = zoom, near = near, focus = focus, tap = tap)
         Surface(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(density) { tall.toDp() }),
             shape = SheetShape, color = palette.sheet, contentColor = palette.ink, shadowElevation = 16.dp,
@@ -424,15 +465,20 @@ fun MapPage(
             }
         }
     }
+    if (foot != null) Column(Modifier.fillMaxWidth().background(palette.sheet)) {
+        HorizontalDivider(color = palette.line)
+        Box(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) { foot() }
+    }
+    }
 }
 
 @Composable
-fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, deletes: Boolean = true, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { TextButton({ onDismiss(); onConfirm() }) { Text(action, color = palette.danger) } },
+        confirmButton = { TextButton({ onDismiss(); onConfirm() }) { Text(action, color = if (deletes) palette.danger else palette.onTint) } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )
 }
@@ -531,7 +577,7 @@ fun BarPage(
 @Composable
 fun BarAction(text: String, ready: Boolean, busy: Boolean, onClick: () -> Unit) {
     if (busy) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(22.dp), strokeWidth = 2.5.dp)
-    else TextButton(onClick, enabled = ready) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+    else TextButton(onClick, enabled = ready, colors = ButtonDefaults.textButtonColors(contentColor = palette.onTint)) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 /** What a page shows before anything is on it */

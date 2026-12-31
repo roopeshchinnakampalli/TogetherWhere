@@ -1,6 +1,7 @@
 package com.roopesh.togetherwhere.ui
 
-import androidx.compose.foundation.Image
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,10 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,32 +27,32 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -64,18 +65,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.roopesh.togetherwhere.AppViewModel
-import com.roopesh.togetherwhere.R
 import com.roopesh.togetherwhere.data.Cost
 import com.roopesh.togetherwhere.data.Member
-import com.roopesh.togetherwhere.data.Money
-import com.roopesh.togetherwhere.data.PayNames
-import com.roopesh.togetherwhere.data.Settlement
+import com.roopesh.togetherwhere.data.PaymentState
 import com.roopesh.togetherwhere.data.Trip
 import com.roopesh.togetherwhere.data.TripSums
 import com.roopesh.togetherwhere.data.absolute
 import com.roopesh.togetherwhere.data.evenShares
 import com.roopesh.togetherwhere.data.money
 import com.roopesh.togetherwhere.data.parseCents
+import kotlin.math.min
 
 @Composable
 fun CostsView(app: AppViewModel, nav: NavHostController, trip: Trip, sums: TripSums, me: Member) {
@@ -83,13 +82,23 @@ fun CostsView(app: AppViewModel, nav: NavHostController, trip: Trip, sums: TripS
     val mine = sums.balances.firstOrNull { it.memberId == me.id }?.cents ?: 0
     var opened by remember { mutableStateOf<Cost?>(null) }
     var deleting by remember { mutableStateOf<Cost?>(null) }
-    PanelPage {
+    PanelPage(spots = spots(app, trip)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 Text(balanceWords(trip, mine), style = Body)
                 Text(money(mine.absolute(), trip.currency), style = Heading.copy(fontSize = 46.sp, lineHeight = 54.sp, letterSpacing = (-1.6).sp), maxLines = 1)
             }
             if (trip.costs.isNotEmpty() || trip.payments.isNotEmpty()) SmallButton("Settle up", { nav.navigate("settle/${trip.id}") }, Modifier.padding(bottom = 6.dp))
+        }
+        val waiting = trip.payments.filter { it.state == PaymentState.Waiting }
+        if (waiting.any { trip.mayConfirm(me, it.to) }) Row(
+            Modifier.fillMaxWidth().clickable { nav.navigate("settle/${trip.id}") }.heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.HelpOutline, null, tint = palette.onTint)
+            Text("A friend says you've been paid. Did it arrive?", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = palette.onTint)
+        } else if (waiting.any { it.from == me.id }) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Schedule, null, tint = palette.muted)
+            Text("Your payment is waiting to be confirmed", style = Body)
         }
         if (trip.costs.isEmpty()) {
             Text("Add the first thing someone paid for. Everyone's share is worked out for you.", style = Body)
@@ -179,8 +188,9 @@ fun AddCostScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
     val cents = parseCents(amount)
     val shares = split.map { it.id }.zip(evenShares(cents ?: 0, split.size)).toMap()
     if (app.demoScreen == "cost") LaunchedEffect(Unit) { amount = "84.00"; what = "Groceries" }
+    ClearsWordNote(app, what)
     Box(Modifier.fillMaxSize()) {
-        PanelPage {
+        PanelPage(plain = true) {
             Text("Add a cost", style = Heading)
             Column {
                 Text("Amount in ${trip.currency}", style = RowTitle)
@@ -199,6 +209,7 @@ fun AddCostScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("What was it for?", style = RowTitle)
                 Field(what, { what = it.take(60); problem = null }, "What was it for?", "Groceries")
+                if (app.wordRefused) WordNote()
             }
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Who paid?", style = RowTitle)
@@ -254,55 +265,103 @@ private fun Picker(people: List<Friend>, on: (Friend) -> Boolean, note: (Friend)
     }
 }
 
+/** What people owe each other. A payment counts once the person who was owed confirms it. */
 @Composable
 fun SettleScreen(app: AppViewModel, nav: NavHostController, trip: Trip) {
+    val context = LocalContext.current
     val me = trip.me(app.userId) ?: return
     val friends = trip.friends(app.userId)
-    val settlements = (app.sums[trip.id] ?: TripSums()).settlements
-    val (mine, others) = settlements.partition { it.from == me.id }
-    val rupees = trip.currency == Money.Rupees.code
+    val owed = (app.sums[trip.id] ?: TripSums()).settlements
+    val mine = owed.filter { it.from == me.id }
+    val toMe = owed.filter { it.from != me.id && trip.mayConfirm(me, it.to) }
+    val others = owed - mine.toSet() - toMe.toSet()
+    val newest = trip.payments.sortedByDescending { it.createdAt }
+    val waiting = newest.filter { it.state == PaymentState.Waiting }
+    val (asking, waitingForOthers) = waiting.partition { trip.mayConfirm(me, it.to) }
+    val done = newest.filter { it.state == PaymentState.Confirmed }
     BarPage("Settle up", { nav.popBackStack() }) {
-        if (settlements.isEmpty() && trip.payments.isEmpty()) EmptyPage(Icons.Rounded.CheckCircle, "All settled up", "Nobody owes anybody anything.")
+        if (owed.isEmpty() && waiting.isEmpty() && done.isEmpty()) EmptyPage(Icons.Rounded.CheckCircle, "All settled up", "Nobody owes anybody anything.")
+        asking.forEach { payment ->
+            val from = friends.of(payment.from)
+            val to = friends.of(payment.to)
+            Asked(from, to, (if (to.isMe) "${from.name} says you've been paid" else "${from.name} says they paid ${to.name}") + if (payment.cash) " in cash" else "", money(payment.amountCents, trip.currency)) {
+                BigButton(if (to.isMe) "I got it" else "${to.name} got it", { app.answerPayment(trip, payment, true) })
+                Link(if (to.isMe) "I haven't received it" else "It didn't arrive") { app.answerPayment(trip, payment, false) }
+            }
+            if (!payment.cash) GroupNote("Check that the money arrived first.")
+        }
         mine.forEach { payment ->
-            Yours(app, trip, payment, friends, me)
-            val pay = trip.member(payment.to)?.pay
-            GroupNote(
-                when {
-                    pay?.worksFor(trip.currency) != true -> "Pay however you like, then mark it paid. Togetherwhere never moves money."
-                    rupees -> "Paste the UPI ID in Google Pay, PhonePe or any other UPI app, and check the name before you pay."
-                    else -> "${if (pay.venmo != null) "Venmo" else "PayPal"} opens with the amount filled in. You check it and send it there."
-                },
-            )
+            val to = friends.of(payment.to)
+            // The app never moves money: you pay your own way and say so here
+            Asked(friends.of(payment.from), to, "You pay ${to.name}", money(payment.amountCents, trip.currency)) {
+                if (trip.payments.any { it.state == PaymentState.Declined && it.from == payment.from && it.to == payment.to }) Row(
+                    Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(16.dp)).background(if (palette.isDark) palette.track else palette.sheet).padding(12.dp), Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(20.dp))
+                    Text("${to.name} hasn't received your payment yet. Check that it went through, then mark it paid again.", style = Small.copy(fontSize = 15.sp), color = palette.ink)
+                }
+                BigButton("I've paid", { app.markPaid(trip, payment, me) })
+                Link("Paid in cash") { app.markPaid(trip, payment, me, cash = true) }
+            }
+            GroupNote("Pay however you like, then say so here. ${to.name} confirms it before your balance changes.")
+        }
+        if (waitingForOthers.isNotEmpty()) {
+            GroupTitle("Waiting to be confirmed")
+            RowGroup(waitingForOthers) { payment ->
+                val to = friends.of(payment.to)
+                val amount = money(payment.amountCents, trip.currency)
+                val cash = if (payment.cash) " in cash" else ""
+                if (payment.from != me.id) PayRow(friends.of(payment.from), to, amount, "${friends.of(payment.from).name} paid ${to.name}$cash")
+                else Column {
+                    PayRow(friends.of(payment.from), to, amount, if (payment.cash) "Cash, waiting for ${to.name} to confirm" else "Waiting for ${to.name} to confirm")
+                    HorizontalDivider(Modifier.padding(start = 16.dp), color = palette.line)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.SpaceBetween) {
+                        RowButton("Take it back") { app.undoPayment(trip, payment) }
+                        RowButton("Remind ${to.name}") { shareText(context, "${to.name}, I paid you $amount$cash for \"${trip.name}\". Can you confirm it in Togetherwhere, under Settle up?") }
+                    }
+                }
+            }
+            if (waitingForOthers.any { it.from == me.id }) GroupNote("Your balance changes once it's confirmed.")
+        }
+        if (toMe.isNotEmpty()) {
+            GroupTitle("Owed to you")
+            RowGroup(toMe, 102.dp) { payment ->
+                val from = friends.of(payment.from)
+                val to = friends.of(payment.to)
+                val amount = money(payment.amountCents, trip.currency)
+                PayRow(from, to, amount, "${from.name} pays ${if (to.isMe) "you" else to.name}") {
+                    var how by remember { mutableStateOf(false) }
+                    Box {
+                        RowButton("Mark received", "Mark $amount from ${from.name} as received") { how = true }
+                        DropdownMenu(how, { how = false }) {
+                            DropdownMenuItem({ Text("In cash") }, { how = false; app.markPaid(trip, payment, me, cash = true) }, leadingIcon = { Icon(Icons.Rounded.Payments, null) })
+                            DropdownMenuItem({ Text("Another way") }, { how = false; app.markPaid(trip, payment, me) }, leadingIcon = { Icon(Icons.Rounded.Check, null) })
+                        }
+                    }
+                }
+            }
         }
         if (others.isNotEmpty()) {
-            GroupTitle(if (mine.isEmpty()) "To settle" else "Still to settle")
+            GroupTitle("Between your friends")
             RowGroup(others, 102.dp) { payment ->
                 val from = friends.of(payment.from)
                 val to = friends.of(payment.to)
-                GroupRow(
-                    money(payment.amountCents, trip.currency), notes = listOf("${from.name} pays ${if (to.isMe) "you" else to.name}"), start = { TwoFaces(from, to) },
-                    end = {
-                        if (to.isMe || me.role == "organizer") TextButton({ app.markPaid(trip, payment, me) }, Modifier.semantics { contentDescription = "Mark ${from.name} to ${to.name} as paid" }) {
-                            Text("Mark paid", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    },
-                )
+                PayRow(from, to, money(payment.amountCents, trip.currency), "${from.name} pays ${to.name}")
             }
         }
-        if (others.any { it.to == me.id } && !app.pay.worksFor(trip.currency)) RowGroup(listOf(Unit)) {
-            GroupRow(
-                if (rupees) "Add your UPI ID" else "Add your Venmo or PayPal", notes = listOf("So friends can pay you"),
-                end = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = palette.muted) },
-            ) { nav.navigate("account") }
+        if (owed.isEmpty() && waiting.isEmpty() && done.isNotEmpty()) Panel {
+            Column(Modifier.padding(vertical = 24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+                Icon(Icons.Rounded.CheckCircle, null, Modifier.size(46.dp), palette.onTint)
+                Text("You're all settled up", style = Title.copy(fontSize = 22.sp), textAlign = TextAlign.Center)
+            }
         }
-        if (trip.payments.isNotEmpty()) {
+        if (done.isNotEmpty()) {
             GroupTitle("Paid")
-            RowGroup(trip.payments.sortedByDescending { it.createdAt }) { payment ->
-                val canUndo = me.role == "organizer" || me.id in listOf(payment.from, payment.to, payment.recordedBy)
-                GroupRow(
-                    money(payment.amountCents, trip.currency), notes = listOf("${friends.of(payment.from).name} to ${friends.of(payment.to).name.let { if (it == "You") "you" else it }}"),
-                    end = { if (canUndo) TextButton({ app.undoPayment(trip, payment.id) }) { Text("Undo") } },
-                )
+            RowGroup(done, 102.dp) { payment ->
+                val to = friends.of(payment.to)
+                PayRow(friends.of(payment.from), to, money(payment.amountCents, trip.currency), "${friends.of(payment.from).name} paid ${if (to.isMe) "you" else to.name}${if (payment.cash) " in cash" else ""}") {
+                    if (trip.mayConfirm(me, payment.to)) RowButton("Undo") { app.undoPayment(trip, payment) }
+                }
             }
         }
     }
@@ -314,39 +373,25 @@ private fun TwoFaces(from: Friend, to: Friend) = Row(Modifier.clearAndSetSemanti
     Avatar(to, 40.dp, ring = palette.panel)
 }
 
-/** Something you owe, with the ways to pay it. UPI apps turn down links that pay a person, so a UPI ID is there to copy. */
+/** One payment that needs something from you, with its buttons */
 @Composable
-private fun Yours(app: AppViewModel, trip: Trip, payment: Settlement, friends: Map<String, Friend>, me: Member) {
-    val context = LocalContext.current
-    val to = friends.of(payment.to)
-    val pay = trip.member(payment.to)?.pay ?: PayNames()
-    val rupees = trip.currency == Money.Rupees.code
-    val upi = pay.upi.takeIf { rupees }
-    val venmo = if (rupees) null else pay.venmoLink(payment.amountCents, trip.name)
-    val paypal = if (rupees) null else pay.paypalLink(payment.amountCents)
-    val paid = { app.markPaid(trip, payment, me) }
-    Panel {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            TwoFaces(friends.of(payment.from), to)
-            Text("You pay ${to.name}", Modifier.padding(top = 10.dp), style = Body.copy(fontSize = 17.sp))
-            Text(money(payment.amountCents, trip.currency), fontSize = 40.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(14.dp))
-            when {
-                upi != null -> {
-                    SelectionContainer { Text(upi, Modifier.padding(bottom = 10.dp).semantics { contentDescription = "UPI ID $upi" }, style = RowTitle) }
-                    BigButton("Copy UPI ID", { if (copy(context, "UPI ID", upi)) app.notice = "UPI ID copied" }, icon = Icons.Rounded.ContentCopy)
-                }
-                // Venmo's own word logo in its own blue, as its guidelines ask
-                venmo != null -> Surface({ openPage(context, venmo) }, Modifier.fillMaxWidth().height(54.dp).semantics { contentDescription = "Pay with Venmo" }, shape = CircleShape, color = Color(0xFF008CFF)) {
-                    Box(contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.logo_venmo), null, Modifier.width(88.dp)) }
-                }
-                paypal != null -> BigButton("Pay with PayPal", { openPage(context, paypal) }, icon = Icons.AutoMirrored.Rounded.OpenInNew)
-                else -> BigButton("Mark paid", paid, Modifier.padding(bottom = 10.dp))
-            }
-            if (upi != null || venmo != null || paypal != null) Row {
-                if (venmo != null && paypal != null) TextButton({ openPage(context, paypal) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Use PayPal", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
-                TextButton(paid, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Mark paid", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
-            }
-        }
+private fun Asked(from: Friend, to: Friend, words: String, amount: String, buttons: @Composable ColumnScope.() -> Unit) = Panel {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        TwoFaces(from, to)
+        Text(words, Modifier.padding(top = 10.dp), style = Body.copy(fontSize = 17.sp), textAlign = TextAlign.Center)
+        Text(amount, Modifier.padding(bottom = 14.dp), fontSize = 40.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp, textAlign = TextAlign.Center)
+        buttons()
     }
 }
+
+@Composable
+private fun Link(text: String, onClick: () -> Unit) =
+    TextButton(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = palette.onTint) }
+
+@Composable
+private fun PayRow(from: Friend, to: Friend, amount: String, words: String, button: (@Composable () -> Unit)? = null) =
+    GroupRow(amount, notes = listOf(words), start = { TwoFaces(from, to) }, end = button)
+
+@Composable
+private fun RowButton(text: String, label: String = text, onClick: () -> Unit) =
+    TextButton(onClick, Modifier.semantics { contentDescription = label }) { Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.onTint) }
