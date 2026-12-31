@@ -198,7 +198,9 @@ struct MapStrip: View {
         guard !spots.isEmpty else { return .automatic }
         let all = spots.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: MKMapPoint($1), size: MKMapSize(width: 0, height: 0))) }
         let side = 300_000 * MKMapPointsPerMeterAtLatitude(spots[0].latitude)
-        return .rect(all.insetBy(dx: -side / 2, dy: -side / 6))
+        // As wide as the spots lie apart, and flat: a strip has no room to show them all from north to south
+        let wide = max(all.width, all.height) + side
+        return .rect(MKMapRect(x: all.midX - wide / 2, y: all.midY - wide / 40, width: wide, height: wide / 20))
     }
 }
 
