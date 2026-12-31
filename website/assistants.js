@@ -6,7 +6,18 @@
   const API = local ? location.origin : 'https://vsojkfwuoukmqpkimkos.supabase.co';
   const KEY = 'sb_publishable_bA9d2wMkQWxA79SZiQD6Kw__b5q8v2m';   // public: it only names the project
   const APPLE_ID = 'com.roopesh.togetherwhere.web';   // the Services ID in the Apple developer account
-  const KNOWN = ['claude.ai', 'claude.com', 'chatgpt.com', 'agent.meta.ai'];
+  // Where each assistant we know takes people back to. Gemini's host is shared with other companies' apps, so the path matters.
+  const KNOWN = [
+    'https://claude.ai/api/mcp/auth_callback',
+    'https://claude.com/api/mcp/auth_callback',
+    'https://chatgpt.com/connector/oauth/',
+    'https://chatgpt.com/connector_platform_oauth_redirect',
+    'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-',   // Gemini
+    'https://agent.meta.ai/api/hatch/oauth/callback',   // Muse
+    'https://grok.com/connectors-oauth-exchange-code',
+    'https://www.perplexity.ai/rest/connections/oauth_callback',
+    'https://callback.mistral.ai/v1/integrations_auth/oauth2_callback',
+  ];
   const TROUBLE = 'Something went wrong. Check your connection and try again.';
   const $ = (id) => document.getElementById(id);
   const request = new URLSearchParams(location.search).get('authorization_id');
@@ -94,7 +105,7 @@
     const here = ['localhost', '127.0.0.1', '[::1]'].includes(back.hostname);
     $('name').textContent = (asked.client.name || 'an AI assistant').slice(0, 40);
     $('host').textContent = here ? 'this app on your computer' : back.hostname || back.protocol.replace(':', '');
-    $('unknown').hidden = back.protocol === 'https:' && KNOWN.includes(back.hostname);
+    $('unknown').hidden = KNOWN.some((address) => (back.origin + back.pathname).startsWith(address));
     show('allow');
   }
   async function answer(action) {
