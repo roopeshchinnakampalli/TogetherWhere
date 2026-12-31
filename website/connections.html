@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div class="pg"><header class="wrap top"><a class="brand" href="/"><img src="/img/icon.png" width="42" height="42" alt="" style="width:42px;height:42px">Togetherwhere</a><nav class="nav" aria-label="Main"><a class="wide" href="/#how">How it works</a><a href="/help">Help</a></nav>
+<div class="pg"><header class="wrap top"><a class="brand" href="/"><img src="/img/icon.png" width="42" height="42" alt="" style="width:42px;height:42px">Togetherwhere</a><nav class="nav" aria-label="Main"><a class="wide" href="/#how">How it works</a><a class="wide" href="/assistants">AI assistants</a><a href="/help">Help</a></nav>
 </header>
 <main class="wrap inv one"><div class="sheet ai"><p id="wait" role="status">One moment…</p>
 <section id="signin" class="enter" hidden><h1 tabindex="-1">Connected assistants</h1>
@@ -36,15 +36,17 @@
 <p class="muted small">Signed in as <span id="who"></span>. <button id="other" class="link" type="button">Use another account</button></p></section>
 <p id="bad" class="bad" role="alert" hidden></p>
 <h2>Connect one</h2>
-<ol><li>In Claude or ChatGPT, open the settings for connectors and choose to add your own.</li>
-<li>Paste this address:<span class="copy"><code id="address">https://www.togetherwhere.com/mcp</code><button id="copy" class="link" type="button">Copy</button></span></li>
-<li>Sign in here, check what gets shared and tap Allow.</li></ol>
+<p>You need a Togetherwhere account from the app first. Then:</p>
+<ol><li>Copy this address:<span class="copy"><code id="address">https://www.togetherwhere.com/mcp</code><button id="copy" class="link" type="button">Copy</button></span></li>
+<li>Add it to your assistant as a connector.</li>
+<li>Sign in here with Apple, check what gets shared and tap Allow.</li></ol>
+<p><a href="/assistants#connect">Steps for Claude, ChatGPT, Gemini and Muse</a></p>
 <noscript><p>This page needs JavaScript.</p>
 </noscript>
 <script src="/assistants.js"></script>
 </div>
 </main>
-<footer class="wrap foot"><span class="muted">© 2026 Togetherwhere</span><nav aria-label="More"><a href="/join">I have an invite</a><a href="/help">Help</a><a href="/privacy">Privacy</a></nav>
+<footer class="wrap foot"><span class="muted">© 2026 Togetherwhere</span><nav aria-label="More"><a href="/join">I have an invite</a><a href="/assistants">AI assistants</a><a href="/help">Help</a><a href="/privacy">Privacy</a></nav>
 </footer>
 </div>
 </body>
