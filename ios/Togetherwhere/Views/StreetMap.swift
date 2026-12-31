@@ -134,6 +134,8 @@ struct StreetMap: View {
         // Only the card is kept clear this way: Apple's name and "Legal" then stay in view above it. The map takes no taps where
         // it's padded, so the room under the page's title is left by where the map looks instead (see place).
         .safeAreaPadding(.bottom, bottom + 8)
+        // A card at the left of a wide screen would cover them too
+        .safeAreaPadding(.leading, left)
         // The card slides to its new height. The map hears of it at once, or it would show a gap while it follows.
         .animation(nil, value: bottom)
     }
@@ -171,11 +173,12 @@ struct StreetMap: View {
     private func place(_ size: CGSize, over card: CGFloat? = nil, showing: MKMapRect? = nil) -> MapCameraPosition {
         guard let wanted = showing ?? wanted(plan) else { return .automatic }
         let tall = size.height - bottom - 8
-        let window = CGRect(x: left + 34, y: top + 70, width: size.width - left - right - 68, height: size.height - (card ?? bottom) - 8 - top - 70 - 30)
+        let window = CGRect(x: left + 44, y: top + 70, width: size.width - left - right - 88, height: size.height - (card ?? bottom) - 8 - top - 70 - 30)
         guard window.width > 40, window.height > 40 else { return .rect(wanted) }
         // Map points for each point of the screen
         let scale = max(wanted.width / window.width, wanted.height / window.height)
-        return .rect(MKMapRect(x: wanted.midX - window.midX * scale, y: wanted.midY - window.midY * scale, width: size.width * scale, height: tall * scale))
+        // The map is padded at the left and the bottom, and puts this area in the room that leaves
+        return .rect(MKMapRect(x: wanted.midX - (window.midX - left) * scale, y: wanted.midY - window.midY * scale, width: (size.width - left) * scale, height: tall * scale))
     }
 }
 
