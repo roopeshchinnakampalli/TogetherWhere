@@ -13,7 +13,7 @@ permissions:
 
 # A newer push makes the older run pointless
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}${{ contains(github.event.head_commit.message, '[widget only]') && '-widget' || '' }}
   cancel-in-progress: true
 
 jobs:

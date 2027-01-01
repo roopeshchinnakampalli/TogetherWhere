@@ -23,7 +23,17 @@ final class WidgetTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         wait(2)
         for (i, size) in ["small", "medium", "large"].enumerated() {
-            try add(size: i)
+            // Just after it was installed, the phone may not offer it yet
+            var isAdded = add(size: i)
+            for _ in 1...5 where !isAdded {
+                XCUIDevice.shared.press(.home)
+                wait(20)
+                XCUIDevice.shared.press(.home)
+                wait(2)
+                isAdded = add(size: i)
+            }
+            if !isAdded { print(home.debugDescription) }
+            XCTAssert(isAdded, "the \(size) widget can't be added")
             wait(4)
             shoot(size)
         }
@@ -38,33 +48,35 @@ final class WidgetTests: XCTestCase {
         if widget.exists { widget.tap(); wait(4); shoot("tapped") }
     }
 
-    private func add(size: Int) throws {
+    /// False when a step of it isn't there
+    private func add(size: Int) -> Bool {
         home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2.5)
         wait(1)
         shoot("step1-\(size)")
         let edit = home.buttons["Edit"]
         if edit.waitForExistence(timeout: 4) { edit.tap() }
         let add = home.buttons["Add Widget"]
-        guard add.waitForExistence(timeout: 5) else { print(home.debugDescription); return XCTFail("no Add Widget") }
+        guard add.waitForExistence(timeout: 5) else { return false }
         add.tap()
         wait(3)
         let search = home.searchFields.firstMatch
-        guard search.waitForExistence(timeout: 8) else { print(home.debugDescription); return XCTFail("no search") }
+        guard search.waitForExistence(timeout: 8) else { return false }
         search.tap()
         search.typeText("Together")
         wait(3)
         shoot("step2-\(size)")
         let found = home.cells.matching(NSPredicate(format: "label CONTAINS[c] 'Together'")).firstMatch
         let text = home.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'TogetherWR'")).firstMatch
-        if found.waitForExistence(timeout: 5) { found.tap() } else if text.exists { text.tap() } else { print(home.debugDescription); return XCTFail("the widget isn't offered") }
+        if found.waitForExistence(timeout: 5) { found.tap() } else if text.exists { text.tap() } else { return false }
         wait(3)
         for _ in 0..<size { home.swipeLeft(); wait(1.5) }
         shoot("gallery-\(size)")
         let place = home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch
-        guard place.waitForExistence(timeout: 5) else { print(home.debugDescription); return XCTFail("can't add it") }
+        guard place.waitForExistence(timeout: 5) else { return false }
         place.tap()
         wait(2)
         let done = home.buttons["Done"]
         if done.waitForExistence(timeout: 4) { done.tap() } else { XCUIDevice.shared.press(.home) }
+        return true
     }
 }
