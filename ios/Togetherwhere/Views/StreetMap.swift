@@ -361,6 +361,12 @@ extension Booking {
 }
 
 extension Place {
+    /// Names its address when Apple Maps is asked where it is, as a booking's does
+    var spotKey: String? {
+        let clean = (address ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return clean.isEmpty ? nil : "at:" + clean
+    }
+
     var center: CLLocation? { lat.flatMap { lat in lon.map { CLLocation(latitude: lat, longitude: $0) } } }
 }
 

@@ -88,9 +88,16 @@ enum API {
         try await client.rpc("search_spots", params: ["p_query": query]).execute().value
     }
 
-    static func addPlace(_ trip: String, _ name: String, spot: Int?) async throws {
-        let params: [String: AnyJSON] = ["p_trip": .string(trip), "p_name": .string(name), "p_spot": spot.map { .integer($0) } ?? .null]
+    static func addPlace(_ trip: String, _ name: String, spot: Int?, address: String? = nil) async throws {
+        var params: [String: AnyJSON] = ["p_trip": .string(trip), "p_name": .string(name), "p_spot": spot.map { .integer($0) } ?? .null]
+        if let address { params["p_address"] = .string(address) }
         try await client.rpc("add_place", params: params).execute()
+    }
+
+    /// Says where a place is that was only typed in: a place from our list, or an address
+    static func locatePlace(_ place: String, spot: Int?, address: String?) async throws {
+        let params: [String: AnyJSON] = ["p_place": .string(place), "p_spot": spot.map { .integer($0) } ?? .null, "p_address": address.map { .string($0) } ?? .null]
+        try await client.rpc("locate_place", params: params).execute()
     }
 
     static func setVote(_ trip: String, _ place: String, _ member: String, _ on: Bool) async throws {

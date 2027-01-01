@@ -6,7 +6,7 @@ extension Place {
     /// Maps finds the place by its name, which works better than a dot in the middle of it
     var mapsLink: URL {
         var link = URLComponents(string: "https://maps.apple.com/")!
-        link.queryItems = [URLQueryItem(name: "q", value: [name, region].compactMap(\.self).joined(separator: ", "))]
+        link.queryItems = [URLQueryItem(name: "q", value: (address ?? "").isEmpty ? [name, region].compactMap(\.self).joined(separator: ", ") : address)]
         return link.url!
     }
 
@@ -29,6 +29,8 @@ struct PlacesView: View {
     @State private var picking: Place?
     @State private var removing: Place?
     @State private var reopening = false
+    /// A typed-in place that is being given a spot on the map
+    @State private var locating: Place?
     @State private var choosing = false
     @Environment(\.isRoomy) private var isRoomy
     @Environment(\.dynamicTypeSize) private var textSize
@@ -49,6 +51,7 @@ struct PlacesView: View {
                 Button("Go back to the vote") { store.setPlace(trip, nil) }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("The vote opens again for everyone, with the votes it had.") }
+            .sheet(item: $locating) { SuggestView(trip: trip, locating: $0).asSheet() }
     }
 
     // MARK: Picked
@@ -59,7 +62,7 @@ struct PlacesView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(place.name) it is").heading()
-                    if let region = place.region { Text(region).foregroundStyle(Color.muted) }
+                    if let region = place.whereabouts { Text(region).foregroundStyle(Color.muted) }
                 }
                 Spacer(minLength: 0)
                 if iOrganize { SmallButton(title: "Change", look: .tint) { reopening = true } }
@@ -135,6 +138,7 @@ struct PlacesView: View {
         return HStack(spacing: 13) {
             Menu {
                 Button("Open in Apple Maps", systemImage: "map") { openURL(place.mapsLink) }
+                if place.isNowhere, iOrganize || by.isMe { Button("Add where it is", systemImage: "mappin.and.ellipse") { locating = place } }
                 if iOrganize { Button("Make this the place", systemImage: "checkmark") { picking = place } }
                 if iOrganize || by.isMe { Button("Remove suggestion", systemImage: "trash", role: .destructive) { removing = place } }
             } label: {
@@ -145,6 +149,10 @@ struct PlacesView: View {
                         HStack(spacing: 8) {
                             if !place.votes.isEmpty { Avatars(friends: voters(place), size: 24, most: 4, ring: .sheet) }
                             Text(place.votes.isEmpty ? source(place, by) : plural(place.votes.count, "vote")).font(.footnote).foregroundStyle(Color.muted)
+                        }
+                        // A name that was only typed has no pin. The one who suggested it and the organizer can say where it is.
+                        if place.isNowhere, iOrganize || by.isMe {
+                            Label("Not on the map. Add where it is", systemImage: "mappin.slash").font(.footnote.weight(.semibold)).foregroundStyle(Color.onTint)
                         }
                     }
                     Spacer(minLength: 0)
@@ -170,9 +178,14 @@ struct SuggestView: View {
     let trip: Trip
     /// Opens the matchmaker in place of this sheet. Nil where there's none to open.
     var matchmaker: (() -> Void)?
+    /// A place that is already in the vote, when the sheet only says where it is
+    var locating: Place?
     @State private var query = ""
     @State private var found: [Spot] = []
     @State private var chosen: Spot?
+    /// Venues and street addresses, from Apple Maps
+    @State private var venues = AddressSearch()
+    @State private var venue: AddressSearch.Suggestion?
     @State private var problem: String?
     @State private var searched = ""
     @FocusState private var typing: Bool
@@ -190,22 +203,31 @@ struct SuggestView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     field
-                    if clean.count > 1 { results.padding(.top, 10) } else { ideas }
+                    if clean.count > 1 { results.padding(.top, 10) } else if locating == nil { ideas }
                 }
                 .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Color.sheet)
-            .navigationTitle("Suggest a place").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(locating == nil ? "Suggest a place" : "Where is it?").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } } }
             .navigationDestination(item: $chosen) { spot in
-                SpotPage(spot: spot) { store.addPlace(trip, spot); dismiss() }
+                SpotPage(spot: spot, button: locating == nil ? "Suggest \(spot.name)" : "Use this place") {
+                    if let locating { store.locatePlace(trip, locating, spot: spot) { dismiss() } } else { store.addPlace(trip, spot); dismiss() }
+                }
+            }
+            .navigationDestination(item: $venue) { venue in
+                VenuePage(venue: venue, button: locating == nil ? "Suggest this place" : "Use this place") {
+                    if let locating { store.locatePlace(trip, locating, address: venue.full) { dismiss() } } else { store.addPlace(trip, venue.title, address: venue.full) { dismiss() } }
+                }
             }
         }
         .overlay(alignment: .top) { SheetNotice() }
         .clearsWordNote(query)
         .task(id: clean) { await search() }
+        .onChange(of: clean) { venues.look(clean, near: nil) }
         .onAppear {
+            if let locating, query.isEmpty { query = locating.name }
             #if DEBUG
             let screen = UserDefaults.standard.string(forKey: "screen")
             if screen == "suggest" { query = "Cape M"; return }
@@ -268,8 +290,32 @@ struct SuggestView: View {
         }
     }
 
+    private func group(_ name: String) -> some View {
+        Text(name).font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).padding(.top, 14).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
+    }
+
     private var results: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if !venues.found.isEmpty {
+                group("PLACES AND ADDRESSES")
+                ForEach(venues.found) { place in
+                    Button { typing = false; venue = place } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "mappin").font(.title3).foregroundStyle(Color.onTint).frame(width: 48, height: 48).background(Color.tint, in: .rect(cornerRadius: 13)).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(place.title).font(.body.weight(.semibold)).lineLimit(2)
+                                if !place.subtitle.isEmpty { Text(place.subtitle).font(.footnote).foregroundStyle(Color.muted).lineLimit(2) }
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.hint).accessibilityHidden(true)
+                        }
+                        .multilineTextAlignment(.leading).frame(minHeight: 68).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    Divider().overlay(Color.line)
+                }
+                if !found.isEmpty { group("TOWNS AND REGIONS") }
+            }
             ForEach(found) { spot in
                 Button { typing = false; chosen = spot } label: {
                     HStack(spacing: 12) {
@@ -287,13 +333,15 @@ struct SuggestView: View {
                 Divider().overlay(Color.line)
             }
             if let problem { Text(problem).font(.subheadline).foregroundStyle(Color.muted).padding(.vertical, 14) }
-            // Any name can win the vote. Only a place from the list can be shown on the map.
-            Button { store.addPlace(trip, typed: clean) { dismiss() } } label: {
-                Text(found.isEmpty && searched == clean ? "Add \u{201C}\(clean)\u{201D} as typed" : "Not listed? Add \u{201C}\(clean)\u{201D} as typed")
-                    .font(.callout.weight(.semibold)).foregroundStyle(Color.onTint).multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(.rect)
+            // Any name can win the vote. Only a place that is found can be shown on the map.
+            if locating == nil {
+                Button { store.addPlace(trip, typed: clean) { dismiss() } } label: {
+                    Text(found.isEmpty && venues.found.isEmpty && searched == clean ? "Add \u{201C}\(clean)\u{201D} as typed" : "Not listed? Add \u{201C}\(clean)\u{201D} as typed")
+                        .font(.callout.weight(.semibold)).foregroundStyle(Color.onTint).multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.plain).disabled(store.busy)
             }
-            .buttonStyle(.plain).disabled(store.busy)
             if store.wordRefused { WordNote().font(.subheadline) }
         }
     }
@@ -323,6 +371,7 @@ struct SuggestView: View {
 private struct SpotPage: View {
     @Environment(\.openURL) private var openURL
     let spot: Spot
+    let button: String
     let suggest: () -> Void
 
     var body: some View {
@@ -346,7 +395,7 @@ private struct SpotPage: View {
             .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
         }
         .background(Color.sheet)
-        .safeAreaInset(edge: .bottom) { BigButton(title: "Suggest \(spot.name)", action: suggest).padding(.horizontal, 20).padding(.bottom, 8).background(Color.sheet) }
+        .safeAreaInset(edge: .bottom) { BigButton(title: button, action: suggest).padding(.horizontal, 20).padding(.bottom, 8).background(Color.sheet) }
         .pageName(spot.name)
     }
 
@@ -399,5 +448,59 @@ private struct PickSheet: View {
     private func note(_ place: Place) -> String {
         let votes = place.votes.isEmpty ? "No votes yet" : plural(place.votes.count, "vote")
         return tied && place.votes.count == places.first?.votes.count && !place.votes.isEmpty ? "\(votes), tied" : votes
+    }
+}
+
+/// A venue or an address from Apple Maps: where it is at street level, and the button that puts it in the vote
+private struct VenuePage: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
+    let venue: AddressSearch.Suggestion
+    let button: String
+    let suggest: () -> Void
+    @State private var asked = false
+
+    private var key: String { "at:" + venue.full.lowercased() }
+
+    var body: some View {
+        let spot = PlaceFinder.shared.spot(key)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Group {
+                    if let spot, Connection.shared.isOnline {
+                        StreetMap(plan: StreetPlan(pins: [StreetPin(id: key, name: venue.title, lat: spot.latitude, lon: spot.longitude, icons: ["mappin"], lead: true)], around: 1500))
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    } else {
+                        Color.panel.overlay {
+                            if asked { Text("Apple Maps can\u{2019}t show where this is right now.").font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center).padding() } else { ProgressView() }
+                        }
+                    }
+                }
+                .frame(height: 300).clipShape(.rect(cornerRadius: 26))
+                .overlay(alignment: .bottomTrailing) {
+                    Button {
+                        var link = URLComponents(string: "https://maps.apple.com/")!
+                        link.queryItems = [URLQueryItem(name: "q", value: venue.full)]
+                        if let url = link.url { openURL(url) }
+                    } label: {
+                        Text("Open in Maps").font(.footnote.weight(.semibold)).foregroundStyle(Color.onTint).padding(.horizontal, 14).frame(minHeight: 44)
+                            .background(Color.sheet.opacity(0.92), in: .capsule).contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain).padding(10)
+                }
+                Text(venue.title).heading().padding(.top, 16)
+                if !venue.subtitle.isEmpty { Text(venue.subtitle).font(.callout).foregroundStyle(Color.muted) }
+                Text("Everyone in the trip can vote on it.").font(.footnote).foregroundStyle(Color.muted).padding(.top, 12)
+                if store.wordRefused { WordNote().font(.subheadline).padding(.top, 8) }
+            }
+            .foregroundStyle(Color.ink).padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
+        }
+        .background(Color.sheet)
+        .safeAreaInset(edge: .bottom) { BigButton(title: button, busy: store.busy, action: suggest).padding(.horizontal, 20).padding(.bottom, 8).background(Color.sheet) }
+        .pageName(venue.title)
+        .task {
+            await PlaceFinder.shared.find(key, venue.full, near: nil)
+            asked = true
+        }
     }
 }

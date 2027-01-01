@@ -111,12 +111,24 @@ struct Place: Codable, Identifiable, Hashable {
     var lat: Double?
     var lon: Double?
     var cover: String?
+    /// A venue or a street address from Apple Maps, as words. Each phone asks Apple Maps where that is.
+    var address: String?
     /// From the matchmaker, with a rough price for each person
     var costCents: Int?
     var matched = false
 
+    /// True when nothing says where it is, so it can't have a pin
+    var isNowhere: Bool { lat == nil && (address ?? "").isEmpty }
+    /// The line under its name: its region, or its address without its name in front
+    var whereabouts: String? {
+        if let region, !region.isEmpty { return region }
+        guard let address, !address.isEmpty else { return nil }
+        let rest = address.lowercased().hasPrefix(name.lowercased() + ", ") ? String(address.dropFirst(name.count + 2)) : address
+        return rest.isEmpty ? nil : rest
+    }
+
     enum CodingKeys: String, CodingKey {
-        case id, name, votes, region, lat, lon, cover, matched
+        case id, name, votes, region, lat, lon, cover, matched, address
         case costCents = "cost_cents"
         case suggestedBy = "suggested_by"
         case createdAt = "created_at"

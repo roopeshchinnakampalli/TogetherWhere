@@ -178,7 +178,8 @@ final class Store {
                 checkRange()
             }
             if before == changes, saving == 0 {
-                (trips, answer) = (loaded.trips, loaded.answer)
+                (trips, answer) = (located(loaded.trips), loaded.answer)
+                locate()
                 if let openTrip, let worked { sums[openTrip] = worked }
                 keep()
             }
@@ -274,6 +275,39 @@ final class Store {
     /// A name that isn't on our list. The server checks its words, so this waits for the answer.
     func addPlace(_ trip: Trip, typed name: String, done: @escaping () -> Void) {
         work { try await API.addPlace(trip.id, name, spot: nil); await self.refresh(trip.id); done() }
+    }
+
+    /// A venue or an address from Apple Maps. The server checks its words, so this waits for the answer.
+    func addPlace(_ trip: Trip, _ name: String, address: String, done: @escaping () -> Void) {
+        work { try await API.addPlace(trip.id, String(name.prefix(60)), spot: nil, address: address); await self.refresh(trip.id); done() }
+    }
+
+    /// Says where a typed-in place is. Its name and its votes stay.
+    func locatePlace(_ trip: Trip, _ place: Place, spot: Spot? = nil, address: String? = nil, done: @escaping () -> Void) {
+        work { try await API.locatePlace(place.id, spot: spot?.id, address: address); await self.refresh(trip.id); done() }
+    }
+
+    /// Places that have an address get their spot on the map from Apple Maps, on this phone and for as long as the app is open
+    private func located(_ trips: [Trip]) -> [Trip] {
+        let finder = PlaceFinder.shared
+        return trips.map { trip in
+            var trip = trip
+            for i in trip.places.indices where trip.places[i].lat == nil {
+                guard let key = trip.places[i].spotKey, let spot = finder.spot(key) else { continue }
+                (trip.places[i].lat, trip.places[i].lon) = (spot.latitude, spot.longitude)
+            }
+            return trip
+        }
+    }
+
+    /// Asks Apple Maps about the addresses it hasn't been asked about, then puts the pins in
+    private func locate() {
+        let missing = (trips ?? []).flatMap(\.places).filter { $0.lat == nil }.compactMap { place in place.spotKey.map { ($0, place.address ?? "") } }
+        guard !missing.isEmpty else { return }
+        Task {
+            for (key, address) in missing { await PlaceFinder.shared.find(key, address, near: nil) }
+            if let trips, case let pinned = located(trips), pinned != trips { self.trips = pinned }
+        }
     }
 
     func searchSpots(_ query: String) async throws -> [Spot] {

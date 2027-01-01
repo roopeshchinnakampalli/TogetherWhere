@@ -387,4 +387,19 @@ final class ModelsTests: XCTestCase {
         XCTAssertNotEqual(some, PushChoices())
         XCTAssertTrue(PushChoices().plans && PushChoices().people && PushChoices().money && PushChoices().reminder)
     }
+
+    func testAPlaceCanBeAVenueWithAnAddress() throws {
+        let json = #"{"id":"p1","name":"Live! Casino","suggested_by":"m1","created_at":"2027-01-01","votes":[],"address":"Live! Casino, 7002 Arundel Mills Cir, Hanover, MD"}"#
+        let venue = try JSONDecoder().decode(Place.self, from: Data(json.utf8))
+        XCTAssertEqual(venue.whereabouts, "7002 Arundel Mills Cir, Hanover, MD")
+        XCTAssertEqual(venue.spotKey, "at:live! casino, 7002 arundel mills cir, hanover, md")
+        XCTAssertFalse(venue.isNowhere)
+        let typed = Place(id: "p2", name: "Live Casino", suggestedBy: "m1", createdAt: "", votes: [])
+        XCTAssertTrue(typed.isNowhere)
+        XCTAssertNil(typed.whereabouts)
+        XCTAssertNil(typed.spotKey)
+        let town = Place(id: "p3", name: "Cape May", suggestedBy: "m1", createdAt: "", votes: [], region: "New Jersey", lat: 38.9, lon: -74.9)
+        XCTAssertEqual(town.whereabouts, "New Jersey")
+        XCTAssertFalse(town.isNowhere)
+    }
 }
