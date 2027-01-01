@@ -81,7 +81,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           xcrun simctl spawn booted log show --last 6m --style compact --predicate 'process == "TripWidget" OR (process == "chronod" AND eventMessage CONTAINS "togetherwhere")' 2>/dev/null | grep -iE "error|fail" | cut -c1-1200 | tail -12 || true
-          xcrun simctl spawn booted log show --last 6m --style compact --predicate 'subsystem == "tapped"' 2>/dev/null | cut -c1-300 | tail -40 || true
+          xcrun simctl spawn booted log show --last 20m --style compact --predicate 'subsystem == "tapped"' 2>/dev/null | cut -c1-300 | tail -40 || true
       - name: Save the pictures to the widget-screens branch
         if: ${{ !cancelled() }}
         run: |

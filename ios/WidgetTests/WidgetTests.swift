@@ -25,9 +25,9 @@ final class WidgetTests: XCTestCase {
         for (i, size) in ["small", "medium", "large"].enumerated() {
             // Just after it was installed, the phone may not offer it yet
             var isAdded = add(size: i)
-            for _ in 1...5 where !isAdded {
+            for _ in 1...10 where !isAdded {
                 XCUIDevice.shared.press(.home)
-                wait(20)
+                wait(30)
                 XCUIDevice.shared.press(.home)
                 wait(2)
                 isAdded = add(size: i)
@@ -51,14 +51,35 @@ final class WidgetTests: XCTestCase {
         XCTAssert(app.wait(for: .runningForeground, timeout: 10), "the app doesn't open")
         wait(4)
         shoot("tapped")
+        checkTrip(app, "tapped")
+    }
+
+    private func checkTrip(_ app: XCUIApplication, _ name: String) {
         // The next trip is only in the list. A simulator on a busy computer can take a while to draw the page.
         let list = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Holiday lights'")).firstMatch
         for i in 1...4 where list.exists {
             wait(5)
-            shoot("tapped-later-\(i)")
+            shoot("\(name)-later-\(i)")
         }
         if list.exists { print(app.debugDescription) }
         XCTAssertFalse(list.exists, "the list of trips is showing, not the trip")
+    }
+
+    /// What a tap on the widget opens, without the widget
+    func testLink() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-screen", "trips"]
+        app.launch()
+        wait(4)
+        XCUIDevice.shared.press(.home)
+        wait(2)
+        XCUIDevice.shared.system.open(URL(string: "togetherwhere://trip/lake/trip")!)
+        let allow = home.buttons["Open"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        XCTAssert(app.wait(for: .runningForeground, timeout: 10), "the app doesn't open")
+        wait(4)
+        shoot("link")
+        checkTrip(app, "link")
     }
 
     /// False when a step of it isn't there
