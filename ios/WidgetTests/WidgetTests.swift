@@ -43,9 +43,15 @@ final class WidgetTests: XCTestCase {
             shoot("waited-\(i)")
         }
         XCTAssert(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'days to go'")).firstMatch.exists, "the widget stays empty")
-        // A tap opens the trip that the widget shows
-        let widget = home.icons.matching(NSPredicate(format: "label CONTAINS[c] 'TogetherWR'")).element(boundBy: 0)
-        if widget.exists { widget.tap(); wait(4); shoot("tapped") }
+        // A tap opens the trip that the widget shows, and not just the app (whose icon has the same name)
+        let widget = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'days to go'")).allElementsBoundByIndex.last(where: \.isHittable)
+        guard let widget else { return XCTFail("the widget can't be tapped") }
+        print("Tapping \(widget.elementType.rawValue) \(widget.label) at \(widget.frame)")
+        widget.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssert(app.wait(for: .runningForeground, timeout: 10), "the app doesn't open")
+        wait(4)
+        shoot("tapped")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Holiday lights'")).firstMatch.exists, "the list of trips is showing, not the trip")
     }
 
     /// False when a step of it isn't there

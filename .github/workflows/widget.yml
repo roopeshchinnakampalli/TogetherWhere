@@ -54,14 +54,14 @@ jobs:
           xcrun simctl status_bar "$SIM" override --time 9:41 --cellularMode active --cellularBars 4 --wifiBars 3 --batteryState charged --batteryLevel 100 || true
           export TEST_RUNNER_SHOTS="$PWD/shots"
           xcodebuild test-without-building -project Togetherwhere.xcodeproj -scheme WidgetTests -destination "id=$SIM" \
-            -derivedDataPath build -only-testing:TogetherwhereTests $SIGNING 2>&1 | grep --line-buffered -E "error:|Test Case|TEST|Executed"
+            -derivedDataPath build -only-testing:TogetherwhereTests $SIGNING 2>&1 | grep --line-buffered -E "error:|Test Case|TEST|Executed|^Tapping"
       - name: Put the widget on the Home Screen
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           set -o pipefail
           export TEST_RUNNER_SHOTS="$PWD/shots"
           xcodebuild test-without-building -project Togetherwhere.xcodeproj -scheme WidgetTests -destination "id=$SIM" \
-            -derivedDataPath build -only-testing:WidgetTests $SIGNING 2>&1 | tee home.log | grep --line-buffered -E "error:|Test Case|TEST|Executed" || { grep -E "Button|SearchField|Cell|StaticText" home.log | head -150; exit 1; }
+            -derivedDataPath build -only-testing:WidgetTests $SIGNING 2>&1 | tee home.log | grep --line-buffered -E "error:|Test Case|TEST|Executed|^Tapping" || { grep -E "Button|SearchField|Cell|StaticText" home.log | head -150; exit 1; }
       - name: The same on an iPad
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -75,7 +75,7 @@ jobs:
           mkdir -p shots/ipad
           export TEST_RUNNER_SHOTS="$PWD/shots/ipad"
           xcodebuild test-without-building -project Togetherwhere.xcodeproj -scheme WidgetTests -destination "id=$pad" \
-            -derivedDataPath build -only-testing:WidgetTests $SIGNING 2>&1 | tee home.log | grep --line-buffered -E "error:|Test Case|TEST|Executed" || { grep -E "Button|SearchField|Cell|StaticText" home.log | head -150; exit 1; }
+            -derivedDataPath build -only-testing:WidgetTests $SIGNING 2>&1 | tee home.log | grep --line-buffered -E "error:|Test Case|TEST|Executed|^Tapping" || { grep -E "Button|SearchField|Cell|StaticText" home.log | head -150; exit 1; }
       - name: Why the widget is empty on the iPad, if it is
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
