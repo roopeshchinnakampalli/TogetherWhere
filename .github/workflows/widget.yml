@@ -42,6 +42,7 @@ jobs:
           echo "SIM=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
       - name: Build
+        id: build
         run: |
           set -o pipefail
           xcodebuild build-for-testing -project Togetherwhere.xcodeproj -scheme WidgetTests -destination "id=$SIM" \
@@ -55,7 +56,7 @@ jobs:
           xcodebuild test-without-building -project Togetherwhere.xcodeproj -scheme WidgetTests -destination "id=$SIM" \
             -derivedDataPath build -only-testing:TogetherwhereTests $SIGNING 2>&1 | grep --line-buffered -E "error:|Test Case|TEST|Executed"
       - name: Put the widget on the Home Screen
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           set -o pipefail
           export TEST_RUNNER_SHOTS="$PWD/shots"
