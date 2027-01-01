@@ -20,7 +20,7 @@ struct AddToCalendar: UIViewControllerRepresentable {
         let store = EKEventStore()
         let event = EKEvent(eventStore: store)
         event.title = trip.name
-        event.location = trip.place.map { [$0.name, $0.region].compactMap(\.self).joined(separator: ", ") }
+        event.location = trip.place.map { [$0.name, $0.whereabouts].compactMap(\.self).joined(separator: ", ") }
         event.isAllDay = true
         event.startDate = Day.date(start)
         event.endDate = Day.date(Day.adding(trip.nights, to: start))

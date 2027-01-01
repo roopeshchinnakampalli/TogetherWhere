@@ -113,7 +113,7 @@ struct TripsView: View {
             case "dateset": path = [.trip("lake"), .part("lake", .dates)]
             case "dates", "remind": path = [.trip("demo"), .part("demo", .dates)]
             case "costs", "cost": path = [.trip("demo"), .part("demo", .costs)]
-            case "places", "suggest", "suggestideas", "suggested", "vote", "paused", "answer", "consent", "group", "searching", "matches": path = [.trip("demo"), .part("demo", .places)]
+            case "places", "nowhere", "where", "suggest", "suggestideas", "suggested", "suggestvenues", "suggestvenue", "suggestlost", "vote", "paused", "answer", "consent", "group", "searching", "matches": path = [.trip("demo"), .part("demo", .places)]
             default: path = [.trip("demo")]
             }
         }

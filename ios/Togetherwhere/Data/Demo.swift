@@ -70,6 +70,13 @@ enum Demo {
             }
         }
         if screen.hasPrefix("today") { (trip.startDate, trip.placeId) = ("2027-04-15", "2") }
+        // A venue with an address, whose pin comes from Apple Maps, and a name that was only typed in
+        if ["nowhere", "where"].contains(screen) || UserDefaults.standard.bool(forKey: "venues") {
+            trip.places += [
+                Place(id: "6", name: "Live Casino", suggestedBy: "you", createdAt: "15", votes: ["you", "mia"].map(Vote.init)),
+                Place(id: "5", name: "Live! Casino & Hotel Maryland", suggestedBy: "sofia", createdAt: "5", votes: ["sofia", "dev"].map(Vote.init), address: "Live! Casino & Hotel Maryland, 7002 Arundel Mills Cir, Hanover, MD"),
+            ]
+        }
         trips = [trip, lake]
         if ["trips", "tripsdrawn"].contains(screen) {
             // One a few days away with a friend who still owes, one without dates, one far off

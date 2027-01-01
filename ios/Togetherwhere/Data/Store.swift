@@ -65,6 +65,10 @@ final class Store {
             needsName = UserDefaults.standard.string(forKey: "screen") == "name"
             access = .signedIn
             keepCards()
+            // "-asksmaps YES" has Apple Maps find the sample venue, as it does for a real one
+            if !UserDefaults.standard.bool(forKey: "asksmaps") { PlaceFinder.shared.useSamples() }
+            trips = trips.map(located)
+            locate()
             return
         }
         #endif
@@ -87,6 +91,7 @@ final class Store {
                 // What was there last time shows at once, and what's new takes its place a moment later
                 if let (last, lastTrips) = await LastTime.read(for: id), trips == nil {
                     (name, look, blocked, home, trips) = (last.name, last.look, last.blocked, last.home, lastTrips)
+                    locate()
                 }
             }
             access = .signedIn
@@ -178,7 +183,9 @@ final class Store {
                 checkRange()
             }
             if before == changes, saving == 0 {
-                (trips, answer) = (located(loaded.trips), loaded.answer)
+                answer = loaded.answer
+                // Only when something is new, or every screen would be drawn again every 15 seconds
+                if case let fresh = located(loaded.trips), fresh != trips { trips = fresh }
                 locate()
                 if let openTrip, let worked { sums[openTrip] = worked }
                 keep()
@@ -288,7 +295,7 @@ final class Store {
     }
 
     /// Places that have an address get their spot on the map from Apple Maps, on this phone and for as long as the app is open
-    private func located(_ trips: [Trip]) -> [Trip] {
+    func located(_ trips: [Trip]) -> [Trip] {
         let finder = PlaceFinder.shared
         return trips.map { trip in
             var trip = trip
@@ -305,7 +312,7 @@ final class Store {
         let missing = (trips ?? []).flatMap(\.places).filter { $0.lat == nil }.compactMap { place in place.spotKey.map { ($0, place.address ?? "") } }
         guard !missing.isEmpty else { return }
         Task {
-            for (key, address) in missing { await PlaceFinder.shared.find(key, address, near: nil) }
+            for (key, address) in missing { await PlaceFinder.shared.find(venue: key, address) }
             if let trips, case let pinned = located(trips), pinned != trips { self.trips = pinned }
         }
     }
