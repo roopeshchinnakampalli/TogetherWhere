@@ -109,14 +109,20 @@ jobs:
               grep --line-buffered -E "error:|Test Case|TEST|Executed|WINDOW"
           }
           worked=0
-          tap test -test-iterations 5 -only-testing:PadTests/PadTests/testPanel -only-testing:PadTests/PadTests/testLargeWindow -only-testing:PadTests/PadTests/testSmallWindow || worked=1
+          only() { tap test-without-building "-only-testing:PadTests/PadTests/$1"; }
+          tap test -skip-testing:PadTests/PadTests/testDark -skip-testing:PadTests/PadTests/testSmallWindow -skip-testing:PadTests/PadTests/testLargeWindow || worked=1
           xcrun simctl ui "$id" appearance dark
-          tap test-without-building -only-testing:PadTests/PadTests/testDark || worked=1
+          only testDark || worked=1
+          xcrun simctl ui "$id" appearance light
+          only testSmallWindow || worked=1
+          # The iPad remembers the size of the window until the app is gone
+          xcrun simctl uninstall "$id" com.roopesh.togetherwhere || true
+          only testLargeWindow || worked=1
           exit $worked
       - name: Save the pictures to the iphone-screens branch
         if: ${{ !cancelled() }}
-        working-directory: ios/shots
         run: |
+          mkdir -p shots && cd shots
           # The last pictures stay where this run has no complete new set. The home screen is the last one taken on the iPhone.
           git clone -q --depth 1 -b iphone-screens "https://github.com/${{ github.repository }}" "$RUNNER_TEMP/old" || mkdir -p "$RUNNER_TEMP/old"
           if [ ! -e home.png ]; then rm -f ./*.png; cp "$RUNNER_TEMP"/old/*.png . || true; fi
