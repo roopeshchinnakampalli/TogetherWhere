@@ -49,8 +49,10 @@ struct WelcomeView: View {
             #endif
         }
         .foregroundStyle(Color.ink)
+        .frame(maxWidth: Device.isPad ? 480 : nil)
         .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 12)
         .padding(.bottom, wide ? 16 : 0)
+        .frame(maxWidth: Device.isPad ? .infinity : nil)
         .background {
             UnevenRoundedRectangle(topLeadingRadius: 34, bottomLeadingRadius: wide ? 34 : 0, bottomTrailingRadius: wide ? 34 : 0, topTrailingRadius: 34).fill(Color.sheet)
                 .shadow(color: .black.opacity(0.16), radius: 14, y: -6).ignoresSafeArea(edges: wide ? [] : .bottom)
@@ -62,7 +64,7 @@ struct WelcomeView: View {
         .background(alignment: .top) {
             Gathering(covered: wide ? 0 : covered, left: wide ? SidePanel.whole : 0, right: side).ignoresSafeArea()
         }
-        .onGeometryChange(for: Bool.self) { $0.isWide } action: { wide = $0 }
+        .onGeometryChange(for: Bool.self) { $0.isWide && $0.size.width > $0.size.height } action: { wide = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { side = $0 }
         .alert("Your invite code", isPresented: $askForCode) {
             TextField("ABC234", text: $code, prompt: .hint("ABC234")).textInputAutocapitalization(.characters).autocorrectionDisabled()

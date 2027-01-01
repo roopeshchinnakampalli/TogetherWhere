@@ -302,7 +302,7 @@ struct SettleView: View {
                     .listRowBackground(Color.cell)
                 }
             }
-            .listPage("Settle up").navigationBarTitleDisplayMode(.large)
+            .listPage("Settle up").navigationBarTitleDisplayMode(Device.isPad ? .inline : .large)
             .overlay {
                 if owed.isEmpty, waiting.isEmpty, done.isEmpty {
                     ContentUnavailableView("All settled up", systemImage: "checkmark.circle", description: Text("Nobody owes anybody anything."))

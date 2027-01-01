@@ -10,7 +10,6 @@ final class PadTests: XCTestCase {
 
     override func tearDown() {
         XCUIDevice.shared.orientation = .portrait
-        XCUIDevice.shared.appearance = .light
     }
 
     private func open(_ screen: String, demo: Bool = true, wait: Double = 3) {
@@ -49,9 +48,9 @@ final class PadTests: XCTestCase {
         }
     }
 
+    /// The simulator is set to dark before this one
     func testDark() {
         turn(.landscapeLeft)
-        XCUIDevice.shared.appearance = .dark
         for screen in ["trips", "trip", "dates", "places", "costs", "create"] {
             open(screen)
             shoot("dark-\(screen)")
@@ -92,9 +91,13 @@ final class PadTests: XCTestCase {
     func testWindow() {
         turn(.landscapeLeft)
         open("trips")
-        func at(_ x: Double, _ y: Double) -> XCUICoordinate { board.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-        at(0.997, 0.996).press(forDuration: 0.3, thenDragTo: at(0.45, 0.93), withVelocity: .slow, thenHoldForDuration: 0.5)
-        Thread.sleep(forTimeInterval: 2)
+        // The handle at the corner of the window
+        for (frame, inset) in [(app, 8.0), (board, 8.0), (app, 14.0), (board, 3.0), (app, 20.0)] where app.windows.firstMatch.frame.width > 1000 {
+            let corner = frame.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -inset, dy: -inset))
+            corner.press(forDuration: 0.15, thenDragTo: corner.withOffset(CGVector(dx: -720, dy: -60)), withVelocity: 400, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 2)
+            print("WINDOW \(inset) \(app.windows.firstMatch.frame)")
+        }
         shoot("window-trips")
         for screen in ["trip", "places", "costs"] {
             open(screen)

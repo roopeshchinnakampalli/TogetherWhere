@@ -309,7 +309,7 @@ struct PanelBar<Content: View>: View {
 
 /// A symbol with room around it to tap
 private struct PanelIcon: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.icon.frame(width: 46, height: 46).contentShape(.rect) }
+    func makeBody(configuration: Configuration) -> some View { Label(configuration).labelStyle(.iconOnly).frame(width: 46, height: 46).contentShape(.rect) }
 }
 
 extension GeometryProxy {
@@ -355,11 +355,16 @@ private extension GeometryProxy {
     nonisolated var listMargin: CGFloat { fullWidth > 660 ? (fullWidth - 620) / 2 : 20 }
 }
 
+/// Tall enough on an iPad for a form that is longer than the usual sheet
+struct TallForm: PresentationSizing {
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize { ProposedViewSize(width: 540, height: 740) }
+}
+
 extension View {
     func underList() -> some View { modifier(UnderList()) }
 
     /// A short task that comes up from the bottom and can be swiped away
-    func asSheet() -> some View { environment(\.isSheet, true).presentationDragIndicator(.visible) }
+    func asSheet() -> some View { environment(\.isSheet, true).presentationDragIndicator(Device.isPad ? .hidden : .visible) }
 
     /// Names a page for the back button and VoiceOver when the page shows its own heading
     func pageName(_ name: String) -> some View { navigationTitle(name).navigationBarTitleDisplayMode(.inline).toolbar(removing: .title) }
@@ -604,7 +609,7 @@ struct MapPage<Head: View, Content: View>: View {
                 // The map stays where the person left it when the card moves
                 // Apple's map keeps its name just above a lowered card. It's told once the card has come to rest, not while it moves.
                 // Apple's pins have to lie below the bar with the page's buttons: it takes every tap, also between the buttons
-                map(aside > 0 ? pins.map { $0.smaller } : pins, top: aside > 0 ? (street == nil ? 10 : max(area.safeAreaInsets.top, 10)) : top, bottom: stops[street != nil && height == .low ? .low : .half, default: 0] + area.safeAreaInsets.bottom, right: aside)
+                map(aside > 0 ? pins.map { $0.smaller } : pins, top: aside > 0 ? (street == nil ? 10 : max(area.safeAreaInsets.top, 10)) : Device.isPad ? min(top, 60) : top, bottom: stops[street != nil && height == .low ? .low : .half, default: 0] + area.safeAreaInsets.bottom, right: aside)
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         if isSheet { Color.clear.frame(height: 24) } else { handle(stops) }

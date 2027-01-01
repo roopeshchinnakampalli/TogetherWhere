@@ -103,8 +103,16 @@ jobs:
           xcrun simctl boot "$id"
           xcrun simctl status_bar "$id" override --time 9:41 --wifiBars 3 --batteryState charged --batteryLevel 100 || true
           mkdir -p shots/ipad
-          TEST_RUNNER_SHOTS="$PWD/shots/ipad" xcodebuild test -project Togetherwhere.xcodeproj -scheme PadTests -destination "id=$id" \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E "error:|Test Case|TEST|Executed|WINDOW"
+          export TEST_RUNNER_SHOTS="$PWD/shots/ipad"
+          tap() {
+            xcodebuild "$@" -project Togetherwhere.xcodeproj -scheme PadTests -destination "id=$id" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 |
+              grep --line-buffered -E "error:|Test Case|TEST|Executed|WINDOW"
+          }
+          worked=0
+          tap test -skip-testing:PadTests/PadTests/testDark || worked=1
+          xcrun simctl ui "$id" appearance dark
+          tap test-without-building -only-testing:PadTests/PadTests/testDark || worked=1
+          exit $worked
       - name: Save the pictures to the iphone-screens branch
         if: ${{ !cancelled() }}
         working-directory: ios/shots

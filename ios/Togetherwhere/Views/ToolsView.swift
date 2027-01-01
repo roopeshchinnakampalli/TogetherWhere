@@ -23,7 +23,7 @@ struct ToolView: View {
                 }
             }
             // Bookings is a map with its name on the card
-            .navigationBarTitleDisplayMode(tool == .bookings ? .inline : .large)
+            .navigationBarTitleDisplayMode(tool == .bookings || Device.isPad ? .inline : .large)
         }
     }
 }

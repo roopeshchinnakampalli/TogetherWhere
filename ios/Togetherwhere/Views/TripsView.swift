@@ -76,7 +76,7 @@ struct TripsView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .sheet(item: $sheet) { which in
             switch which {
-            case .create: TripForm(trip: nil) { path = [.trip($0)] }.asSheet()
+            case .create: TripForm(trip: nil) { path = [.trip($0)] }.asSheet().modifier(RoomyForm())
             case .join: JoinView { path = [.trip($0)] }.asSheet()
             case .notify: PushAskView()
             }
@@ -199,7 +199,7 @@ struct TripsView: View {
                         .accessibilityLabel("Your account")
                         addMenu.glassEffect(.regular.interactive(), in: .circle)
                     }
-                    .padding(.trailing, -6).padding(.bottom, 10)
+                    .padding(.trailing, -6).padding(.bottom, -4)
                 }
                 if trips.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -250,6 +250,11 @@ struct TripsView: View {
             }
         }
     }
+}
+
+/// The whole form in view on an iPad
+struct RoomyForm: ViewModifier {
+    func body(content: Content) -> some View { if Device.isPad { content.presentationSizing(TallForm()) } else { content } }
 }
 
 /// Moves the page's title in beside the buttons of an iPad's window

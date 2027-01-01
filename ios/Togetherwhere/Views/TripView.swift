@@ -28,18 +28,20 @@ struct TripView: View {
             // Nothing is hidden while the trip is still being planned: the map has little to show until there's a place
             let planning = trip.place == nil && plan == nil
             MapPage(pins: pins, zoom: trip.place == nil ? 4.1 : 4.8, tap: { _ in path.append(.part(trip.id, .places)) }, street: street, unfolds: !planning, opens: planning ? .full : .half) { height in
-                if pane == .panel {
-                    PanelBar {
-                        Button("All trips", systemImage: "chevron.left") { path = [] }.glassEffect(.regular.interactive(), in: .circle)
-                        Spacer(minLength: 0)
-                        HStack(spacing: 0) { buttons(me, plan != nil) }.glassEffect(.regular.interactive(), in: .capsule)
+                VStack(alignment: .leading, spacing: 0) {
+                    if pane == .panel {
+                        PanelBar {
+                            Button("All trips", systemImage: "chevron.left") { path = [] }.glassEffect(.regular.interactive(), in: .circle)
+                            Spacer(minLength: 0)
+                            HStack(spacing: 0) { buttons(me, plan != nil) }.glassEffect(.regular.interactive(), in: .capsule)
+                        }
+                        .padding(.horizontal, -6).padding(.bottom, 12)
                     }
-                    .padding(.horizontal, -6).padding(.bottom, 12)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(trip.name).font(.system(.title, weight: .bold)).tracking(-0.6).lineLimit(2).accessibilityAddTraits(.isHeader)
-                    Text(plan.map { soon($0, lowered: height == .low) } ?? summary(next, done: done, of: steps.count, lowered: height == .low))
-                        .foregroundStyle(Color.muted).id(height == .low).transition(.takesOver)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(trip.name).font(.system(.title, weight: .bold)).tracking(-0.6).lineLimit(2).accessibilityAddTraits(.isHeader)
+                        Text(plan.map { soon($0, lowered: height == .low) } ?? summary(next, done: done, of: steps.count, lowered: height == .low))
+                            .foregroundStyle(Color.muted).id(height == .low).transition(.takesOver)
+                    }
                 }
             } content: { _ in
                 if let plan { TravelDay(plan: plan, friends: friends, now: now) { path.append(.tool(trip.id, .bookings)) } }
@@ -56,7 +58,7 @@ struct TripView: View {
             .toolbar(pane == .map ? .hidden : .automatic, for: .navigationBar)
             .pageName(trip.name)
             .eachMinute($now)
-            .sheet(isPresented: $editing) { TripForm(trip: trip).asSheet() }
+            .sheet(isPresented: $editing) { TripForm(trip: trip).asSheet().modifier(RoomyForm()) }
             .sheet(isPresented: $adding) { AddCostView(trip: trip, friends: friends, me: me).asSheet() }
             .sheet(isPresented: $chatting) { ChatSheet(trip: trip) }
             #if DEBUG
@@ -266,7 +268,7 @@ private struct Planner: View {
             group("Plan the trip") {
                 ForEach(Array(plan.enumerated()), id: \.element.id) { i, stop in
                     if i > 0 { Divider().padding(.leading, 62) }
-                    row(stop.done ? "checkmark" : stop.icon, stop.title, (stop.id == next ? "Next: " : "") + clean(stop.note), mark: stop.done ? .done : stop.id == next ? .next : .plain, on: isOpen(stop), action: stop.open) {
+                    row(stop.done ? "checkmark" : stop.icon, stop.title, (stop.id == next ? "Next: " : "") + clean(pane != nil && stop.icon == "calendar" ? String(stop.note.prefix { $0 != "." }) : stop.note), mark: stop.done ? .done : stop.id == next ? .next : .plain, on: isOpen(stop), action: stop.open) {
                         StopExtra(stop: stop, friends: friends)
                     }
                     .accessibilityValue(stop.done ? "Done" : "")
