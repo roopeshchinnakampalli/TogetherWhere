@@ -11,7 +11,6 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -173,8 +172,8 @@ data class TripLink(val trip: String?, val page: String = TRIP) {
 
         fun read(url: String): TripLink? {
             if (url == TripLink(null).url) return TripLink(null)
-            val (id, page) = Regex("togetherwhere://trip/([0-9a-fA-F-]{36})/([a-z]+)").matchEntire(url)?.destructured ?: return null
-            return runCatching { TripLink("${UUID.fromString(id)}", if (page in pages) page else TRIP) }.getOrNull()
+            val (id, page) = Regex("togetherwhere://trip/([0-9a-z-]{1,36})/([a-z]+)").matchEntire(url)?.destructured ?: return null
+            return TripLink(id, if (page in pages) page else TRIP)
         }
     }
 }

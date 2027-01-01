@@ -84,6 +84,6 @@ class TripCardTest {
         val id = "0b6e1c1e-0000-4000-8000-000000000001"
         listOf(TripLink(id), TripLink(id, "packing"), TripLink(null)).forEach { assertEquals(it, TripLink.read(it.url)) }
         assertEquals("a page this version doesn't have", TripLink(id), TripLink.read("togetherwhere://trip/$id/karaoke"))
-        listOf("togetherwhere://join/ABC234", "togetherwhere://trip/demo/trip", "https://www.togetherwhere.com/join/ABC234").forEach { assertNull(it, TripLink.read(it)) }
+        listOf("togetherwhere://join/ABC234", "togetherwhere://trip/../trip", "https://www.togetherwhere.com/join/ABC234").forEach { assertNull(it, TripLink.read(it)) }
     }
 }

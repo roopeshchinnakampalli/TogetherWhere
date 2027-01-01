@@ -24,15 +24,15 @@ adb shell cmd uimode night yes; sleep 8
 shoot home-dark
 adb shell cmd uimode night no; sleep 4
 # The list that holding the widget and its settings opens
-id=$(adb shell dumpsys appwidget | grep -A3 "TripWidgetReceiver" | grep -oE "id=[0-9]+" | head -1 | cut -d= -f2)
+id=$(adb shell dumpsys appwidget | grep -B2 "provider=.*TripWidgetReceiver" | grep -oE "\] id=[0-9]+" | cut -d= -f2)
 echo "widget $id"
-adb shell dumpsys appwidget | grep -n -B2 -A8 togetherwhere | head -60
 adb shell am start -W -a android.appwidget.action.APPWIDGET_CONFIGURE -n $app/.widget.PickTripActivity --ei appWidgetId "${id:-1}"; sleep 4
 shoot pick
 press "Spring getaway"; sleep 6
-adb shell input keyevent HOME; sleep 4
+adb shell input keyevent HOME; sleep 3
+adb shell input swipe 900 1300 150 1300 200; sleep 4
 shoot home-picked
 # A tap opens the app
 press "Spring getaway"; sleep 6
 shoot tapped
-adb logcat -d | grep -iE "AndroidRuntime|GlanceAppWidget|Togetherwhere" | tail -40 || true
+adb logcat -d | grep -E "E AndroidRuntime|GlanceAppWidget|W Togetherwhere" | tail -40 || true
