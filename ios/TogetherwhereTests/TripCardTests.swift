@@ -73,9 +73,9 @@ final class TripCardTests: XCTestCase {
         var spring = try trips()[0]
         spring.startDate = "2027-04-15"
         let changes = Glance.changes([try card(spring)], after: try at("2027-04-14", 20))
-        XCTAssertEqual(changes.count, 9, "seven midnights, the flight and the van")
+        XCTAssertEqual(changes.count, 11, "seven midnights, the flight and the van, and an hour before those")
         XCTAssertEqual(changes[0], try at("2027-04-15", 0))
-        XCTAssertEqual(changes[1], try at("2027-04-15", 8, 5))
+        XCTAssertEqual(changes[2], try at("2027-04-15", 8, 5))
         XCTAssertEqual(changes, changes.sorted())
         XCTAssertEqual(Glance.changes([], after: .now), [])
     }
@@ -122,10 +122,12 @@ final class TripCardTests: XCTestCase {
         ])
         var long = set[0]
         long = TripCard(id: long.id, name: "Grandma and Grandpa's 50th anniversary", cover: "city", place: "San Francisco", startDay: "2027-12-28", nights: 9, people: 23, before: [.init(title: "Settle up with Sofia Montgomery-Castellanos", note: "See what you owe", icon: "receipt", page: "settle")] + long.before, stops: [])
+        var early = away
+        early.stops.removeFirst()
         let stages: [(String, Glance)] = [
             ("1-planning", Glance(planning, now: try at("2027-04-01"))), ("2-before", Glance([try card(try trips()[1])], now: try at("2027-06-06"))),
             ("3-today", Glance([away], now: .now)), ("4-during", Glance(set, now: try at("2027-04-16"))), ("5-over", Glance([try card(lake)], now: try at("2027-06-15"))),
-            ("6-none", Glance([], now: .now)), ("7-closed", Glance(nil, now: .now)), ("8-long", Glance([long], now: try at("2027-06-15"))),
+            ("6-none", Glance([], now: .now)), ("7-closed", Glance(nil, now: .now)), ("9-hours", Glance([early], now: .now)), ("8-long", Glance([long], now: try at("2027-06-15"))),
         ]
         for look in ["", "-dark", "-clear"] {
             let dark = look != ""

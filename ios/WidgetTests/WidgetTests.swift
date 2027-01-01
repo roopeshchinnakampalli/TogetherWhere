@@ -27,6 +27,11 @@ final class WidgetTests: XCTestCase {
             wait(4)
             shoot(size)
         }
+        // A phone that was just started can take a while to ask the widget what it says
+        for i in 1...4 where !home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'days to go'")).firstMatch.exists {
+            wait(20)
+            shoot("waited-\(i)")
+        }
         // A tap opens the trip that the widget shows
         let widget = home.icons.matching(NSPredicate(format: "label CONTAINS[c] 'TogetherWR'")).element(boundBy: 0)
         if widget.exists { widget.tap(); wait(4); shoot("tapped") }

@@ -88,7 +88,9 @@ struct TripGlanceView: View {
 
     /// Counts down by itself
     private func countdown(to date: Date, size: CGFloat) -> some View {
-        Countdown(date: date).font(.system(size: size, weight: .bold)).monospacedDigit().tracking(-0.8).lineLimit(1).minimumScaleFactor(0.45)
+        // "2 hours, 49 minutes" takes two lines
+        Countdown(date: date).font(.system(size: glance.isSoon ? size : size * 0.7, weight: .bold)).monospacedDigit().tracking(-0.6)
+            .lineLimit(glance.isSoon ? 1 : 2).minimumScaleFactor(0.6)
             .widgetAccentable()
     }
 
@@ -247,7 +249,7 @@ struct TripGlanceView: View {
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 0) {
                 if case .next(let stop, let date) = glance.moment {
-                    countdown(to: date, size: 30)
+                    countdown(to: date, size: 30).multilineTextAlignment(.trailing)
                     Text("\(stop.short), \(stop.clock ?? "")").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                 } else {
                     number(big.0, size: big.0.count < 4 ? 48 : 30)
@@ -300,9 +302,9 @@ struct TripGlanceView: View {
                 case .during(let day):
                     Text("Day").font(.caption.weight(.semibold))
                     Text("\(day)").font(.system(size: 26, weight: .bold)).widgetAccentable()
-                case .next(let stop, let date):
+                case .next(let stop, _):
                     Image(systemName: stop.icon).font(.system(size: 20, weight: .semibold)).widgetAccentable()
-                    Text(date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())).font(.subheadline.weight(.bold)).minimumScaleFactor(0.7).privacySensitive()
+                    Text((stop.clock ?? "").filter { !$0.isLetter && !$0.isWhitespace }).font(.subheadline.weight(.bold)).minimumScaleFactor(0.7).privacySensitive()
                 case .planning, .over, .closed, .noTrip:
                     Image(systemName: glance.step?.icon ?? "suitcase.fill").font(.system(size: 26, weight: .semibold)).widgetAccentable()
                 }

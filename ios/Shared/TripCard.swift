@@ -109,6 +109,8 @@ struct Glance: Equatable {
     /// What's booked today, in order, and what isn't over yet
     var today: [TripCard.Stop] = []
     private var later: [TripCard.Stop] = []
+    /// It starts within the hour, so the countdown is short
+    private(set) var isSoon = false
     /// The trip has started
     private var isAway = false
 
@@ -123,6 +125,7 @@ struct Glance: Equatable {
         later = card.stops.filter { $0.day > day }.sorted { ($0.day, order($0), $0.id) < ($1.day, order($1), $1.id) }
         if let next = today.first(where: { $0.start != nil }), let start = next.start {
             moment = .next(next, at: start)
+            isSoon = start.timeIntervalSince(now) <= 3600
         } else if let first = card.startDay {
             let days = Day.between(day, first)
             moment = days > 0 ? .before(days: days) : -days <= card.nights ? .during(day: 1 - days) : .over
@@ -177,7 +180,7 @@ struct Glance: Equatable {
         guard let cards, !cards.isEmpty else { return [] }
         let today = Calendar.current.startOfDay(for: now)
         let midnights = (1...7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }
-        let starts = cards.flatMap(\.stops).compactMap(\.start).filter { $0 > now && $0 < midnights.last! }
+        let starts = cards.flatMap(\.stops).compactMap(\.start).flatMap { [$0, $0.addingTimeInterval(-3600)] }.filter { $0 > now && $0 < midnights.last! }
         return Array(Set(midnights + starts)).sorted()
     }
 }
