@@ -5,6 +5,7 @@ import SwiftUI
 struct TripView: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
+    @Environment(\.pane) private var pane
     let trip: Trip
     @Binding var path: [Route]
     @State private var editing = false
@@ -27,6 +28,14 @@ struct TripView: View {
             // Nothing is hidden while the trip is still being planned: the map has little to show until there's a place
             let planning = trip.place == nil && plan == nil
             MapPage(pins: pins, zoom: trip.place == nil ? 4.1 : 4.8, tap: { _ in path.append(.part(trip.id, .places)) }, street: street, unfolds: !planning, opens: planning ? .full : .half) { height in
+                if pane == .panel {
+                    PanelBar {
+                        Button("All trips", systemImage: "chevron.left") { path = [] }.glassEffect(.regular.interactive(), in: .circle)
+                        Spacer(minLength: 0)
+                        HStack(spacing: 0) { buttons(me, plan != nil) }.glassEffect(.regular.interactive(), in: .capsule)
+                    }
+                    .padding(.horizontal, -6).padding(.bottom, 12)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(trip.name).font(.system(.title, weight: .bold)).tracking(-0.6).lineLimit(2).accessibilityAddTraits(.isHeader)
                     Text(plan.map { soon($0, lowered: height == .low) } ?? summary(next, done: done, of: steps.count, lowered: height == .low))
@@ -41,30 +50,17 @@ struct TripView: View {
                 }
             }
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if plan != nil {
-                        Button("Group chat", systemImage: "ellipsis.bubble") {
-                            if let link = trip.chatUrl.flatMap(URL.init) { openURL(link) } else { chatting = true }
-                        }
-                    } else {
-                        Button("Invite friends", systemImage: "person.badge.plus") { path.append(.people(trip.id)) }
-                    }
-                    Menu("More", systemImage: "ellipsis") {
-                        if plan != nil { Button("Invite friends", systemImage: "person.badge.plus") { path.append(.people(trip.id)) } }
-                        if me.role == "organizer" { Button("Edit trip", systemImage: "pencil") { editing = true } }
-                        if trip.chatUrl != nil { Button("Change chat link", systemImage: "ellipsis.bubble") { chatting = true } }
-                        Button("Leave trip", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { leaving = true }
-                        if me.role == "organizer" { Button("Delete trip", systemImage: "trash", role: .destructive) { deleting = true } }
-                    }
-                }
+                ToolbarItemGroup(placement: .topBarTrailing) { buttons(me, plan != nil) }
             }
+            // On an iPad the panel has them
+            .toolbar(pane == .map ? .hidden : .automatic, for: .navigationBar)
             .pageName(trip.name)
             .eachMinute($now)
             .sheet(isPresented: $editing) { TripForm(trip: trip).asSheet() }
             .sheet(isPresented: $adding) { AddCostView(trip: trip, friends: friends, me: me).asSheet() }
             .sheet(isPresented: $chatting) { ChatSheet(trip: trip) }
             #if DEBUG
-            .onAppear { if UserDefaults.standard.string(forKey: "screen")?.hasPrefix("chat") == true { chatting = true } }
+            .onAppear { if UserDefaults.standard.string(forKey: "screen")?.hasPrefix("chat") == true, pane != .map { chatting = true } }
             #endif
             .alert("Leave \(trip.name)?", isPresented: $leaving) {
                 Button("Leave", role: .destructive) { store.leave(trip) { path = [] } }
@@ -74,6 +70,24 @@ struct TripView: View {
                 Button("Delete", role: .destructive) { store.deleteTrip(trip) { path = [] } }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("The trip and everything in it are deleted for everyone. This can't be undone.") }
+        }
+    }
+
+    /// At the top of the page, or of the panel on an iPad
+    @ViewBuilder private func buttons(_ me: Member, _ travels: Bool) -> some View {
+        if travels {
+            Button("Group chat", systemImage: "ellipsis.bubble") {
+                if let link = trip.chatUrl.flatMap(URL.init) { openURL(link) } else { chatting = true }
+            }
+        } else {
+            Button("Invite friends", systemImage: "person.badge.plus") { path.append(.people(trip.id)) }
+        }
+        Menu("More", systemImage: "ellipsis") {
+            if travels { Button("Invite friends", systemImage: "person.badge.plus") { path.append(.people(trip.id)) } }
+            if me.role == "organizer" { Button("Edit trip", systemImage: "pencil") { editing = true } }
+            if trip.chatUrl != nil { Button("Change chat link", systemImage: "ellipsis.bubble") { chatting = true } }
+            Button("Leave trip", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { leaving = true }
+            if me.role == "organizer" { Button("Delete trip", systemImage: "trash", role: .destructive) { deleting = true } }
         }
     }
 
@@ -235,6 +249,8 @@ struct Stop: Identifiable {
 /// A trip as one list in two groups like the iPhone's Settings: what to decide, then what the group shares
 private struct Planner: View {
     @Environment(Store.self) private var store
+    @Environment(\.pane) private var pane
+    @Environment(\.pageBeside) private var pageBeside
     let trip: Trip
     let stops: [Stop]
     let friends: Friends
@@ -250,26 +266,39 @@ private struct Planner: View {
             group("Plan the trip") {
                 ForEach(Array(plan.enumerated()), id: \.element.id) { i, stop in
                     if i > 0 { Divider().padding(.leading, 62) }
-                    row(stop.done ? "checkmark" : stop.icon, stop.title, (stop.id == next ? "Next: " : "") + clean(stop.note), mark: stop.done ? .done : stop.id == next ? .next : .plain, action: stop.open) {
+                    row(stop.done ? "checkmark" : stop.icon, stop.title, (stop.id == next ? "Next: " : "") + clean(stop.note), mark: stop.done ? .done : stop.id == next ? .next : .plain, on: isOpen(stop), action: stop.open) {
                         StopExtra(stop: stop, friends: friends)
                     }
                     .accessibilityValue(stop.done ? "Done" : "")
                 }
             }
             group("For the group") {
-                row("person.2.fill", "People", trip.peopleSet ? "\(friends.here.count) people in" : "Just you so far. Invite friends", action: people) {
+                row("person.2.fill", "People", trip.peopleSet ? "\(friends.here.count) people in" : "Just you so far. Invite friends", on: isOpen(.people(trip.id)), action: people) {
                     // Your own picture too, even while it's just you
                     Avatars(friends: friends.here, size: 30, most: 4, ring: .panel)
                 }
                 Divider().padding(.leading, 62)
                 row("ellipsis.bubble", "Group chat", trip.chatUrl == nil ? "Add your WhatsApp or other group" : "Open the group") { tool(.chat) } extra: { EmptyView() }
                 Divider().padding(.leading, 62)
-                row("photo", "Photos", trip.photos.isEmpty ? "Share album links" : plural(trip.photos.count, "album")) { tool(.photos) } extra: { EmptyView() }
+                row("photo", "Photos", trip.photos.isEmpty ? "Share album links" : plural(trip.photos.count, "album"), on: isOpen(.tool(trip.id, .photos))) { tool(.photos) } extra: { EmptyView() }
                 Divider().padding(.leading, 62)
-                row("airplane", "Bookings", trip.bookings.isEmpty ? "Flights, stays and cars" : plural(store.shown(trip, trip.bookings).count, "booking")) { tool(.bookings) } extra: { EmptyView() }
+                row("airplane", "Bookings", trip.bookings.isEmpty ? "Flights, stays and cars" : plural(store.shown(trip, trip.bookings).count, "booking"), on: isOpen(.tool(trip.id, .bookings))) { tool(.bookings) } extra: { EmptyView() }
                 Divider().padding(.leading, 62)
-                row("backpack", "Packing", needed > 0 ? "\(needed) still needed" : "Who brings what") { tool(.packing) } extra: { EmptyView() }
+                row("backpack", "Packing", needed > 0 ? "\(needed) still needed" : "Who brings what", on: isOpen(.tool(trip.id, .packing))) { tool(.packing) } extra: { EmptyView() }
             }
+        }
+    }
+
+    /// True for the row whose page is open beside the panel, on an iPad
+    private func isOpen(_ page: Route) -> Bool { pane == .panel && pageBeside == page }
+
+    private func isOpen(_ stop: Stop) -> Bool {
+        switch stop.icon {
+        case "calendar": isOpen(.part(trip.id, .dates))
+        case "mappin.and.ellipse": isOpen(.part(trip.id, .places))
+        case "ticket": isOpen(.part(trip.id, .things))
+        case "receipt": isOpen(.part(trip.id, .costs)) || isOpen(.settle(trip.id))
+        default: false
         }
     }
 
@@ -288,7 +317,7 @@ private struct Planner: View {
         .padding(.top, 14)
     }
 
-    private func row(_ icon: String, _ title: String, _ note: String, mark: Mark = .plain, action: @escaping () -> Void, @ViewBuilder extra: () -> some View) -> some View {
+    private func row(_ icon: String, _ title: String, _ note: String, mark: Mark = .plain, on: Bool = false, action: @escaping () -> Void, @ViewBuilder extra: () -> some View) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon).font(.system(size: 16, weight: mark == .done ? .bold : .semibold))
@@ -303,12 +332,14 @@ private struct Planner: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 extra()
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+                // On an iPad the page opens beside the list, and the row is marked instead
+                if pane == nil { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color.muted).accessibilityHidden(true) }
             }
             .multilineTextAlignment(.leading).padding(.vertical, 9).frame(minHeight: 58).contentShape(.rect)
+            .background { if on { RoundedRectangle(cornerRadius: 16).fill(Color.picked).padding(.horizontal, -9).padding(.vertical, 2) } }
             .accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

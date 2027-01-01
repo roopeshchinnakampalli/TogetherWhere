@@ -13,12 +13,17 @@ struct MatchCard: View {
     let me: Member
     let status: MatchStatus
     let open: (MatchStep) -> Void
+    @Environment(\.isRoomy) private var isRoomy
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let answered = trip.answered
         let waiting = trip.people.filter { person in !answered.contains { $0.id == person.id } }
         let found = !trip.newestIdeas.isEmpty
-        VStack(alignment: .leading, spacing: 14) {
+        // One row where there is room for it, on an iPad
+        let inRow = isRoomy && !textSize.isAccessibilitySize
+        let shape = inRow ? AnyLayout(HStackLayout(spacing: 20)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+        shape {
             VStack(alignment: .leading, spacing: 4) {
                 Text(answered.contains { $0.id == me.id } || found || status.paused ? "Trip matchmaker" : "Can't agree on a place?").font(.title3.bold())
                 Group {
@@ -36,10 +41,11 @@ struct MatchCard: View {
                 }
                 .font(.subheadline).foregroundStyle(Color.muted)
             }
+            .frame(maxWidth: inRow ? .infinity : nil, alignment: .leading)
             HStack(spacing: 10) {
                 Avatars(friends: answered.map { friends[$0.id] }, size: 28, most: 4, ring: .panel)
                 if !answered.isEmpty { Text("\(answered.count) of \(trip.people.count) in").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.7) }
-                Spacer(minLength: 0)
+                if !inRow { Spacer(minLength: 0) }
                 if trip.lastSearch(.places)?.isRunning == true {
                     SmallButton(title: "Watch") { open(.searching) }
                 } else if found {
@@ -48,6 +54,7 @@ struct MatchCard: View {
                     if trip.answer(me.id) == nil { SmallButton(title: "Add yours") { open(.answer) } } else { SmallButton(title: "Continue") { open(.group) } }
                 }
             }
+            .fixedSize(horizontal: inRow, vertical: false)
         }
         .padding(18).panel()
     }

@@ -43,7 +43,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
-        # The Turning class keeps every iPhone but an open iPhone Duo upright
+        # The Turning class keeps every iPhone but an open iPhone Duo upright. An iPad turns freely.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         SupabaseHost: $(SUPABASE_HOST)
         SupabaseKey: $(SUPABASE_KEY)
@@ -57,7 +57,7 @@ targets:
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "38"
         SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
   TogetherwhereTests:
@@ -70,7 +70,27 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
+  # Opens the app on an iPad simulator, taps through it and takes pictures
+  PadTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PadTests]
+    dependencies:
+      - target: Togetherwhere
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "2"
+        TEST_TARGET_NAME: Togetherwhere
 schemes:
+  PadTests:
+    build:
+      targets:
+        Togetherwhere: [test]
+        PadTests: [test]
+    test:
+      targets: [PadTests]
   Togetherwhere:
     build:
       targets:

@@ -31,6 +31,8 @@ extension Color {
     static let onGo = Color(0xFFFFFF, 0xFFFFFF)
     static let tint = Color(0xE1EDFD, 0x3A3A3C)
     static let onTint = Color(0x0B57C9, 0x8CC4FF)
+    /// Behind the row whose page is open beside it, on an iPad
+    static let picked = Color(0xCFE2FD, 0x48484C)
     static let hot = Color(0xFFE4DC, 0x4F261C)
     static let onHot = Color(0xA8280F, 0xFFB3A1)
     static let chosen = Color(0x0B57C9, 0x2270EA)

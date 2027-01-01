@@ -54,12 +54,12 @@ struct PushSettingsView: View {
             if push.permission == .denied {
                 Section {
                     Button("Open Settings") { if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) } }.foregroundStyle(Color.onTint)
-                } header: { Text("Notifications are off").textCase(nil) } footer: { Text("Turn them on for Togetherwhere in your iPhone's Settings.") }
+                } header: { Text("Notifications are off").textCase(nil) } footer: { Text("Turn them on for Togetherwhere in your \(Device.name)'s Settings.") }
                     .listRowBackground(Color.cell)
             } else if push.permission == .notDetermined {
                 Section {
                     Button("Turn on notifications") { Task { await push.ask() } }.foregroundStyle(Color.onTint)
-                } footer: { Text("Your iPhone asks you first.") }
+                } footer: { Text("Your \(Device.name) asks you first.") }
                     .listRowBackground(Color.cell)
             }
             if failed {

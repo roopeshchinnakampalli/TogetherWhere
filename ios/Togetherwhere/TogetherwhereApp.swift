@@ -19,6 +19,7 @@ struct TogetherwhereApp: App {
 /// The app turns with the phone only on a screen as large as the inside of iPhone Duo. Other iPhones stay upright.
 final class Turning: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        Device.isPad = UIDevice.current.userInterfaceIdiom == .pad
         Push.shared.prepare()
         return true
     }
@@ -30,9 +31,19 @@ final class Turning: NSObject, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        if Device.isPad { return .all }
         guard let size = window?.bounds.size else { return .portrait }
         return min(size.width, size.height) >= 600 ? .all : .portrait
     }
+}
+
+enum Device {
+    /// Set once, before the first page shows
+    nonisolated(unsafe) static var isPad = false
+    static var name: String { isPad ? "iPad" : "iPhone" }
+
+    /// Room for the trip and a page next to each other. An iPad has it upright too. An iPhone Duo has it only when it's open and sideways.
+    static func isWide(_ width: CGFloat, _ tall: CGFloat, pad: Bool = isPad) -> Bool { width >= 700 && tall >= 500 && (pad || width > tall) }
 }
 
 enum InviteCode {

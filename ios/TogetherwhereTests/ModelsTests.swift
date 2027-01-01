@@ -296,6 +296,16 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(trip.progress("s"), .failed, "the server gave up")
     }
 
+    func testRoomForTwoPages() {
+        XCTAssertTrue(Device.isWide(1210, 834, pad: true))
+        XCTAssertTrue(Device.isWide(834, 1210, pad: true), "an iPad has the panel upright too")
+        XCTAssertTrue(Device.isWide(744, 1133, pad: true), "iPad mini")
+        XCTAssertFalse(Device.isWide(600, 800, pad: true), "a small window is like an iPhone")
+        XCTAssertTrue(Device.isWide(951, 669, pad: false), "an open iPhone Duo")
+        XCTAssertFalse(Device.isWide(669, 951, pad: false), "the same upright")
+        XCTAssertFalse(Device.isWide(874, 402, pad: false), "an iPhone on its side")
+    }
+
     func testWording() {
         XCTAssertEqual(nameList(["You"]), "you")
         XCTAssertEqual(nameList(["Maya", "Dev", "You"]), "Maya, Dev and you")

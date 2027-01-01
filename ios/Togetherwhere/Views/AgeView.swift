@@ -87,7 +87,7 @@ private struct TooYoungView: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 6) {
                 if store.phoneSaysUnder != nil {
-                    Text("This comes from the age set on this iPhone.").font(.footnote).foregroundStyle(Color.muted).padding(.bottom, 6)
+                    Text("This comes from the age set on this \(Device.name).").font(.footnote).foregroundStyle(Color.muted).padding(.bottom, 6)
                     BigButton(title: "Check again") { store.askPhoneForAge() }
                 } else {
                     BigButton(title: "Change my answer", action: change)

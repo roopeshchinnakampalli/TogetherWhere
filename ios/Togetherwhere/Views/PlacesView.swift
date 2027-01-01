@@ -30,6 +30,8 @@ struct PlacesView: View {
     @State private var removing: Place?
     @State private var reopening = false
     @State private var choosing = false
+    @Environment(\.isRoomy) private var isRoomy
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private var iOrganize: Bool { me.role == "organizer" }
 
@@ -110,10 +112,13 @@ struct PlacesView: View {
     }
 
     /// Always in view for the one who decides, tie or not, so that nobody has to find it
-    private var pickBar: some View {
-        VStack(spacing: 8) {
-            Text("You\u{2019}re the organizer. Pick when the group has voted.").font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center)
-            BigButton(title: "Pick the final place") { choosing = true }
+    @ViewBuilder private var pickBar: some View {
+        let note = Text("You\u{2019}re the organizer. Pick when the group has voted.").font(.footnote).foregroundStyle(Color.muted)
+        let pick = BigButton(title: "Pick the final place") { choosing = true }
+        if isRoomy, !textSize.isAccessibilitySize {
+            HStack(spacing: 20) { note; Spacer(minLength: 0); pick.frame(width: 250) }.frame(maxWidth: 860)
+        } else {
+            VStack(spacing: 8) { note.multilineTextAlignment(.center); pick }
         }
     }
 

@@ -54,6 +54,7 @@ jobs:
           xcodebuild test-without-building -project Togetherwhere.xcodeproj -scheme Togetherwhere -destination "id=$SIM" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E "error:|Test Case|TEST|Executed"
       - name: Pictures of each screen, with the sample trip
+        if: ${{ !contains(github.event.head_commit.message, '[iPad pictures only]') }}
         run: |
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/Togetherwhere.app
           # The same clock, signal and battery on every picture
@@ -88,7 +89,24 @@ jobs:
           xcrun simctl terminate "$SIM" com.roopesh.togetherwhere || true
           sleep 4
           xcrun simctl io "$SIM" screenshot shots/home.png
+      # Also when an iPhone picture went wrong
+      - name: Tap through the iPad layout, with pictures
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          xcrun simctl shutdown "$SIM" || true
+          id=$(xcrun simctl list devices available --json | python3 -c "
+          import json, sys
+          found = [d for r, ds in json.load(sys.stdin)['devices'].items() if 'iOS-26' in r for d in ds if d['name'].startswith('iPad')]
+          print(next((d for d in found if '11-inch' in d['name']), found[-1])['udid'])")
+          xcrun simctl boot "$id"
+          xcrun simctl status_bar "$id" override --time 9:41 --wifiBars 3 --batteryState charged --batteryLevel 100 || true
+          mkdir -p shots/ipad
+          TEST_RUNNER_SHOTS="$PWD/shots/ipad" xcodebuild test -project Togetherwhere.xcodeproj -scheme PadTests -destination "id=$id" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E "error:|Test Case|TEST|Executed|WINDOW"
       - name: Save the pictures to the iphone-screens branch
+        if: ${{ !cancelled() }}
         working-directory: ios/shots
         run: |
           git init -q -b iphone-screens

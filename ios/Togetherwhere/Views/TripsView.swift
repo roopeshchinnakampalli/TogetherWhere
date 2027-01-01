@@ -6,6 +6,7 @@ struct TripsView: View {
     @State private var sheet: Sheet?
     /// Room for the trip and a page next to each other
     @State private var wide = false
+    @State private var width: CGFloat = 0
     @State private var now = Clock.now
 
     private enum Sheet: String, Identifiable { case create, join, notify; var id: String { rawValue } }
@@ -13,21 +14,28 @@ struct TripsView: View {
     var body: some View {
         HStack(spacing: 0) {
             // On a wide screen the trip stays at the left while one of its pages is open. The stack is the same in every shape, so folding keeps the page and what was typed.
-            if wide, path.count > 1, case .trip(let id) = path[0], let trip = store.trip(id) {
+            if hasPanel {
+                // The panel lies over this, or over the map when no page is open
+                if isBeside { Color.page.frame(width: panelWhole).ignoresSafeArea() }
+            } else if wide, path.count > 1, case .trip(let id) = path[0], let trip = store.trip(id) {
                 TripView(trip: trip, path: Binding { Array(path.prefix(1)) } set: { path = $0 })
                     .environment(\.pageBeside, path[1])
                     .frame(width: SidePanel.whole).background(Color.page)
             }
             NavigationStack(path: $path) {
-                content
+                content(hasPanel ? .map : nil)
                     // Beside the buttons, but not one of them: anything in the bar without glass makes Apple's map put a frosted band under the bar
                     .overlay(alignment: .topLeading) {
-                        Text("Trips").font(.largeTitle.bold()).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
-                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                            .padding(.leading, 16).alignmentGuide(.top) { $0[.bottom] + 12 }
-                            .allowsHitTesting(false)
+                        if !hasPanel {
+                            Text("Trips").font(.largeTitle.bold()).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                .modifier(PastWindowButtons())
+                                .padding(.leading, 16).alignmentGuide(.top) { $0[.bottom] + 12 }
+                                .allowsHitTesting(false)
+                        }
                     }
                     .pageName("Trips")
+                    .toolbar(hasPanel ? .hidden : .automatic, for: .navigationBar)
                     .toolbar {
                         // Your own picture and color, like the account button in Apple's apps. A plain person until your name has loaded.
                         if store.name.isEmpty {
@@ -40,28 +48,32 @@ struct TripsView: View {
                         }
                         ToolbarSpacer(.fixed, placement: .topBarTrailing)
                         ToolbarItem(placement: .topBarTrailing) {
-                            Menu("Add a trip", systemImage: "plus") {
-                                Button("Start a trip", systemImage: "map") { sheet = .create }
-                                Button("Join with a code", systemImage: "ticket") { sheet = .join }
-                            }
+                            addMenu
                         }
                     }
                     .navigationDestination(for: Route.self) { route in
-                        switch route {
-                        case .trip(let id): WithTrip(id: id, path: $path) { TripView(trip: $0, path: $path) }
-                        case .part(let id, let part): WithTrip(id: id, path: $path) { PartView(trip: $0, part: part, path: $path) }
-                        case .tool(let id, let tool): WithTrip(id: id, path: $path) { ToolView(trip: $0, tool: tool, path: $path) }
-                        case .people(let id): WithTrip(id: id, path: $path) { PeopleView(trip: $0) }
-                        case .settle(let id): WithTrip(id: id, path: $path) { SettleView(trip: $0) }
-                        case .account: AccountView()
-                        case .notifications: PushSettingsView()
+                        Group {
+                            switch route {
+                            case .trip(let id): WithTrip(id: id, path: $path) { TripView(trip: $0, path: $path).environment(\.pane, hasPanel ? .map : nil) }
+                            case .part(let id, let part): WithTrip(id: id, path: $path) { PartView(trip: $0, part: part, path: $path) }
+                            case .tool(let id, let tool): WithTrip(id: id, path: $path) { ToolView(trip: $0, tool: tool, path: $path) }
+                            case .people(let id): WithTrip(id: id, path: $path) { PeopleView(trip: $0) }
+                            case .settle(let id): WithTrip(id: id, path: $path) { SettleView(trip: $0) }
+                            case .account: AccountView()
+                            case .notifications: PushSettingsView()
+                            }
                         }
+                        .modifier(Beside(on: hasPanel && (path.firstIndex(of: route) ?? first) == first && !isTrip(route)) { path = Array(path.prefix(first)) })
                     }
                     .task { await store.keepFresh() }
                     .eachMinute($now)
             }
         }
+        .overlay(alignment: .topLeading) { if hasPanel { panel } }
+        .environment(\.panelWhole, panelWhole)
+        .environment(\.isRoomy, hasPanel && width - panelWhole >= 640)
         .onGeometryChange(for: Bool.self) { $0.isWide } action: { wide = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .sheet(item: $sheet) { which in
             switch which {
             case .create: TripForm(trip: nil) { path = [.trip($0)] }.asSheet()
@@ -103,6 +115,37 @@ struct TripsView: View {
         #endif
     }
 
+    // MARK: iPad
+
+    /// An iPad with room for it keeps a panel at the left: the trips, or the trip that is open
+    private var hasPanel: Bool { Device.isPad && wide && store.trips != nil && openTrip.map { store.trip($0) != nil } != false }
+    /// A little narrower on an upright iPad mini, so that the page beside it is as wide as on an iPhone
+    private var panelWhole: CGFloat { width < 800 ? 344 : SidePanel.whole }
+    /// Where the pages beside the panel start: the trip itself is in the panel
+    private var first: Int { openTrip == nil ? 0 : 1 }
+    private var isBeside: Bool { path.count > first }
+
+    private func isTrip(_ route: Route) -> Bool { if case .trip = route { true } else { false } }
+
+    @ViewBuilder private var panel: some View {
+        Group {
+            if let id = openTrip, let trip = store.trip(id) {
+                TripView(trip: trip, path: Binding { Array(path.prefix(1)) } set: { path = $0 })
+                    .environment(\.pageBeside, path.count > 1 ? path[1] : nil).id(id)
+            } else {
+                content(.panel)
+            }
+        }
+        .environment(\.pane, .panel)
+    }
+
+    private var addMenu: some View {
+        Menu("Add a trip", systemImage: "plus") {
+            Button("Start a trip", systemImage: "map") { sheet = .create }
+            Button("Join with a code", systemImage: "ticket") { sheet = .join }
+        }
+    }
+
     private var openTrip: String? { if case .trip(let id) = path.first { id } else { nil } }
 
     /// On a trip's own page, when Apple's question was never asked
@@ -142,9 +185,22 @@ struct TripsView: View {
         }
     }
 
-    @ViewBuilder private var content: some View {
+    /// The trips on a map. On an iPad the list is in the panel and the map beside it.
+    @ViewBuilder private func content(_ pane: Pane?) -> some View {
         if let trips = store.trips {
             MapPage(pins: pins(trips), zoom: 4.1, tap: open, street: drawnHome ? nil : StreetPlan(pins: pins(trips).map { StreetPin(id: $0.id, name: $0.name, lat: $0.lat, lon: $0.lon, cover: $0.cover, icons: ["mappin"], lead: $0.lead, named: $0.cover != nil) })) { _ in
+                if pane == .panel {
+                    PanelBar {
+                        Text("Trips").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 0)
+                        Button { path = [.account] } label: {
+                            if store.name.isEmpty { Label("Your account", systemImage: "person").glassEffect(.regular.interactive(), in: .circle) } else { Avatar(friend: store.me, size: 46) }
+                        }
+                        .accessibilityLabel("Your account")
+                        addMenu.glassEffect(.regular.interactive(), in: .circle)
+                    }
+                    .padding(.trailing, -6).padding(.bottom, 10)
+                }
                 if trips.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Where to first?").heading()
@@ -167,6 +223,7 @@ struct TripsView: View {
                     }
                 }
             }
+            .environment(\.pane, pane)
         } else {
             LoadingView().background(Color.land)
         }
@@ -193,6 +250,11 @@ struct TripsView: View {
             }
         }
     }
+}
+
+/// Moves the page's title in beside the buttons of an iPad's window
+private struct PastWindowButtons: ViewModifier {
+    func body(content: Content) -> some View { if Device.isPad { content.containerCornerOffset(.leading) } else { content } }
 }
 
 struct LoadingView: View {

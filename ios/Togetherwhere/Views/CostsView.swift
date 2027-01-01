@@ -9,10 +9,11 @@ struct CostsView: View {
     let add: () -> Void
     let settle: () -> Void
     @State private var opened: Cost?
+    @Environment(\.isRoomy) private var isRoomy
 
     var body: some View {
         let mine = sums.balances.first { $0.memberId == me.id }?.cents ?? 0
-        PanelPage(spots: store.spots(trip)) {
+        PanelPage(spots: store.spots(trip), most: isRoomy ? 960 : 620) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(trip.balanceWords(mine)).foregroundStyle(Color.muted)
@@ -31,6 +32,12 @@ struct CostsView: View {
             if trip.costs.isEmpty {
                 Text("Add the first thing someone paid for. Everyone's share is worked out for you.").foregroundStyle(Color.muted)
                 BigButton(title: "Add a cost", action: add)
+            } else if isRoomy {
+                HStack(alignment: .top, spacing: 30) {
+                    VStack(alignment: .leading, spacing: 14) { Text("Who\u{2019}s owed what").font(.title3.bold()).accessibilityAddTraits(.isHeader); balances }.frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 14) { Text("Shared costs").font(.title3.bold()).accessibilityAddTraits(.isHeader); list }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.top, 6)
             } else {
                 balances
                 Text("Shared costs").font(.title3.bold()).accessibilityAddTraits(.isHeader)

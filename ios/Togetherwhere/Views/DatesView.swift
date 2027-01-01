@@ -11,6 +11,7 @@ struct DatesView: View {
     /// The day tapped last, to say who is free on it
     @State private var tapped: String?
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.isRoomy) private var isRoomy
     @State private var choosing = false
     @State private var saving = false
 
@@ -20,15 +21,16 @@ struct DatesView: View {
 
     var body: some View {
         let iOrganize = me.role == "organizer"
-        PanelPage(spots: store.spots(trip)) {
+        PanelPage(spots: store.spots(trip), most: isRoomy ? 860 : 620) {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("When are you free?").heading()
-                    Text("Tap the days that work for you.").foregroundStyle(Color.muted)
-                }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 18) { legend }
-                    VStack(alignment: .leading, spacing: 6) { legend }
+                if isRoomy, !textSize.isAccessibilitySize {
+                    HStack(alignment: .center, spacing: 18) { title; Spacer(minLength: 0); legend }
+                } else {
+                    title
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 18) { legend }
+                        VStack(alignment: .leading, spacing: 6) { legend }
+                    }
                 }
                 HStack(spacing: 0) {
                     Text(Day.date(month), format: .dateTime.month(.wide).year()).font(.title3.weight(.semibold))
@@ -47,8 +49,10 @@ struct DatesView: View {
                             .font(.subheadline).foregroundStyle(Color.muted)
                     }
                     Spacer(minLength: 0)
+                    if isRoomy, let best, !best.isEmpty { Avatars(friends: best, size: 34, most: 4, ring: .panel).accessibilityHidden(true) }
                     if iOrganize { SmallButton(title: trip.startDate == nil ? "Set dates" : "Change") { choosing = true } }
                 }
+                .modifier(Boxed(on: isRoomy))
                 .padding(.top, 6)
                 if trip.startDate != nil { BigButton(title: "Add to calendar", icon: "calendar.badge.plus") { saving = true }.padding(.top, 4) }
                 remind
@@ -56,6 +60,19 @@ struct DatesView: View {
         }
         .sheet(isPresented: $choosing) { ChooseDates(trip: trip, sums: sums) }
         .sheet(isPresented: $saving) { if let start = trip.startDate { AddToCalendar(trip: trip, start: start).ignoresSafeArea() } }
+    }
+
+    private var title: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("When are you free?").heading()
+            Text("Tap the days that work for you.").foregroundStyle(Color.muted)
+        }
+    }
+
+    /// Who is free on every day of the best dates, or of the trip
+    private var best: [Friend]? {
+        guard let start else { return nil }
+        return friends.here.filter { friend in (0...trip.nights).allSatisfy { trip.member(friend.id)?.isFree(Day.adding($0, to: start)) == true } }
     }
 
     /// A ready-written message for the friends who haven't marked any day
@@ -160,6 +177,12 @@ struct DatesView: View {
         .accessibilityAddTraits(mine ? .isSelected : [])
         .sensoryFeedback(.selection, trigger: mine)
     }
+}
+
+/// In a tinted box of its own
+private struct Boxed: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View { if on { content.padding(.horizontal, 18).padding(.vertical, 12).panel() } else { content } }
 }
 
 private struct ChooseDates: View {

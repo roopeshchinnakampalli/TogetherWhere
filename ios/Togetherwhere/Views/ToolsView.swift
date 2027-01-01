@@ -270,7 +270,7 @@ struct ChatSheet: View {
                 }
                 .listRowBackground(Color.cell)
                 Section("No group link needed") {
-                    Button { if GroupText.isPossible { texting = true } else { store.notice = "This phone can't send texts" } } label: {
+                    Button { if GroupText.isPossible { texting = true } else { store.notice = "This \(Device.isPad ? "iPad" : "phone") can't send texts" } } label: {
                         HStack(spacing: 13) {
                             RowIcon(icon: "ellipsis.message")
                             VStack(alignment: .leading, spacing: 1) {
@@ -509,6 +509,7 @@ private struct BookingsView: View {
     let trip: Trip
     let friends: Friends
     let me: Member
+    @Environment(\.isBeside) private var isBeside
     @State private var editing: Booking?
     @State private var open: String?
     private let finder = PlaceFinder.shared
@@ -557,7 +558,7 @@ private struct BookingsView: View {
         }
         .pageName("Bookings")
         // The card has its own way back to the list
-        .navigationBarBackButtonHidden(booking != nil)
+        .navigationBarBackButtonHidden(booking != nil || isBeside)
         .toolbar {
             if booking == nil { ToolbarItem(placement: .topBarTrailing) { Button("Add booking", systemImage: "plus") { editing = blank } } }
         }

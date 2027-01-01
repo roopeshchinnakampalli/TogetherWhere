@@ -48,7 +48,7 @@ struct PartView: View {
                 }
                 if part == .costs {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Add a cost", systemImage: "plus") { adding = true }.buttonStyle(.glassProminent)
+                        if Device.isPad { Button("Add a cost", systemImage: "plus") { adding = true } } else { Button("Add a cost", systemImage: "plus") { adding = true }.buttonStyle(.glassProminent) }
                     }
                 }
             }

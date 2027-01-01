@@ -267,13 +267,56 @@ extension EnvironmentValues {
     @Entry var isSheet = false
     /// Set on the trip at the left of a wide screen: the page that is open beside it
     @Entry var pageBeside: Route?
+    /// The half of a map page that this is, on an iPad. Nil where the page has the whole window, or is in one half itself.
+    @Entry var pane: Pane?
+    /// How wide the panel on an iPad is with the room around it
+    @Entry var panelWhole = SidePanel.whole
+    /// On an iPad, the first page open beside the panel: it closes with a cross and not with a back arrow
+    @Entry var isBeside = false
+    /// A page on an iPad with room for two columns
+    @Entry var isRoomy = false
+}
+
+/// An iPad keeps the panel in place at the left while the map, or the page that is open, changes beside it. So the two are separate there.
+enum Pane { case panel, map }
+
+/// The first page beside the panel on an iPad. Closing it shows the map again.
+struct Beside: ViewModifier {
+    let on: Bool
+    let close: () -> Void
+
+    func body(content: Content) -> some View {
+        if Device.isPad {
+            content.environment(\.isBeside, on).navigationBarBackButtonHidden(on)
+                .toolbar { if on { ToolbarItem(placement: .topBarLeading) { Button("Close and show the map", systemImage: "xmark", action: close) } } }
+        } else {
+            content
+        }
+    }
+}
+
+/// The buttons at the top of the panel on an iPad. They make room for the window's own buttons.
+struct PanelBar<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 10) { content }
+            .font(.system(size: 19, weight: .medium)).foregroundStyle(Color.ink).labelStyle(PanelIcon()).buttonStyle(.plain)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .containerCornerOffset(.leading, sizeToFit: true)
+    }
+}
+
+/// A symbol with room around it to tap
+private struct PanelIcon: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.icon.frame(width: 46, height: 46).contentShape(.rect) }
 }
 
 extension GeometryProxy {
     /// Room for the trip and a page next to each other, such as on an open iPhone Duo. The keyboard doesn't change it.
     var isWide: Bool {
         let tall = size.height + safeAreaInsets.top + safeAreaInsets.bottom
-        return size.width >= 700 && tall >= 500 && size.width > tall
+        return Device.isWide(size.width, tall)
     }
 }
 
@@ -328,6 +371,8 @@ struct PanelPage<Content: View>: View {
     var cover: Cover?
     /// Where the trip may go, or goes: the strip is Apple's map of the area. Empty before anyone has suggested a place.
     var spots: [CLLocationCoordinate2D]?
+    /// How wide the content gets
+    var most: CGFloat = 620
     @ViewBuilder let content: Content
     /// Where iPhone Duo keeps the buttons, at the side. The sheet goes on behind them.
     /// Starts with a usual top, or the sheet would jump on most iPhones once it's known.
@@ -341,7 +386,7 @@ struct PanelPage<Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) { content }
                 .foregroundStyle(Color.ink)
-                .frame(maxWidth: 620, alignment: .leading)
+                .frame(maxWidth: most, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 20).padding(.top, plain ? 8 : 26).padding(.bottom, 28)
                 // Goes on below the last thing on it, or a short page would end above the bottom of the screen
@@ -412,6 +457,11 @@ private struct CardPlace: ViewModifier {
     func body(content: Content) -> some View { content.offset(y: size - pull.tall(stops, height)) }
 }
 
+/// Keeps the lines on the card from getting too long on a large iPad. No iPhone is this wide.
+private struct CardWidth: ViewModifier {
+    func body(content: Content) -> some View { content.frame(maxWidth: 900).frame(maxWidth: .infinity) }
+}
+
 /// The list stays where it is on the card while it's pulled down past its top: the card comes down instead
 private struct CardSteady: ViewModifier {
     let pull: CardPull
@@ -441,6 +491,8 @@ private struct CardFade: ViewModifier {
 struct MapPage<Head: View, Content: View>: View {
     @Environment(\.isSheet) private var isSheet
     @Environment(\.pageBeside) private var pageBeside
+    @Environment(\.pane) private var pane
+    @Environment(\.panelWhole) private var panelWhole
     var pins: [MapPin]
     var top: CGFloat = 120
     var zoom = 4.6
@@ -468,11 +520,15 @@ struct MapPage<Head: View, Content: View>: View {
     @State private var isScrolled = false
 
     var body: some View {
-        if pageBeside != nil {
+        if pane == .panel {
+            side
+        } else if pane == .map {
+            GeometryReader { area in map(pins, top: 20, left: panelWhole, right: area.safeAreaInsets.trailing) }
+        } else if pageBeside != nil {
             side.frame(maxHeight: .infinity, alignment: .top)
         } else {
             GeometryReader { area in
-                if area.isWide, !isSheet {
+                if area.isWide, !isSheet, !Device.isPad {
                     ZStack(alignment: .topLeading) {
                         map(pins, top: 20, left: SidePanel.whole, right: area.safeAreaInsets.trailing)
                         side
@@ -505,7 +561,7 @@ struct MapPage<Head: View, Content: View>: View {
     /// The card at the left of a wide screen
     private var side: some View {
         VStack(spacing: 0) {
-            head(unfolds ? .full : .half).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 14)
+            head(unfolds ? .full : .half).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, pane == .panel ? 14 : 22).padding(.bottom, 14)
             // As tall as what's in it, and it scrolls when that's more than the screen
             ViewThatFits(in: .vertical) {
                 sideContent
@@ -517,13 +573,15 @@ struct MapPage<Head: View, Content: View>: View {
             }
         }
         .foregroundStyle(Color.ink)
-        .frame(width: SidePanel.width)
+        .frame(width: panelWhole - 2 * SidePanel.edge)
+        // On an iPad it stands as tall as the window, whatever is in it
+        .frame(maxHeight: pane == .panel ? .infinity : nil, alignment: .top)
         .background(Color.sheet)
         .clipShape(.rect(cornerRadius: 34))
         .background { RoundedRectangle(cornerRadius: 34).fill(Color.sheet).shadow(color: .black.opacity(0.16), radius: 14, y: 4) }
-        .padding(SidePanel.edge)
+        .padding([.horizontal, .bottom], SidePanel.edge).padding(.top, pane == .panel ? 4 : SidePanel.edge)
         // The list of trips has its title above the card
-        .ignoresSafeArea(edges: unfolds ? .vertical : .bottom)
+        .ignoresSafeArea(edges: unfolds && pane == nil ? .vertical : .bottom)
     }
 
     private var sideContent: some View {
@@ -552,6 +610,7 @@ struct MapPage<Head: View, Content: View>: View {
                         if isSheet { Color.clear.frame(height: 24) } else { handle(stops) }
                         // Never squeezed, however large the text is
                         head(shows).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.bottom, 14)
+                            .modifier(CardWidth())
                     }
                     .contentShape(.rect)
                     .highPriorityGesture(drag(stops), isEnabled: !isSheet)
@@ -560,6 +619,7 @@ struct MapPage<Head: View, Content: View>: View {
                         VStack(alignment: .leading, spacing: 18) { content(shows) }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 16)
+                            .modifier(CardWidth())
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !unfolds || shows != .full { folded = $0 } }
                             .modifier(CardSteady(pull: pull))
                     }

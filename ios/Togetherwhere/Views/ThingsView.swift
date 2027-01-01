@@ -47,6 +47,7 @@ private struct ThingsMap: View {
     let me: Member
     let place: Place
     let find: () -> Void
+    @Environment(\.isBeside) private var isBeside
     @State private var open: String?
     @State private var adding = false
     @State private var own = ""
@@ -77,7 +78,7 @@ private struct ThingsMap: View {
             if let thing { detail(thing, from: stay) } else { list(things, from: stay) }
         }
         // The card has its own way back to the list
-        .navigationBarBackButtonHidden(thing != nil)
+        .navigationBarBackButtonHidden(thing != nil || isBeside)
         .toolbar {
             if thing == nil { ToolbarItem(placement: .topBarTrailing) { Button("Add your own idea", systemImage: "plus") { adding = true } } }
         }
