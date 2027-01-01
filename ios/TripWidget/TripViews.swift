@@ -171,7 +171,7 @@ struct TripGlanceView: View {
     }
 
     private func nextRow(_ row: TripCard.Step) -> some View {
-        var label = "Next"
+        var label = row.icon == "checkmark" ? "All set" : "Next"
         if case .during = glance.moment { label = "Today" }
         return HStack(spacing: 10) {
             icon(row.icon)
@@ -371,7 +371,7 @@ struct TripBackground: View {
 private struct Shade: View {
     private let dark = Color(0x061020)
     var body: some View {
-        LinearGradient(stops: [.init(color: dark.opacity(0.52), location: 0), .init(color: dark.opacity(0.16), location: 0.42), .init(color: dark.opacity(0.7), location: 1)],
+        LinearGradient(stops: [.init(color: dark.opacity(0.5), location: 0), .init(color: dark.opacity(0.35), location: 0.5), .init(color: dark.opacity(0.75), location: 1)],
                        startPoint: .top, endPoint: .bottom)
     }
 }

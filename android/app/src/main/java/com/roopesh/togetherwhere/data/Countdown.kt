@@ -25,29 +25,73 @@ fun Trip.time(today: LocalDate): TripTime {
     return if (days > 0) TripTime.Before(days) else if (-days <= nights) TripTime.During(1 - days) else TripTime.Past
 }
 
+/** The one thing to do next on a trip */
+sealed interface NextStep {
+    data object Invite : NextStep
+    data object MarkDays : NextStep
+    data class WaitForDays(val who: String) : NextStep
+    data object PickDates : NextStep
+    data object FindPlace : NextStep
+    data object PickPlace : NextStep
+    data object VotePlace : NextStep
+    data object FindThings : NextStep
+    data object VoteThings : NextStep
+    data object AddCosts : NextStep
+    data object SplitCosts : NextStep
+    data object ConfirmPayment : NextStep
+    /** [who] is null when it's more than one person */
+    data class Owe(val cents: Long, val who: String?) : NextStep
+    data class Owed(val cents: Long, val who: String?) : NextStep
+    data object WaitForConfirming : NextStep
+    data object WaitForFriends : NextStep
+
+    /** As it reads after "Next:" */
+    fun words(currency: String): String = when (this) {
+        Invite -> "invite your friends"
+        MarkDays -> "mark your days"
+        is WaitForDays -> "$who to mark their days"
+        PickDates -> "pick dates"
+        FindPlace -> "find a place"
+        PickPlace -> "pick a place"
+        VotePlace -> "vote for a place"
+        FindThings -> "find things to do"
+        VoteThings -> "vote on things to do"
+        AddCosts -> "add costs"
+        SplitCosts -> "split the costs"
+        ConfirmPayment -> "confirm a payment"
+        is Owe -> "you owe ${money(cents, currency)}"
+        is Owed -> if (who == null) "you're owed ${money(cents, currency)}" else "$who owes ${money(cents, currency)}"
+        WaitForConfirming -> "a payment to be confirmed"
+        WaitForFriends -> "friends to settle up"
+    }
+}
+
+/** What's next in words: "vote for a place" */
+fun Trip.nextThing(me: Member, places: List<Place>, today: LocalDate, short: (String) -> String): String? = nextStep(me, places, today, short)?.words(currency)
+
 /**
- * What's left to do first, in the order of the trip's stops: "vote for a place". Null when everything is done.
+ * What's left to do first, in the order of the trip's stops. Null when everything is done.
  * It uses only what comes with the list of trips, so it's right for trips that weren't opened yet. [short] gives a friend's name.
  */
-fun Trip.nextThing(me: Member, places: List<Place>, today: LocalDate, short: (String) -> String): String? {
+fun Trip.nextStep(me: Member, places: List<Place>, today: LocalDate, short: (String) -> String): NextStep? {
     // Once it's over only the money matters
     if (time(today) == TripTime.Past) return if (costsShared && !costsSet) moneyLeft(me, short) else null
-    if (!peopleSet) return "invite your friends"
+    if (!peopleSet) return NextStep.Invite
     if (!datesSet) {
-        if (me.freeDays.isEmpty()) return "mark your days"
+        if (me.freeDays.isEmpty()) return NextStep.MarkDays
         val waiting = waitingFor(me)
-        return if (waiting.isEmpty()) "pick dates" else "${if (waiting.size == 1) short(waiting[0].id) else "${waiting.size} friends"} to mark their days"
+        return if (waiting.isEmpty()) NextStep.PickDates else NextStep.WaitForDays(if (waiting.size == 1) short(waiting[0].id) else "${waiting.size} friends")
     }
-    if (!placeSet) return if (places.isEmpty()) "find a place" else if (places.any { place -> place.votes.any { it.memberId == me.id } }) "pick a place" else "vote for a place"
-    if (!todoSet) return if (thingsToDo.isEmpty()) "find things to do" else "vote on things to do"
-    if (costs.isEmpty()) return "add costs"
-    if (!costsShared) return "split the costs"
+    if (!placeSet) return if (places.isEmpty()) NextStep.FindPlace else if (places.any { place -> place.votes.any { it.memberId == me.id } }) NextStep.PickPlace else NextStep.VotePlace
+    if (!todoSet) return if (thingsToDo.isEmpty()) NextStep.FindThings else NextStep.VoteThings
+    if (costs.isEmpty()) return NextStep.AddCosts
+    if (!costsShared) return NextStep.SplitCosts
     return if (costsSet) null else moneyLeft(me, short)
 }
 
-private fun Trip.moneyLeft(me: Member, short: (String) -> String): String {
+private fun Trip.moneyLeft(me: Member, short: (String) -> String): NextStep {
     val waiting = payments.filter { it.state == PaymentState.Waiting }
-    if (waiting.any { mayConfirm(me, it.to) }) return "confirm a payment"
+    if (waiting.any { mayConfirm(me, it.to) }) return NextStep.ConfirmPayment
     // Payments on their way don't need to be made again
     val left = net.toMutableMap()
     waiting.forEach {
@@ -57,10 +101,10 @@ private fun Trip.moneyLeft(me: Member, short: (String) -> String): String {
     val mine = left[me.id] ?: 0
     val owing = left.filterValues { it < 0 }.entries
     return when {
-        mine < 0 -> "you owe ${money(-mine, currency)}"
-        mine > 0 -> owing.singleOrNull()?.takeIf { -it.value == mine }?.let { "${short(it.key)} owes ${money(mine, currency)}" } ?: "you're owed ${money(mine, currency)}"
-        owing.isEmpty() -> "a payment to be confirmed"
-        else -> "friends to settle up"
+        mine < 0 -> NextStep.Owe(-mine, left.filterValues { it > 0 }.keys.singleOrNull()?.let(short))
+        mine > 0 -> NextStep.Owed(mine, owing.singleOrNull()?.takeIf { -it.value == mine }?.let { short(it.key) })
+        owing.isEmpty() -> NextStep.WaitForConfirming
+        else -> NextStep.WaitForFriends
     }
 }
 

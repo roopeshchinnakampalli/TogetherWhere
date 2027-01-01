@@ -1,0 +1,4 @@
+<!-- Darkens a picture where the words are -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="270" android:startColor="#80061020" android:centerColor="#59061020" android:endColor="#C0061020" />
+</shape>

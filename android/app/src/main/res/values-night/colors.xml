@@ -1,3 +1,11 @@
 <resources>
     <color name="background">#1B2C46</color>
+    <!-- The widget. The same as in ui/Theme.kt, because the home screen can only read them from here. -->
+    <color name="widget_card">#1C1C1E</color>
+    <color name="widget_ink">#F5F5F7</color>
+    <color name="widget_muted">#A6A6AD</color>
+    <color name="widget_line">#38383A</color>
+    <color name="widget_go">#2270EA</color>
+    <color name="widget_tint">#3A3A3C</color>
+    <color name="widget_on_tint">#8CC4FF</color>
 </resources>

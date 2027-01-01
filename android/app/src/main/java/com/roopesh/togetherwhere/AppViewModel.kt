@@ -28,6 +28,9 @@ import com.roopesh.togetherwhere.data.Place
 import com.roopesh.togetherwhere.data.Settlement
 import com.roopesh.togetherwhere.data.Spot
 import com.roopesh.togetherwhere.data.Trip
+import com.roopesh.togetherwhere.data.TripCard
+import com.roopesh.togetherwhere.data.TripCards
+import com.roopesh.togetherwhere.data.TripLink
 import com.roopesh.togetherwhere.data.TripPreview
 import com.roopesh.togetherwhere.data.TripSums
 import com.roopesh.togetherwhere.data.Vote
@@ -41,6 +44,7 @@ import com.roopesh.togetherwhere.ui.copy
 import com.roopesh.togetherwhere.ui.friends
 import com.roopesh.togetherwhere.ui.of
 import com.roopesh.togetherwhere.ui.spots
+import com.roopesh.togetherwhere.ui.visiblePlaces
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.exceptions.HttpRequestException
@@ -88,6 +92,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** A code from an invite link or typed before signing in. */
     var pendingCode by mutableStateOf<String?>(null)
+
+    /** What a tap on the widget asked for */
+    var pendingPage by mutableStateOf<TripLink?>(null)
 
     /** Whether to ask where they live and how old they are */
     var needsAge by mutableStateOf(false)
@@ -146,6 +153,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             clear()
                             access = Access.SignedOut
                             lastTime.forget()
+                            TripCards.forget(application)
                         }
                         // Offline with a saved sign-in: stay in, and let the next request try again.
                         is SessionStatus.RefreshFailure -> if (access == Access.Loading) access = Access.SignedIn
@@ -171,6 +179,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         needsAge = screen in setOf("age", "ageindia", "young")
         needsName = screen == "name"
         access = Access.SignedIn
+        if (screen == "widget") viewModelScope.launch { keepCards() }
     }
 
     /** The time now. The sample trips can set their own. */
@@ -321,7 +330,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** For the next time the app opens. Not before the age question is answered, because the trips would show first then. */
     private suspend fun keep() {
-        if (knowsMe && !needsAge) lastTime.keep(LastTime(userId ?: return, name, face, blocked, home ?: return, answer ?: return))
+        if (!knowsMe || needsAge) return
+        lastTime.keep(LastTime(userId ?: return, name, face, blocked, home ?: return, answer ?: return))
+        keepCards()
+    }
+
+    /** What the home screen widget shows */
+    private suspend fun keepCards() {
+        val cards = trips.orEmpty().mapNotNull { TripCard.of(it, userId, visiblePlaces(this, it), visibleThings(it), shown(it, it.bookings), shown(it, it.packing)) }
+        TripCards.keep(getApplication(), cards)
     }
 
     fun retry() {

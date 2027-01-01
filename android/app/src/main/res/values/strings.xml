@@ -2,4 +2,7 @@
     <string name="app_name">Togetherwhere</string>
     <!-- Under the icon, where Android phones cut the full name off -->
     <string name="launcher_name">TogetherWR</string>
+    <!-- In Android's list of widgets -->
+    <string name="widget_name">Your trip</string>
+    <string name="widget_about">How long until you leave, what\'s next to plan and what\'s booked today</string>
 </resources>

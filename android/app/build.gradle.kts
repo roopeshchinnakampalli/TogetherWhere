@@ -24,8 +24,8 @@ android {
         applicationId = "com.roopesh.togetherwhere"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         buildConfigField("String", "SUPABASE_URL", setting("SUPABASE_URL"))
         buildConfigField("String", "SUPABASE_KEY", setting("SUPABASE_KEY"))
@@ -95,6 +95,7 @@ dependencies {
     implementation(libs.maplibre)
 
     implementation(libs.google.maps)
+    implementation(libs.glance)
 
     testImplementation(libs.junit)
     // Pictures of the screens on a computer, without an emulator

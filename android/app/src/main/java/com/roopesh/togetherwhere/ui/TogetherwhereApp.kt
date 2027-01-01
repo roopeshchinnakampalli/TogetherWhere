@@ -37,6 +37,7 @@ import com.roopesh.togetherwhere.Access
 import com.roopesh.togetherwhere.AppViewModel
 import com.roopesh.togetherwhere.data.SearchKind
 import com.roopesh.togetherwhere.data.Trip
+import com.roopesh.togetherwhere.data.TripLink
 import com.roopesh.togetherwhere.shown
 import kotlinx.coroutines.delay
 
@@ -62,10 +63,20 @@ private fun Screens(app: AppViewModel) {
         if (app.pendingCode != null) nav.navigate("join") { launchSingleTop = true }
     }
 
+    LaunchedEffect(app.pendingPage) {
+        val link = app.pendingPage ?: return@LaunchedEffect
+        app.pendingPage = null
+        nav.popBackStack("trips", inclusive = false)
+        if (link.trip == null) nav.navigate("create") else {
+            nav.navigate("trip/${link.trip}")
+            if (link.page != TripLink.TRIP) nav.navigate("${link.page}/${link.trip}")
+        }
+    }
+
     // For checking one screen at a time with the sample trip
     LaunchedEffect(app.demoScreen) {
         when (val screen = app.demoScreen) {
-            null, "trips", "first", "name" -> Unit
+            null, "trips", "first", "name", "widget" -> Unit
             "create", "join", "account" -> nav.navigate(screen)
             "ready", "badword" -> nav.navigate("create")
             "look" -> nav.navigate("account")

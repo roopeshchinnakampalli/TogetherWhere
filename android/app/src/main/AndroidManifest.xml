@@ -52,5 +52,33 @@
                 <data android:scheme="https" android:host="www.togetherwhere.com" android:pathPrefix="/join/" />
             </intent-filter>
         </activity>
+
+        <!-- The home screen widget -->
+        <receiver
+            android:name=".widget.TripWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/trip_widget" />
+        </receiver>
+        <receiver android:name=".widget.TripClock" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <!-- Opened by holding the widget and choosing its settings -->
+        <activity
+            android:name=".widget.PickTripActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>
