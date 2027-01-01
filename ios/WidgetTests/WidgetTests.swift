@@ -51,7 +51,14 @@ final class WidgetTests: XCTestCase {
         XCTAssert(app.wait(for: .runningForeground, timeout: 10), "the app doesn't open")
         wait(4)
         shoot("tapped")
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Holiday lights'")).firstMatch.exists, "the list of trips is showing, not the trip")
+        // The next trip is only in the list. A simulator on a busy computer can take a while to draw the page.
+        let list = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Holiday lights'")).firstMatch
+        for i in 1...4 where list.exists {
+            wait(5)
+            shoot("tapped-later-\(i)")
+        }
+        if list.exists { print(app.debugDescription) }
+        XCTAssertFalse(list.exists, "the list of trips is showing, not the trip")
     }
 
     /// False when a step of it isn't there

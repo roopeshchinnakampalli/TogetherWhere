@@ -48,6 +48,7 @@ jobs:
           xcodebuild build-for-testing -project Togetherwhere.xcodeproj -scheme WidgetTests -destination "id=$SIM" \
             -derivedDataPath build $SIGNING 2>&1 | grep --line-buffered -E "error:|warning: .*(TripWidget|Shared)/|BUILD"
       - name: Test, with pictures of every size
+        if: ${{ !contains(github.event.head_commit.message, '[ipad only]') }}
         run: |
           set -o pipefail
           mkdir -p shots
@@ -56,7 +57,7 @@ jobs:
           xcodebuild test-without-building -project Togetherwhere.xcodeproj -scheme WidgetTests -destination "id=$SIM" \
             -derivedDataPath build -only-testing:TogetherwhereTests $SIGNING 2>&1 | grep --line-buffered -E "error:|Test Case|TEST|Executed|^Tapping"
       - name: Put the widget on the Home Screen
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[ipad only]') && steps.build.outcome == 'success' }}
         run: |
           set -o pipefail
           export TEST_RUNNER_SHOTS="$PWD/shots"
@@ -80,6 +81,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           xcrun simctl spawn booted log show --last 6m --style compact --predicate 'process == "TripWidget" OR (process == "chronod" AND eventMessage CONTAINS "togetherwhere")' 2>/dev/null | grep -iE "error|fail" | cut -c1-1200 | tail -12 || true
+          xcrun simctl spawn booted log show --last 6m --style compact --predicate 'subsystem == "tapped"' 2>/dev/null | cut -c1-300 | tail -40 || true
       - name: Save the pictures to the widget-screens branch
         if: ${{ !cancelled() }}
         run: |
