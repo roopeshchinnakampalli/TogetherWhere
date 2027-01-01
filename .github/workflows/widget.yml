@@ -79,8 +79,7 @@ jobs:
       - name: Why the widget is empty on the iPad, if it is
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          xcrun simctl spawn booted log show --last 6m --style compact --predicate 'process == "TripWidget" OR (process == "chronod" AND eventMessage CONTAINS "togetherwhere")' 2>/dev/null | grep -iE "error|fail|crash|deni|timeline|snapshot" | cut -c1-260 | tail -60 || true
-          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | head
+          xcrun simctl spawn booted log show --last 6m --style compact --predicate 'process == "TripWidget" OR (process == "chronod" AND eventMessage CONTAINS "togetherwhere")' 2>/dev/null | grep -iE "error|fail" | cut -c1-260 | tail -12 || true
       - name: Save the pictures to the widget-screens branch
         if: ${{ !cancelled() }}
         run: |

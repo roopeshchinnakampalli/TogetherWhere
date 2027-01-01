@@ -1,8 +1,14 @@
 {
   "images": [
     {
-      "filename": "cover_countryside.jpg",
-      "idiom": "universal"
+      "filename": "cover_countryside@2x.jpg",
+      "idiom": "universal",
+      "scale": "2x"
+    },
+    {
+      "filename": "cover_countryside@3x.jpg",
+      "idiom": "universal",
+      "scale": "3x"
     }
   ],
   "info": {

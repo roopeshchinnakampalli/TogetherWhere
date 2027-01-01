@@ -32,6 +32,7 @@ final class WidgetTests: XCTestCase {
             wait(20)
             shoot("waited-\(i)")
         }
+        XCTAssert(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'days to go'")).firstMatch.exists, "the widget stays empty")
         // A tap opens the trip that the widget shows
         let widget = home.icons.matching(NSPredicate(format: "label CONTAINS[c] 'TogetherWR'")).element(boundBy: 0)
         if widget.exists { widget.tap(); wait(4); shoot("tapped") }

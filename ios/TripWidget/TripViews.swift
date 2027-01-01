@@ -249,7 +249,7 @@ struct TripGlanceView: View {
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 0) {
                 if case .next(let stop, let date) = glance.moment {
-                    countdown(to: date, size: 30).multilineTextAlignment(.trailing)
+                    countdown(to: date, size: 30).multilineTextAlignment(.trailing).frame(maxWidth: glance.isSoon ? nil : 120, alignment: .trailing)
                     Text("\(stop.short), \(stop.clock ?? "")").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                 } else {
                     number(big.0, size: big.0.count < 4 ? 48 : 30)

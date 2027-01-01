@@ -1,8 +1,14 @@
 {
   "images": [
     {
-      "filename": "cover_snow.jpg",
-      "idiom": "universal"
+      "filename": "cover_snow@2x.jpg",
+      "idiom": "universal",
+      "scale": "2x"
+    },
+    {
+      "filename": "cover_snow@3x.jpg",
+      "idiom": "universal",
+      "scale": "3x"
     }
   ],
   "info": {
