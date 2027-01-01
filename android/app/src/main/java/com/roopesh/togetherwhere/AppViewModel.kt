@@ -496,12 +496,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // Plumbing
 
     /** One thing at a time, with the button waiting for it. */
-    internal fun work(block: suspend () -> Unit) {
+    /** [then] runs once the work is over and went well, so that it can start more work */
+    internal fun work(then: (() -> Unit)? = null, block: suspend () -> Unit) {
         if (busy || isDemo) return
         busy = true
         viewModelScope.launch {
+            var worked = false
             try {
                 block()
+                worked = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -511,6 +514,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 busy = false
             }
+            if (worked) then?.invoke()
         }
     }
 

@@ -381,12 +381,15 @@ final class Store {
     // MARK: Plumbing
 
     /// One thing at a time, with the button waiting for it.
-    func work(_ block: @escaping () async throws -> Void) {
+    /// `then` runs once the work is over and went well, so that it can start more work
+    func work(then: (() -> Void)? = nil, _ block: @escaping () async throws -> Void) {
         guard !busy, !isDemo else { return }
         busy = true
         Task {
-            do { try await block() } catch { fail(error) }
+            var worked = false
+            do { try await block(); worked = true } catch { fail(error) }
             busy = false
+            if worked { then?() }
         }
     }
 

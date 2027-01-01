@@ -22,11 +22,11 @@ suspend fun AppViewModel.myAnswer(trip: Trip): MyAnswer? =
     }
 
 /** Only called once you have agreed to share it with Claude: the server takes a saved answer as that agreement. */
-fun AppViewModel.saveAnswer(trip: Trip, answer: MyAnswer, done: () -> Unit) = work {
+fun AppViewModel.saveAnswer(trip: Trip, answer: MyAnswer, done: () -> Unit) = work(done) {
+    // [done] can start a search, which would be dropped while this is still busy
     confirmAdult()
     Api.saveAnswer(trip.id, answer)
     refresh(trip.id)
-    done()
 }
 
 fun AppViewModel.deleteAnswer(trip: Trip, done: () -> Unit) = work {
