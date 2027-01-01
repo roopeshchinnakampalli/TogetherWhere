@@ -28,6 +28,27 @@ final class PadTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
     }
 
+    /// Every picture to pick from is there, in two rows of the same size
+    private func checkCovers() {
+        let first = app.buttons["Beach"].firstMatch.frame, last = app.buttons["Countryside"].firstMatch.frame
+        XCTAssertGreaterThan(last.width, 50)
+        XCTAssertEqual(first.width, last.width, accuracy: 2)
+        XCTAssertGreaterThan(last.minY, first.maxY)
+    }
+
+    /// The largest and the smallest iPad. The name of the one it runs on is in SIZE.
+    func testSizes() {
+        let size = ProcessInfo.processInfo.environment["SIZE"] ?? "size"
+        for (way, name) in [(UIDeviceOrientation.portrait, "tall"), (.landscapeLeft, "wide")] {
+            turn(way)
+            for screen in ["trips", "trip", "dates", "places", "costs", "bookings", "create"] {
+                open(screen)
+                if screen == "create" { checkCovers() }
+                shoot("\(size)-\(name)-\(screen)")
+            }
+        }
+    }
+
     private func row(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
 
     func testSideways() {
@@ -35,6 +56,7 @@ final class PadTests: XCTestCase {
         for screen in ["welcome", "trips", "first", "new", "trip", "today", "dates", "dateset", "places", "picked", "things", "ideas", "idea", "costs", "settle", "people", "photos", "bookings", "house", "packing",
                        "account", "notifications", "create", "ready", "join", "suggest", "cost", "answer", "matches", "chat", "booking", "age"] {
             open(screen, demo: screen != "welcome")
+            if screen == "create" { checkCovers() }
             shoot("wide-\(screen)")
         }
     }
