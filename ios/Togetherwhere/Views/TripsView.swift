@@ -89,6 +89,7 @@ struct TripsView: View {
         .onChange(of: Push.shared.opened, initial: true) { openPush() }
         .onChange(of: Push.shared.arrivals) { Task { await store.refresh(openTrip) } }
         .onChange(of: store.pendingCode, initial: true) { openInvite() }
+        .onChange(of: store.startsTrip, initial: true) { openStart() }
         #if DEBUG
         .onAppear {
             // "-screen people" and so on, for checking one screen at a time with "-demo"
@@ -171,10 +172,23 @@ struct TripsView: View {
         sheet = nil
         if path != target.path { path = [] }
         Task {
-            await store.refresh(target.trip)
+            if target.isNews || store.trip(target.trip) == nil { await store.refresh(target.trip) }
             // Anything open over the page closes first
             if covered { try? await Task.sleep(for: .seconds(0.7)) }
             if store.trips != nil, store.trip(target.trip) == nil, !store.loadFailed { store.notice = "That trip isn't there anymore." } else { path = target.path }
+        }
+    }
+
+    /// The widget's "Where to?" opens Start a trip over the trips. Anything open over another page has to close first.
+    private func openStart() {
+        guard store.startsTrip else { return }
+        store.startsTrip = false
+        guard sheet != .create else { return }
+        let covered = sheet != nil || !path.isEmpty || Screen.isCovered
+        (sheet, path) = (nil, [])
+        Task {
+            if covered { try? await Task.sleep(for: .seconds(0.7)) }
+            sheet = .create
         }
     }
 

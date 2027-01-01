@@ -13,6 +13,11 @@ packages:
   MapLibre:
     url: https://github.com/maplibre/maplibre-gl-native-distribution
     from: 7.1.0
+settings:
+  base:
+    # The app and its widget always have the same version
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "39"
 targets:
   Togetherwhere:
     type: application
@@ -21,18 +26,21 @@ targets:
       - path: Togetherwhere
         excludes:
           - "Config/*.xcconfig"
+      - path: Shared
     configFiles:
       Debug: Togetherwhere/Config/App.xcconfig
       Release: Togetherwhere/Config/App.xcconfig
     dependencies:
       - package: Supabase
       - package: MapLibre
+      - target: TripWidget
     entitlements:
       path: Togetherwhere/Togetherwhere.entitlements
       properties:
         com.apple.developer.applesignin: [Default]
         com.apple.developer.associated-domains: ["applinks:www.togetherwhere.com"]
         com.apple.developer.declared-age-range: true
+        com.apple.security.application-groups: [group.com.roopesh.togetherwhere]   # where the widget reads the trips
         aps-environment: development   # Xcode makes it production for TestFlight and the App Store
     info:
       path: Togetherwhere/Info.plist
@@ -54,22 +62,49 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.roopesh.togetherwhere
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "38"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  # "Your Trip" for the Home Screen, the Lock Screen and StandBy
+  TripWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TripWidget
+      - path: Shared
+      - path: Togetherwhere/Views/Theme.swift
+    entitlements:
+      path: TripWidget/TripWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.roopesh.togetherwhere]
+    info:
+      path: TripWidget/Info.plist
+      properties:
+        CFBundleDisplayName: TogetherWR
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.roopesh.togetherwhere.widget
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
   TogetherwhereTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [TogetherwhereTests]
+    sources:
+      - path: TogetherwhereTests
+      - path: TripWidget/TripViews.swift   # to take pictures of it
     dependencies:
       - target: Togetherwhere
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET_PICTURES"
   # Opens the app on an iPad simulator, taps through it and takes pictures
   PadTests:
     type: bundle.ui-testing
@@ -83,7 +118,27 @@ targets:
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "2"
         TEST_TARGET_NAME: Togetherwhere
+  # Puts the widget on a simulator's Home Screen and takes pictures
+  WidgetTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [WidgetTests]
+    dependencies:
+      - target: Togetherwhere
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        TEST_TARGET_NAME: Togetherwhere
 schemes:
+  WidgetTests:
+    build:
+      targets:
+        Togetherwhere: [test]
+        TogetherwhereTests: [test]
+        WidgetTests: [test]
+    test:
+      targets: [TogetherwhereTests, WidgetTests]
   PadTests:
     build:
       targets:

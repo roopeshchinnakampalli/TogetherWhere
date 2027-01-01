@@ -26,41 +26,73 @@ extension Trip {
     }
 
     /// What's left to do first, in the order of the trip's stops: "vote for a place". Nil when everything is done.
-    /// It uses only what comes with the list of trips, so it's right for trips that weren't opened yet.
     func nextThing(_ friends: Friends, me: Member, places: [Place], on today: String) -> String? {
+        nextStep(friends, me: me, places: places, on: today)?.words(currency)
+    }
+
+    /// It uses only what comes with the list of trips, so it's right for trips that weren't opened yet.
+    func nextStep(_ friends: Friends, me: Member, places: [Place], on today: String) -> NextStep? {
         // Once it's over only the money matters
         if time(on: today) == .past { return costsShared && !costsSet ? moneyLeft(friends, me: me) : nil }
-        if !peopleSet { return "invite your friends" }
+        if !peopleSet { return .invite }
         if !datesSet {
-            if me.freeDays.isEmpty { return "mark your days" }
+            if me.freeDays.isEmpty { return .markDays }
             let waiting = waitingFor(me)
-            return waiting.isEmpty ? "pick dates" : "\(waiting.count == 1 ? friends.shortName(waiting[0].id) : "\(waiting.count) friends") to mark their days"
+            return waiting.isEmpty ? .pickDates : .waitForDays(waiting.count == 1 ? friends.shortName(waiting[0].id) : "\(waiting.count) friends")
         }
         if !placeSet {
-            return places.isEmpty ? "find a place" : places.contains { $0.votes.contains { $0.memberId == me.id } } ? "pick a place" : "vote for a place"
+            return places.isEmpty ? .findPlace : places.contains { $0.votes.contains { $0.memberId == me.id } } ? .pickPlace : .votePlace
         }
-        if !todoSet { return thingsToDo.isEmpty ? "find things to do" : "vote on things to do" }
-        if costs.isEmpty { return "add costs" }
-        if !costsShared { return "split the costs" }
+        if !todoSet { return thingsToDo.isEmpty ? .findThings : .voteThings }
+        if costs.isEmpty { return .addCosts }
+        if !costsShared { return .splitCosts }
         return costsSet ? nil : moneyLeft(friends, me: me)
     }
 
-    private func moneyLeft(_ friends: Friends, me: Member) -> String {
+    private func moneyLeft(_ friends: Friends, me: Member) -> NextStep {
         let waiting = payments.filter { $0.state == .waiting }
-        if waiting.contains(where: { mayConfirm(me, to: $0.to) }) { return "confirm a payment" }
+        if waiting.contains(where: { mayConfirm(me, to: $0.to) }) { return .confirmPayment }
         // Payments on their way don't need to be made again
         var left = net
         for payment in waiting {
             left[payment.from, default: 0] += payment.amountCents
             left[payment.to, default: 0] -= payment.amountCents
         }
-        let mine = left[me.id] ?? 0, owing = left.filter { $0.value < 0 }
-        if mine < 0 { return "you owe \(money(-mine, currency))" }
+        let mine = left[me.id] ?? 0, owing = left.filter { $0.value < 0 }, owed = left.filter { $0.value > 0 }
+        if mine < 0 { return .owe(-mine, to: owed.count == 1 ? owed.first.map { friends.shortName($0.key) } : nil) }
         if mine > 0 {
-            if owing.count == 1, let one = owing.first, -one.value == mine { return "\(friends.shortName(one.key)) owes \(money(mine, currency))" }
-            return "you're owed \(money(mine, currency))"
+            if owing.count == 1, let one = owing.first, -one.value == mine { return .owed(mine, by: friends.shortName(one.key)) }
+            return .owed(mine, by: nil)
         }
-        return owing.isEmpty ? "a payment to be confirmed" : "friends to settle up"
+        return owing.isEmpty ? .waitForConfirming : .waitForFriends
+    }
+}
+
+/// The one thing to do next on a trip
+enum NextStep: Equatable {
+    case invite, markDays, waitForDays(String), pickDates, findPlace, pickPlace, votePlace, findThings, voteThings, addCosts, splitCosts
+    case confirmPayment, owe(Int, to: String?), owed(Int, by: String?), waitForConfirming, waitForFriends
+
+    /// As it reads after "Next:"
+    func words(_ currency: String) -> String {
+        switch self {
+        case .invite: "invite your friends"
+        case .markDays: "mark your days"
+        case .waitForDays(let who): "\(who) to mark their days"
+        case .pickDates: "pick dates"
+        case .findPlace: "find a place"
+        case .pickPlace: "pick a place"
+        case .votePlace: "vote for a place"
+        case .findThings: "find things to do"
+        case .voteThings: "vote on things to do"
+        case .addCosts: "add costs"
+        case .splitCosts: "split the costs"
+        case .confirmPayment: "confirm a payment"
+        case .owe(let cents, _): "you owe \(money(cents, currency))"
+        case .owed(let cents, let who): who.map { "\($0) owes \(money(cents, currency))" } ?? "you're owed \(money(cents, currency))"
+        case .waitForConfirming: "a payment to be confirmed"
+        case .waitForFriends: "friends to settle up"
+        }
     }
 }
 

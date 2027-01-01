@@ -11,7 +11,11 @@ struct TogetherwhereApp: App {
                 .environment(store)
                 .tint(.go)
                 .task { await store.start() }
-                .onOpenURL { if let code = InviteCode.find(in: $0) { store.pendingCode = code } }
+                .onOpenURL { url in
+                    if url == TripLink.new { store.startsTrip = true }
+                    else if let target = PushTarget(url) { Push.shared.opened = target }
+                    else if let code = InviteCode.find(in: url) { store.pendingCode = code }
+                }
         }
     }
 }

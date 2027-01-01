@@ -9,21 +9,33 @@ struct PushChoices: Codable, Equatable {
     var reminder = true
 }
 
-/// What a tapped notification opens
+/// What a tapped notification opens, or a tapped widget
 struct PushTarget: Equatable {
     let trip: String
     let page: String
+    /// A notification is about something new, so the trip is loaded before its page shows
+    let isNews: Bool
 
     init?(_ info: [AnyHashable: Any]) {
         guard let trip = info["trip"] as? String, UUID(uuidString: trip) != nil else { return nil }
         self.trip = trip.lowercased()
         page = info["page"] as? String ?? "trip"
+        isNews = true
+    }
+
+    init?(_ url: URL) {
+        guard let (trip, page) = TripLink.read(url) else { return nil }
+        (self.trip, self.page, isNews) = (trip, page, false)
     }
 
     var path: [Route] {
         switch page {
         case "dates": [.trip(trip), .part(trip, .dates)]
         case "places": [.trip(trip), .part(trip, .places)]
+        case "things": [.trip(trip), .part(trip, .things)]
+        case "packing": [.trip(trip), .tool(trip, .packing)]
+        case "bookings": [.trip(trip), .tool(trip, .bookings)]
+        case "photos": [.trip(trip), .tool(trip, .photos)]
         case "costs": [.trip(trip), .part(trip, .costs)]
         case "settle": [.trip(trip), .settle(trip)]
         case "people": [.trip(trip), .people(trip)]

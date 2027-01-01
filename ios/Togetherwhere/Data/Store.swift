@@ -22,6 +22,8 @@ final class Store {
     var notice: String?
     /// Something typed on the page that is open has a word we don't allow. The page says so under the box, with a WordNote.
     var wordRefused = false
+    /// The widget was tapped to start a trip
+    var startsTrip = false
     /// A code from an invite link or typed before signing in.
     var pendingCode: String?
 
@@ -62,6 +64,7 @@ final class Store {
             needsAge = ["age", "ageindia", "young"].contains(UserDefaults.standard.string(forKey: "screen") ?? "")
             needsName = UserDefaults.standard.string(forKey: "screen") == "name"
             access = .signedIn
+            keepCards()
             return
         }
         #endif
@@ -74,7 +77,7 @@ final class Store {
                 (knowsMe, knowsHome, opening, answer) = (false, false, false, nil)
                 (look, needsName) = (Look(), false)
             }
-            guard let id else { access = .signedOut; LastTime.forget(); continue }
+            guard let id else { access = .signedOut; LastTime.forget(); TripCards.forget(); continue }
             if trips == nil, !opening {
                 opening = true
                 Task {
@@ -189,6 +192,13 @@ final class Store {
     private func keep() {
         guard let userId, let home, let answer, knowsMe, !needsAge else { return }
         LastTime(userId: userId, name: name, look: look, blocked: blocked, home: home, answer: answer).keep()
+        keepCards()
+    }
+
+    /// For the widget, which shows the trips without the app being open
+    private func keepCards() {
+        guard let trips, let userId else { return }
+        TripCards.keep(trips.compactMap { TripCard($0, me: userId, places: visiblePlaces($0), things: visibleThings($0), bookings: shown($0, $0.bookings), packing: shown($0, $0.packing)) })
     }
 
     private nonisolated static func me(_ userId: String) async throws -> (API.Profile, Set<String>) {

@@ -7,3 +7,5 @@ Togetherwhere/Togetherwhere.entitlements
 build/
 DerivedData/
 shots/
+TripWidget/Info.plist
+TripWidget/TripWidget.entitlements

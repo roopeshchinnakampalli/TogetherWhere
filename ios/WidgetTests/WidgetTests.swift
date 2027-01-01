@@ -1,0 +1,64 @@
+import XCTest
+
+/// Puts the widget on a simulator's Home Screen the way a person does, and takes pictures. Needs SHOTS, a folder for them.
+final class WidgetTests: XCTestCase {
+    private let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    private var folder: String? { ProcessInfo.processInfo.environment["SHOTS"] }
+
+    override func setUp() { continueAfterFailure = false }
+
+    private func shoot(_ name: String) {
+        guard let folder else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("home-\(name).png"))
+    }
+
+    private func wait(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    /// Small, medium and large, one after the other
+    func testOnTheHomeScreen() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-screen", "trips"]
+        app.launch()
+        wait(4)
+        XCUIDevice.shared.press(.home)
+        wait(2)
+        for (i, size) in ["small", "medium", "large"].enumerated() {
+            try add(size: i)
+            wait(4)
+            shoot(size)
+        }
+        // A tap opens the trip that the widget shows
+        let widget = home.icons.matching(NSPredicate(format: "label CONTAINS[c] 'TogetherWR'")).element(boundBy: 0)
+        if widget.exists { widget.tap(); wait(4); shoot("tapped") }
+    }
+
+    private func add(size: Int) throws {
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2.5)
+        wait(1)
+        shoot("step1-\(size)")
+        let edit = home.buttons["Edit"]
+        if edit.waitForExistence(timeout: 4) { edit.tap() }
+        let add = home.buttons["Add Widget"]
+        guard add.waitForExistence(timeout: 5) else { print(home.debugDescription); return XCTFail("no Add Widget") }
+        add.tap()
+        wait(3)
+        let search = home.searchFields.firstMatch
+        guard search.waitForExistence(timeout: 8) else { print(home.debugDescription); return XCTFail("no search") }
+        search.tap()
+        search.typeText("Together")
+        wait(3)
+        shoot("step2-\(size)")
+        let found = home.cells.matching(NSPredicate(format: "label CONTAINS[c] 'Together'")).firstMatch
+        let text = home.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'TogetherWR'")).firstMatch
+        if found.waitForExistence(timeout: 5) { found.tap() } else if text.exists { text.tap() } else { print(home.debugDescription); return XCTFail("the widget isn't offered") }
+        wait(3)
+        for _ in 0..<size { home.swipeLeft(); wait(1.5) }
+        shoot("gallery-\(size)")
+        let place = home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch
+        guard place.waitForExistence(timeout: 5) else { print(home.debugDescription); return XCTFail("can't add it") }
+        place.tap()
+        wait(2)
+        let done = home.buttons["Done"]
+        if done.waitForExistence(timeout: 4) { done.tap() } else { XCUIDevice.shared.press(.home) }
+    }
+}
