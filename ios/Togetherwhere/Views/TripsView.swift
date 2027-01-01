@@ -1,4 +1,3 @@
-import os
 import SwiftUI
 
 struct TripsView: View {
@@ -88,7 +87,6 @@ struct TripsView: View {
         }
         .task(id: asksAboutPush) { await askAboutPush() }
         .onChange(of: Push.shared.opened, initial: true) { openPush() }
-        .onChange(of: path, initial: true) { Logger(subsystem: "tapped", category: "").notice("path \(String(describing: path), privacy: .public) opened \(String(describing: Push.shared.opened), privacy: .public) panel \(hasPanel) wide \(wide)") }
         .onChange(of: Push.shared.arrivals) { Task { await store.refresh(openTrip) } }
         .onChange(of: store.pendingCode, initial: true) { openInvite() }
         .onChange(of: store.startsTrip, initial: true) { openStart() }
@@ -169,7 +167,6 @@ struct TripsView: View {
     /// Goes to the page a tapped notification is about
     private func openPush() {
         guard let target = Push.shared.opened else { return }
-        Logger(subsystem: "tapped", category: "").notice("open \(target.trip, privacy: .public) known \(store.trip(target.trip) != nil) covered \(Screen.isCovered)")
         Push.shared.opened = nil
         let covered = sheet != nil || Screen.isCovered
         sheet = nil

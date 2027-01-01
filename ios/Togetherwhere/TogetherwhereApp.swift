@@ -1,4 +1,3 @@
-import os
 import SwiftUI
 
 @main
@@ -13,7 +12,6 @@ struct TogetherwhereApp: App {
                 .tint(.go)
                 .task { await store.start() }
                 .onOpenURL { url in
-                    Logger(subsystem: "tapped", category: "").notice("url \(url.absoluteString, privacy: .public)")
                     if url == TripLink.new { store.startsTrip = true }
                     else if let target = PushTarget(url) { Push.shared.opened = target }
                     else if let code = InviteCode.find(in: url) { store.pendingCode = code }
