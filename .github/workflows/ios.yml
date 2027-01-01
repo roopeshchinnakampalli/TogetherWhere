@@ -94,7 +94,7 @@ jobs:
       # Also when an iPhone picture went wrong. The Intel Mac is too slow for it.
       - name: Tap through the iPad layout, with pictures
         if: ${{ !cancelled() && matrix.mac == 'macos-26' }}
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: |
           set -o pipefail
           xcrun simctl shutdown "$SIM" || true
@@ -112,7 +112,7 @@ jobs:
           }
           worked=0
           only() { tap test-without-building "-only-testing:PadTests/PadTests/$1"; }
-          tap test -skip-testing:PadTests/PadTests/testDark -skip-testing:PadTests/PadTests/testSmallWindow -skip-testing:PadTests/PadTests/testLargeWindow || worked=1
+          tap test -skip-testing:PadTests/PadTests/testDark -skip-testing:PadTests/PadTests/testSizes -skip-testing:PadTests/PadTests/testSmallWindow -skip-testing:PadTests/PadTests/testLargeWindow || worked=1
           xcrun simctl ui "$id" appearance dark
           only testDark || worked=1
           xcrun simctl ui "$id" appearance light
@@ -120,6 +120,13 @@ jobs:
           # The iPad remembers the size of the window until the app is gone
           xcrun simctl uninstall "$id" com.roopesh.togetherwhere || true
           only testLargeWindow || worked=1
+          for size in mini 13-inch; do
+            xcrun simctl shutdown "$id" || true
+            id=$(xcrun simctl list devices available | grep iPad | grep -- "$size" | grep -oE '[0-9A-F-]{36}' | head -1)
+            if [ -z "$id" ]; then echo "error: no iPad $size"; worked=1; continue; fi
+            xcrun simctl boot "$id"
+            TEST_RUNNER_SIZE="$size" only testSizes || worked=1
+          done
           exit $worked
       - name: Save the pictures to the iphone-screens branch
         if: ${{ !cancelled() }}

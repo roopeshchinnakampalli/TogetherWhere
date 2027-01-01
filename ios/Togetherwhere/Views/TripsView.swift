@@ -372,22 +372,27 @@ struct TripForm: View {
                 .listRowBackground(Color.cell)
                 Section("Pick a picture") {
                     // All ten at once, so none hides off the edge
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 10) {
-                        ForEach(Cover.allCases) { option in
-                            Button { cover = option } label: {
-                                VStack(spacing: 5) {
-                                    Picture(cover: option).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 16))
-                                        .overlay { if option == cover { RoundedRectangle(cornerRadius: 20).strokeBorder(Color.onTint, lineWidth: 3).padding(-5) } }
-                                    Text(option.label).font(.caption2.weight(option == cover ? .bold : .medium)).foregroundStyle(option == cover ? Color.ink : .muted)
-                                        .lineLimit(1).minimumScaleFactor(0.7)
+                    // Not a lazy grid: in the sheet on an iPad it lost its second row
+                    VStack(spacing: 10) {
+                        ForEach([0, 5], id: \.self) { first in
+                            HStack(alignment: .top, spacing: 8) {
+                                ForEach(Cover.allCases[first..<first + 5]) { option in
+                                    Button { cover = option } label: {
+                                        VStack(spacing: 5) {
+                                            Picture(cover: option).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 16))
+                                                .overlay { if option == cover { RoundedRectangle(cornerRadius: 20).strokeBorder(Color.onTint, lineWidth: 3).padding(-5) } }
+                                            Text(option.label).font(.caption2.weight(option == cover ? .bold : .medium)).foregroundStyle(option == cover ? Color.ink : .muted)
+                                                .lineLimit(1).minimumScaleFactor(0.7)
+                                        }
+                                        .frame(maxWidth: .infinity).contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(option.label).accessibilityAddTraits(option == cover ? .isSelected : [])
                                 }
-                                .contentShape(.rect)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(option.label).accessibilityAddTraits(option == cover ? .isSelected : [])
                         }
                     }
-                    .padding(.vertical, 6)
+                    .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
                     .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
                 }
                 .listRowBackground(Color.cell)

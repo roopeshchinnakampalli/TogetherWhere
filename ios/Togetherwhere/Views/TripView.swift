@@ -253,6 +253,7 @@ private struct Planner: View {
     @Environment(Store.self) private var store
     @Environment(\.pane) private var pane
     @Environment(\.pageBeside) private var pageBeside
+    @Environment(\.panelWhole) private var panelWhole
     let trip: Trip
     let stops: [Stop]
     let friends: Friends
@@ -277,7 +278,7 @@ private struct Planner: View {
             group("For the group") {
                 row("person.2.fill", "People", trip.peopleSet ? "\(friends.here.count) people in" : "Just you so far. Invite friends", on: isOpen(.people(trip.id)), action: people) {
                     // Your own picture too, even while it's just you
-                    Avatars(friends: friends.here, size: 30, most: 4, ring: .panel)
+                    Avatars(friends: friends.here, size: 30, most: pane == .panel && panelWhole < SidePanel.whole ? 2 : 4, ring: .panel)
                 }
                 Divider().padding(.leading, 62)
                 row("ellipsis.bubble", "Group chat", trip.chatUrl == nil ? "Add your WhatsApp or other group" : "Open the group") { tool(.chat) } extra: { EmptyView() }
