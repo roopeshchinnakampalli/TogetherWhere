@@ -388,8 +388,33 @@ final class ModelsTests: XCTestCase {
         XCTAssertTrue(PushChoices().plans && PushChoices().people && PushChoices().money && PushChoices().reminder)
     }
 
+    @MainActor func testAVenueGetsItsPinFromAppleMaps() {
+        PlaceFinder.shared.useSamples()
+        var trip = Trip(id: "t", name: "", cover: "", nights: 1, currency: "USD", inviteCode: "", everyone: [], places: [], costs: [], payments: [])
+        func place(_ id: String, _ address: String?) -> Place { Place(id: id, name: "Dinner", suggestedBy: "m1", createdAt: "", votes: [], address: address) }
+        trip.places = [place("found", "Saranac Ave, Lake Placid, NY"), place("unknown", "Nowhere that Maps knows"), place("typed", nil)]
+        let store = Store(), once = store.located([trip])
+        XCTAssertEqual(once[0].places[0].lat ?? 0, 44.2876, accuracy: 0.0001)
+        XCTAssertNil(once[0].places[1].lat)
+        XCTAssertNil(once[0].places[2].lat)
+        // What the server sends again 15 seconds later comes out the same, so the screens aren't drawn again
+        XCTAssertEqual(store.located([trip]), once)
+    }
+
+    func testOnlyAnAnswerThatIsThePlaceGetsAPin() {
+        let casino = "Live! Casino & Hotel Maryland, 7002 Arundel Mills Cir, Hanover, MD 21076, United States"
+        XCTAssertTrue(AddressMatch.fits(casino, "Live! Casino & Hotel 7002 Arundel Mills Cir, Hanover, MD 21076, United States"))
+        XCTAssertTrue(AddressMatch.fits(casino, "लाइव कैसीनो 7002 अरुंडेल मिल्स, 21076"))
+        XCTAssertTrue(AddressMatch.fits("Goa, India", "Goa"))
+        XCTAssertFalse(AddressMatch.fits("Zzqxv Hall, 99999 Qqzzx Vvkw, Xyzzqq, United States", "Anchorage, AK 99999, United States"))
+        XCTAssertFalse(AddressMatch.fits("", "Anywhere"))
+        typealias Found = AddressSearch.Suggestion
+        XCTAssertTrue(Found(title: "Cape May, NJ", subtitle: "United States").isTown)
+        XCTAssertFalse(Found(title: "Live Casino Blvd", subtitle: "Bossier City, LA, United States").isTown)
+    }
+
     func testAPlaceCanBeAVenueWithAnAddress() throws {
-        let json = #"{"id":"p1","name":"Live! Casino","suggested_by":"m1","created_at":"2027-01-01","votes":[],"address":"Live! Casino, 7002 Arundel Mills Cir, Hanover, MD"}"#
+        let json = #"{"id":"p1","name":"Live! Casino","suggested_by":"m1","created_at":"2027-01-01","votes":[],"matched":false,"address":"Live! Casino, 7002 Arundel Mills Cir, Hanover, MD"}"#
         let venue = try JSONDecoder().decode(Place.self, from: Data(json.utf8))
         XCTAssertEqual(venue.whereabouts, "7002 Arundel Mills Cir, Hanover, MD")
         XCTAssertEqual(venue.spotKey, "at:live! casino, 7002 arundel mills cir, hanover, md")

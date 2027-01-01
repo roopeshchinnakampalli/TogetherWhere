@@ -327,6 +327,7 @@ private struct StreetPinPicture: View {
             "idea:a1": item("Mirror Lake", 44.2869, -73.9799), "idea:a2": item("Cascade Mountain", 44.2187, -73.8604), "idea:a4": item("High Falls Gorge", 44.3483, -73.8775),
             "at:saranac ave, lake placid, ny": item("Saranac Ave", 44.2876, -73.9925),
             "at:s virginia dare trail, nags head, nc": item("S Virginia Dare Trail", 35.9571, -75.6241),
+            "at:live! casino & hotel maryland, 7002 arundel mills cir, hanover, md": item("Live! Casino & Hotel Maryland", 39.1567, -76.7264),
             "at:norfolk international airport": item("Norfolk International Airport", 36.8946, -76.2012),
         ]
         legs = ["idea:a1": Leg(meters: 1300, seconds: 240), "idea:a2": Leg(meters: 21000, seconds: 1500), "idea:a4": Leg(meters: 14200, seconds: 1020)]
@@ -400,6 +401,30 @@ enum IdeaSpot {
 
 // MARK: Addresses
 
+/// Apple Maps always answers with something, also when it doesn't know the address. This says whether the answer is that place.
+enum AddressMatch {
+    private static let empty: Set<String> = ["united", "states", "usa", "us", "india", "the", "and", "of"]
+
+    private static func words(_ text: String) -> Set<String> {
+        Set(text.lowercased().folding(options: .diacriticInsensitive, locale: nil).split { !$0.isLetter && !$0.isNumber }.map(String.init)).subtracting(empty)
+    }
+
+    /// Two words or numbers in common. A phone in another language still has the same house number and postcode.
+    static func fits(_ address: String, _ found: String) -> Bool {
+        let asked = words(address), shared = asked.intersection(words(found))
+        return !shared.isEmpty && shared.count >= min(2, asked.count)
+    }
+}
+
+extension PlaceFinder {
+    /// Finds a venue or an address in the vote
+    func find(venue key: String, _ address: String) async {
+        await find(key, address, near: nil) { item in
+            AddressMatch.fits(address, [item.name, item.address?.fullAddress].compactMap(\.self).joined(separator: " "))
+        }
+    }
+}
+
 /// Suggests addresses and places while someone types
 @MainActor @Observable final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
     struct Suggestion: Identifiable, Hashable {
@@ -407,12 +432,17 @@ enum IdeaSpot {
         let subtitle: String
         var id: String { full }
         var full: String { subtitle.isEmpty ? title : "\(title), \(subtitle)" }
+        /// A town or a region has only its country under it. A venue has its address, and a street its town.
+        var isTown: Bool { !subtitle.contains(",") && !subtitle.contains(where: \.isNumber) }
     }
 
     private(set) var found: [Suggestion] = []
+    /// How many to keep
+    @ObservationIgnored private let most: Int
     @ObservationIgnored private let completer = MKLocalSearchCompleter()
 
-    override init() {
+    init(most: Int = 4) {
+        self.most = most
         super.init()
         completer.delegate = self
         completer.resultTypes = [.address, .pointOfInterest]
@@ -433,7 +463,7 @@ enum IdeaSpot {
 
     func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
         var seen: Set<String> = []
-        found = completer.results.map { Suggestion(title: $0.title, subtitle: $0.subtitle) }.filter { seen.insert($0.id).inserted }.prefix(4).map(\.self)
+        found = completer.results.map { Suggestion(title: $0.title, subtitle: $0.subtitle) }.filter { seen.insert($0.id).inserted }.prefix(most).map(\.self)
     }
 
     func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: any Error) { found = [] }

@@ -52,6 +52,9 @@ struct PlacesView: View {
                 Button("Cancel", role: .cancel) {}
             } message: { Text("The vote opens again for everyone, with the votes it had.") }
             .sheet(item: $locating) { SuggestView(trip: trip, locating: $0).asSheet() }
+            #if DEBUG
+            .onAppear { if UserDefaults.standard.string(forKey: "screen") == "where" { locating = trip.places.first(where: \.isNowhere) } }
+            #endif
     }
 
     // MARK: Picked
@@ -133,6 +136,21 @@ struct PlacesView: View {
     }
 
     private func row(_ place: Place) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            options(place)
+            // A name that was only typed has no pin. The one who suggested it and the organizer can say where it is.
+            if place.isNowhere, iOrganize || friends[place.suggestedBy].isMe {
+                Button { locating = place } label: {
+                    Label("Not on the map. Add where it is", systemImage: "mappin.slash").font(.footnote.weight(.semibold)).foregroundStyle(Color.onTint).multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.plain).padding(.leading, 75).padding(.bottom, -10)
+                .accessibilityLabel("\(place.name) is not on the map. Add where it is")
+            }
+        }
+    }
+
+    private func options(_ place: Place) -> some View {
         let voted = place.votes.contains { $0.memberId == me.id }
         let by = friends[place.suggestedBy]
         return HStack(spacing: 13) {
@@ -149,10 +167,6 @@ struct PlacesView: View {
                         HStack(spacing: 8) {
                             if !place.votes.isEmpty { Avatars(friends: voters(place), size: 24, most: 4, ring: .sheet) }
                             Text(place.votes.isEmpty ? source(place, by) : plural(place.votes.count, "vote")).font(.footnote).foregroundStyle(Color.muted)
-                        }
-                        // A name that was only typed has no pin. The one who suggested it and the organizer can say where it is.
-                        if place.isNowhere, iOrganize || by.isMe {
-                            Label("Not on the map. Add where it is", systemImage: "mappin.slash").font(.footnote.weight(.semibold)).foregroundStyle(Color.onTint)
                         }
                     }
                     Spacer(minLength: 0)
@@ -184,7 +198,7 @@ struct SuggestView: View {
     @State private var found: [Spot] = []
     @State private var chosen: Spot?
     /// Venues and street addresses, from Apple Maps
-    @State private var venues = AddressSearch()
+    @State private var venues = AddressSearch(most: 12)
     @State private var venue: AddressSearch.Suggestion?
     @State private var problem: String?
     @State private var searched = ""
@@ -231,6 +245,9 @@ struct SuggestView: View {
             #if DEBUG
             let screen = UserDefaults.standard.string(forKey: "screen")
             if screen == "suggest" { query = "Cape M"; return }
+            if screen == "suggestvenues" { query = "Live Casino"; return }
+            if screen == "suggestvenue" { venue = .init(title: "Live! Casino & Hotel Maryland", subtitle: "7002 Arundel Mills Cir, Hanover, MD 21076, United States"); return }
+            if screen == "suggestlost" { venue = .init(title: "Zzqxv Hall", subtitle: "99999 Qqzzx Vvkw, Xyzzqq"); return }
             if screen == "suggested" { (query, chosen) = ("Cape M", Demo.spots[0]); return }
             #endif
             if chosen == nil { typing = true }
@@ -294,22 +311,25 @@ struct SuggestView: View {
         Text(name).font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).padding(.top, 14).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
     }
 
+    /// Our own towns come with a picture, so Apple's stay out while there are any
+    private var places: [AddressSearch.Suggestion] { Array(venues.found.filter { found.isEmpty || !$0.isTown }.prefix(4)) }
+
     private var results: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !venues.found.isEmpty {
+            if !places.isEmpty {
                 group("PLACES AND ADDRESSES")
-                ForEach(venues.found) { place in
+                ForEach(places) { place in
                     Button { typing = false; venue = place } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "mappin").font(.title3).foregroundStyle(Color.onTint).frame(width: 48, height: 48).background(Color.tint, in: .rect(cornerRadius: 13)).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(place.title).font(.body.weight(.semibold)).lineLimit(2)
-                                if !place.subtitle.isEmpty { Text(place.subtitle).font(.footnote).foregroundStyle(Color.muted).lineLimit(2) }
+                                Text(place.title).font(.body.weight(.semibold))
+                                if !place.subtitle.isEmpty { Text(place.subtitle).font(.footnote).foregroundStyle(Color.muted) }
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.hint).accessibilityHidden(true)
                         }
-                        .multilineTextAlignment(.leading).frame(minHeight: 68).contentShape(.rect)
+                        .multilineTextAlignment(.leading).padding(.vertical, 7).frame(minHeight: 68).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     Divider().overlay(Color.line)
@@ -336,7 +356,7 @@ struct SuggestView: View {
             // Any name can win the vote. Only a place that is found can be shown on the map.
             if locating == nil {
                 Button { store.addPlace(trip, typed: clean) { dismiss() } } label: {
-                    Text(found.isEmpty && venues.found.isEmpty && searched == clean ? "Add \u{201C}\(clean)\u{201D} as typed" : "Not listed? Add \u{201C}\(clean)\u{201D} as typed")
+                    Text(found.isEmpty && places.isEmpty && searched == clean ? "Add \u{201C}\(clean)\u{201D} as typed" : "Not listed? Add \u{201C}\(clean)\u{201D} as typed")
                         .font(.callout.weight(.semibold)).foregroundStyle(Color.onTint).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(.rect)
                 }
@@ -472,7 +492,7 @@ private struct VenuePage: View {
                             .allowsHitTesting(false).accessibilityHidden(true)
                     } else {
                         Color.panel.overlay {
-                            if asked { Text("Apple Maps can\u{2019}t show where this is right now.").font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center).padding() } else { ProgressView() }
+                            if asked || !Connection.shared.isOnline { Text("Apple Maps can\u{2019}t show where this is right now.").font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center).padding() } else { ProgressView() }
                         }
                     }
                 }
@@ -498,8 +518,9 @@ private struct VenuePage: View {
         .background(Color.sheet)
         .safeAreaInset(edge: .bottom) { BigButton(title: button, busy: store.busy, action: suggest).padding(.horizontal, 20).padding(.bottom, 8).background(Color.sheet) }
         .pageName(venue.title)
-        .task {
-            await PlaceFinder.shared.find(key, venue.full, near: nil)
+        // Asked again when the connection comes back
+        .task(id: Connection.shared.isOnline) {
+            await PlaceFinder.shared.find(venue: key, venue.full)
             asked = true
         }
     }
