@@ -3,7 +3,6 @@ import XCTest
 /// Opens every page on an iPad with the sample trip, taps through the panel, and saves pictures to the folder in SHOTS.
 final class PadTests: XCTestCase {
     private let app = XCUIApplication()
-    private let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     private let folder = ProcessInfo.processInfo.environment["SHOTS"]
 
     override func setUp() { continueAfterFailure = true }
@@ -91,19 +90,33 @@ final class PadTests: XCTestCase {
     func testWindow() {
         turn(.landscapeLeft)
         open("trips")
-        // The handle at the corner of the window
-        for (frame, inset) in [(app, 8.0), (board, 8.0), (app, 14.0), (board, 3.0), (app, 20.0)] where app.windows.firstMatch.frame.width > 1000 {
-            let corner = frame.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -inset, dy: -inset))
-            corner.press(forDuration: 0.15, thenDragTo: corner.withOffset(CGVector(dx: -720, dy: -60)), withVelocity: 400, thenHoldForDuration: 0.3)
-            Thread.sleep(forTimeInterval: 2)
-            print("WINDOW \(inset) \(app.windows.firstMatch.frame)")
+        func shrink(to width: CGFloat) {
+            for inset in [8.0, 14, 20] where abs(app.windows.firstMatch.frame.width - width) > 40 {
+                let frame = app.windows.firstMatch.frame
+                let corner = app.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -inset, dy: -inset))
+                corner.press(forDuration: 0.15, thenDragTo: corner.withOffset(CGVector(dx: width - frame.width, dy: frame.height > 800 ? -60 : 0)), withVelocity: 400, thenHoldForDuration: 0.3)
+                Thread.sleep(forTimeInterval: 2)
+                print("WINDOW \(inset) \(app.windows.firstMatch.frame)")
+            }
         }
+        // Still large enough for the panel, which makes room for the window's buttons
+        shrink(to: 860)
+        shoot("window-large")
+        XCTAssertTrue(app.buttons["Your account"].isHittable)
+        row("Spring getaway").exists ? row("Spring getaway").tap() : app.staticTexts["Spring getaway"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 2)
+        shoot("window-large-trip")
+        XCTAssertTrue(app.buttons["All trips"].isHittable)
+        app.buttons["All trips"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        shrink(to: 400)
+        XCTAssertLessThan(app.windows.firstMatch.frame.width, 700)
         shoot("window-trips")
-        for screen in ["trip", "places", "costs"] {
-            open(screen)
-            shoot("window-\(screen)")
-        }
-        open("trip")
-        print("WINDOW \(app.windows.firstMatch.frame)")
+        app.staticTexts["Spring getaway"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 2)
+        shoot("window-trip")
+        row("Pick a place").tap()
+        Thread.sleep(forTimeInterval: 2)
+        shoot("window-places")
     }
 }

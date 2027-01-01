@@ -7,6 +7,8 @@ struct TripsView: View {
     /// Room for the trip and a page next to each other
     @State private var wide = false
     @State private var width: CGFloat = 0
+    /// How far the close button and its neighbors reach in from the left of a small window on an iPad
+    @State private var windowButtons: CGFloat = 0
     @State private var now = Clock.now
 
     private enum Sheet: String, Identifiable { case create, join, notify; var id: String { rawValue } }
@@ -26,13 +28,12 @@ struct TripsView: View {
                 content(hasPanel ? .map : nil)
                     // Beside the buttons, but not one of them: anything in the bar without glass makes Apple's map put a frosted band under the bar
                     .overlay(alignment: .topLeading) {
-                        if !hasPanel {
-                            Text("Trips").font(.largeTitle.bold()).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
-                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                                .modifier(PastWindowButtons())
-                                .padding(.leading, 16).alignmentGuide(.top) { $0[.bottom] + 12 }
-                                .allowsHitTesting(false)
-                        }
+                        Text("Trips").font(.largeTitle.bold()).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .padding(.leading, windowButtons > 0 ? windowButtons + 10 : 16).alignmentGuide(.top) { $0[.bottom] + 12 }
+                            .allowsHitTesting(false)
+                            // Not in an "if", or it would lose its place above the page. On an iPad the panel has the title.
+                            .opacity(hasPanel ? 0 : 1).accessibilityHidden(hasPanel)
                     }
                     .pageName("Trips")
                     .toolbar(hasPanel ? .hidden : .automatic, for: .navigationBar)
@@ -70,6 +71,9 @@ struct TripsView: View {
             }
         }
         .overlay(alignment: .topLeading) { if hasPanel { panel } }
+        .background {
+            Color.clear.onGeometryChange(for: CGFloat.self) { Device.isPad ? $0.containerCornerInsets.topLeading.width : 0 } action: { windowButtons = $0 }.ignoresSafeArea()
+        }
         .environment(\.panelWhole, panelWhole)
         .environment(\.isRoomy, hasPanel && width - panelWhole >= 640)
         .onGeometryChange(for: Bool.self) { $0.isWide } action: { wide = $0 }
@@ -252,14 +256,13 @@ struct TripsView: View {
     }
 }
 
+private struct CloseSections: ViewModifier {
+    func body(content: Content) -> some View { if Device.isPad { content.listSectionSpacing(.compact).contentMargins(.top, 0, for: .scrollContent) } else { content } }
+}
+
 /// The whole form in view on an iPad
 struct RoomyForm: ViewModifier {
     func body(content: Content) -> some View { if Device.isPad { content.presentationSizing(TallForm()) } else { content } }
-}
-
-/// Moves the page's title in beside the buttons of an iPad's window
-private struct PastWindowButtons: ViewModifier {
-    func body(content: Content) -> some View { if Device.isPad { content.containerCornerOffset(.leading) } else { content } }
 }
 
 struct LoadingView: View {
@@ -395,6 +398,7 @@ struct TripForm: View {
                 }
                 .listRowBackground(Color.cell)
             }
+            .modifier(CloseSections())
             .listPage(trip == nil ? "New trip" : "Edit trip").navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
             .toolbar {

@@ -357,7 +357,7 @@ private extension GeometryProxy {
 
 /// Tall enough on an iPad for a form that is longer than the usual sheet
 struct TallForm: PresentationSizing {
-    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize { ProposedViewSize(width: 540, height: 740) }
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize { ProposedViewSize(width: 540, height: 780) }
 }
 
 extension View {
