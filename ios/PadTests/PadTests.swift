@@ -79,43 +79,53 @@ final class PadTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         turn(.portrait)
         XCTAssertTrue(app.staticTexts["When are you free?"].exists, "turning keeps the page")
+        Thread.sleep(forTimeInterval: 1.5)
+        shoot("taps-turned")
         app.buttons["All trips"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Your account"].waitForExistence(timeout: 5))
+        shoot("taps-back")
         app.buttons["Your account"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Close and show the map"].waitForExistence(timeout: 5))
         shoot("taps-account")
     }
 
-    /// A small window has the layout of an iPhone, beside the window's own buttons
-    func testWindow() {
+    /// Makes the window smaller by its corner. It stays in the middle, so its other side moves too. Only works once after opening the app.
+    private func shrink(to width: CGFloat) {
+        let corner = app.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -8, dy: -8))
+        corner.press(forDuration: 0.15, thenDragTo: corner.withOffset(CGVector(dx: (width - app.windows.firstMatch.frame.width) / 2, dy: -60)), withVelocity: 400, thenHoldForDuration: 0.3)
+        Thread.sleep(forTimeInterval: 2)
+        print("WINDOW \(app.windows.firstMatch.frame)")
+    }
+
+    private func openTrip() {
+        row("Spring getaway").exists ? row("Spring getaway").tap() : app.staticTexts["Spring getaway"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 2)
+    }
+
+    /// Still large enough for the panel, which makes room for the window's buttons
+    func testLargeWindow() {
         turn(.landscapeLeft)
         open("trips")
-        func shrink(to width: CGFloat) {
-            for inset in [8.0, 7, 9, 8, 6] where abs(app.windows.firstMatch.frame.width - width) > 60 {
-                let frame = app.windows.firstMatch.frame
-                // The window stays in the middle, so its other side moves too
-                let corner = app.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -inset, dy: -inset))
-                corner.press(forDuration: 0.15, thenDragTo: corner.withOffset(CGVector(dx: (width - frame.width) / 2, dy: frame.height > 800 ? -60 : 0)), withVelocity: 400, thenHoldForDuration: 0.3)
-                Thread.sleep(forTimeInterval: 2)
-                print("WINDOW \(inset) \(app.windows.firstMatch.frame)")
-            }
-        }
-        // Still large enough for the panel, which makes room for the window's buttons
         shrink(to: 900)
         XCTAssertGreaterThan(app.windows.firstMatch.frame.width, 700)
         shoot("window-large")
         XCTAssertTrue(app.buttons["Your account"].isHittable)
-        row("Spring getaway").exists ? row("Spring getaway").tap() : app.staticTexts["Spring getaway"].firstMatch.tap()
-        Thread.sleep(forTimeInterval: 2)
+        openTrip()
         shoot("window-large-trip")
         XCTAssertTrue(app.buttons["All trips"].isHittable)
-        app.buttons["All trips"].firstMatch.tap()
-        Thread.sleep(forTimeInterval: 1)
+        row("Pick a place").tap()
+        Thread.sleep(forTimeInterval: 2)
+        shoot("window-large-places")
+    }
+
+    /// The layout of an iPhone, beside the window's own buttons
+    func testSmallWindow() {
+        turn(.landscapeLeft)
+        open("trips")
         shrink(to: 400)
         XCTAssertLessThan(app.windows.firstMatch.frame.width, 700)
         shoot("window-trips")
-        app.staticTexts["Spring getaway"].firstMatch.tap()
-        Thread.sleep(forTimeInterval: 2)
+        openTrip()
         shoot("window-trip")
         row("Pick a place").tap()
         Thread.sleep(forTimeInterval: 2)

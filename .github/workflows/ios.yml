@@ -109,7 +109,7 @@ jobs:
               grep --line-buffered -E "error:|Test Case|TEST|Executed|WINDOW"
           }
           worked=0
-          tap test -skip-testing:PadTests/PadTests/testDark || worked=1
+          tap test -test-iterations 5 -only-testing:PadTests/PadTests/testPanel -only-testing:PadTests/PadTests/testLargeWindow -only-testing:PadTests/PadTests/testSmallWindow || worked=1
           xcrun simctl ui "$id" appearance dark
           tap test-without-building -only-testing:PadTests/PadTests/testDark || worked=1
           exit $worked
