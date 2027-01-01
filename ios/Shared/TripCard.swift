@@ -89,7 +89,7 @@ enum TripLink {
 
     static func read(_ url: URL) -> (trip: String, page: String)? {
         let parts = url.pathComponents.dropFirst()
-        guard url.scheme == "togetherwhere", url.host() == "trip", let trip = parts.first, UUID(uuidString: trip) != nil else { return nil }
+        guard url.scheme == "togetherwhere", url.host() == "trip", let trip = parts.first, trip.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return nil }
         return (trip.lowercased(), parts.dropFirst().first ?? "trip")
     }
 }

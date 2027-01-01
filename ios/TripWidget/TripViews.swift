@@ -155,7 +155,7 @@ struct TripGlanceView: View {
             HStack(spacing: 0) {
                 left(Picture(cover: .of(card?.cover)).overlay { Shade() }) {
                     Spacer(minLength: 0)
-                    number(big.0, size: big.0.count < 4 ? 54 : 30)
+                    number(big.0, size: big.0.count < 3 ? 54 : big.0.count == 3 ? 46 : 30)
                     Text(big.1).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 VStack(alignment: .leading, spacing: 2) {

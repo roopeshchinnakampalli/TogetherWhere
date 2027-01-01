@@ -26,7 +26,7 @@ final class TripCardTests: XCTestCase {
         XCTAssertEqual(try moment("2027-04-10").rows().map(\.title), ["Find things to do", "Packing", "Flight to Norfolk"], "the first booking is next")
 
         let early = try moment("2027-04-15", 7, 40)
-        XCTAssertEqual(early.moment, .next(cards[0].stops[2], at: try at("2027-04-15", 8, 5)))
+        XCTAssertEqual(early.moment, .next(try XCTUnwrap(cards[0].stops.first { $0.id == "3" }), at: try at("2027-04-15", 8, 5)))
         XCTAssertEqual(early.today.map(\.short), ["Flight", "Car", "Check in"])
         XCTAssertEqual(try moment("2027-04-15", 8, 5).today.map(\.short), ["Car", "Check in"], "the flight has left")
         XCTAssertEqual(try moment("2027-04-15", 12).moment, .during(day: 1), "nothing left to count down to")
@@ -127,7 +127,8 @@ final class TripCardTests: XCTestCase {
             ("3-today", Glance([away], now: .now)), ("4-during", Glance(set, now: try at("2027-04-16"))), ("5-over", Glance([try card(lake)], now: try at("2027-06-15"))),
             ("6-none", Glance([], now: .now)), ("7-closed", Glance(nil, now: .now)), ("8-long", Glance([long], now: try at("2027-06-15"))),
         ]
-        for dark in [false, true] {
+        for look in ["", "-dark", "-clear"] {
+            let dark = look != ""
             for (name, glance) in stages {
                 let page = VStack(spacing: 14) {
                     HStack(spacing: 14) {
@@ -142,16 +143,11 @@ final class TripCardTests: XCTestCase {
                     framed(glance, .systemLarge, 338, 354)
                 }
                 .padding(20).background(dark ? Color(0x222B3A) : Color(0x7E93AE)).environment(\.colorScheme, dark ? .dark : .light)
-                let host = UIHostingController(rootView: page.ignoresSafeArea())
-                host.overrideUserInterfaceStyle = dark ? .dark : .light
-                let size = CGSize(width: 378, height: 738)
-                let window = UIWindow(frame: CGRect(origin: .zero, size: size))
-                window.rootViewController = host
-                window.isHidden = false
-                window.layoutIfNeeded()
-                RunLoop.main.run(until: .now.addingTimeInterval(0.4))
-                let picture = UIGraphicsImageRenderer(size: size).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
-                try picture.pngData()?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)\(dark ? "-dark" : "").png"))
+                    .environment(\.widgetRenderingMode, look == "-clear" ? .accented : .fullColor)
+                let renderer = ImageRenderer(content: page)
+                renderer.scale = 2
+                let picture = try XCTUnwrap(renderer.uiImage)
+                try picture.pngData()?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)\(look).png"))
             }
         }
     }
@@ -160,7 +156,14 @@ final class TripCardTests: XCTestCase {
         let isLock = family == .accessoryRectangular || family == .accessoryCircular
         return TripGlanceView(glance: glance, family: family)
             .frame(width: width, height: height)
-            .background { if !isLock { TripBackground(glance: glance, family: family) } }
+            .background { if !isLock { Clear { TripBackground(glance: glance, family: family) } } }
             .clipShape(.rect(cornerRadius: isLock ? 0 : 24))
     }
+}
+
+/// The phone takes a widget's background away in its clear and tinted looks
+private struct Clear<Background: View>: View {
+    @Environment(\.widgetRenderingMode) private var mode
+    @ViewBuilder let background: Background
+    var body: some View { if mode == .fullColor { background } else { Color.white.opacity(0.14) } }
 }
