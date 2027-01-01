@@ -6,6 +6,7 @@ on:
       - "ios/TripWidget/**"
       - "ios/Shared/**"
       - "ios/WidgetTests/**"
+      - "ios/project.yml"
       - "ios/TogetherwhereTests/TripCardTests.swift"
       - ".github/workflows/widget.yml"
   workflow_dispatch:

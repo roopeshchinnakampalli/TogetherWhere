@@ -74,6 +74,9 @@ targets:
       - path: TripWidget
       - path: Shared
       - path: Togetherwhere/Views/Theme.swift
+    configFiles:   # the signing team, like the app's
+      Debug: Togetherwhere/Config/App.xcconfig
+      Release: Togetherwhere/Config/App.xcconfig
     entitlements:
       path: TripWidget/TripWidget.entitlements
       properties:
