@@ -155,7 +155,7 @@ struct TripGlanceView: View {
             }
         default:
             HStack(spacing: 0) {
-                left(Picture(cover: .of(card?.cover)).overlay { Shade() }) {
+                left(Photo(cover: .of(card?.cover)).overlay { Shade() }) {
                     Spacer(minLength: 0)
                     number(big.0, size: big.0.count < 3 ? 54 : big.0.count == 3 ? 46 : 30)
                     Text(big.1).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -261,7 +261,7 @@ struct TripGlanceView: View {
         .foregroundStyle(onPicture)
         .padding(.horizontal, 16).padding(.bottom, 14)
         .frame(height: 134, alignment: .bottom)
-        .background { if isColorful { Picture(cover: .of(card.cover)).overlay { Shade() } } }
+        .background { if isColorful { Photo(cover: .of(card.cover)).overlay { Shade() } } }
         .accessibilityElement(children: .combine)
     }
 
@@ -366,7 +366,39 @@ struct TripBackground: View {
         }
     }
 
-    private var picture: some View { Picture(cover: .of(glance.card?.cover)).overlay { Shade() } }
+    private var picture: some View { Photo(cover: .of(glance.card?.cover)).overlay { Shade() } }
+}
+
+/// The trip's picture, drawn no larger than the space it fills: a widget that holds a larger picture than itself stays empty.
+private struct Photo: View {
+    @Environment(\.displayScale) private var scale
+    let cover: Cover
+
+    var body: some View {
+        GeometryReader { space in
+            if let image = Self.drawn(cover, space.size, scale) { Image(uiImage: image).resizable() }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// The same picture is in every entry of the timeline
+    private static let cache = NSCache<NSString, UIImage>()
+
+    private static func drawn(_ cover: Cover, _ size: CGSize, _ scale: CGFloat) -> UIImage? {
+        guard size.width >= 1, size.height >= 1 else { return nil }
+        let key = "\(cover.rawValue) \(size) \(scale)" as NSString
+        if let image = cache.object(forKey: key) { return image }
+        guard let full = UIImage(named: cover.image), full.size.width > 0, full.size.height > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        (format.scale, format.opaque) = (scale, true)
+        let fill = max(size.width / full.size.width, size.height / full.size.height)
+        let (width, height) = (full.size.width * fill, full.size.height * fill)
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            full.draw(in: CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height))
+        }
+        cache.setObject(image, forKey: key)
+        return image
+    }
 }
 
 /// Darkens a picture where the words are
