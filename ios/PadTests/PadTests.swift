@@ -91,16 +91,18 @@ final class PadTests: XCTestCase {
         turn(.landscapeLeft)
         open("trips")
         func shrink(to width: CGFloat) {
-            for inset in [8.0, 14, 20] where abs(app.windows.firstMatch.frame.width - width) > 40 {
+            for inset in [8.0, 7, 9, 8, 6] where abs(app.windows.firstMatch.frame.width - width) > 60 {
                 let frame = app.windows.firstMatch.frame
+                // The window stays in the middle, so its other side moves too
                 let corner = app.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -inset, dy: -inset))
-                corner.press(forDuration: 0.15, thenDragTo: corner.withOffset(CGVector(dx: width - frame.width, dy: frame.height > 800 ? -60 : 0)), withVelocity: 400, thenHoldForDuration: 0.3)
+                corner.press(forDuration: 0.15, thenDragTo: corner.withOffset(CGVector(dx: (width - frame.width) / 2, dy: frame.height > 800 ? -60 : 0)), withVelocity: 400, thenHoldForDuration: 0.3)
                 Thread.sleep(forTimeInterval: 2)
                 print("WINDOW \(inset) \(app.windows.firstMatch.frame)")
             }
         }
         // Still large enough for the panel, which makes room for the window's buttons
-        shrink(to: 860)
+        shrink(to: 900)
+        XCTAssertGreaterThan(app.windows.firstMatch.frame.width, 700)
         shoot("window-large")
         XCTAssertTrue(app.buttons["Your account"].isHittable)
         row("Spring getaway").exists ? row("Spring getaway").tap() : app.staticTexts["Spring getaway"].firstMatch.tap()

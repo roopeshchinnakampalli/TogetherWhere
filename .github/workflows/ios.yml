@@ -89,9 +89,9 @@ jobs:
           xcrun simctl terminate "$SIM" com.roopesh.togetherwhere || true
           sleep 4
           xcrun simctl io "$SIM" screenshot shots/home.png
-      # Also when an iPhone picture went wrong
+      # Also when an iPhone picture went wrong. The Intel Mac is too slow for it.
       - name: Tap through the iPad layout, with pictures
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.mac == 'macos-26' }}
         timeout-minutes: 30
         run: |
           set -o pipefail
@@ -117,6 +117,10 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: ios/shots
         run: |
+          # The last pictures stay where this run has no complete new set. The home screen is the last one taken on the iPhone.
+          git clone -q --depth 1 -b iphone-screens "https://github.com/${{ github.repository }}" "$RUNNER_TEMP/old" || mkdir -p "$RUNNER_TEMP/old"
+          if [ ! -e home.png ]; then rm -f ./*.png; cp "$RUNNER_TEMP"/old/*.png . || true; fi
+          if ! ls ipad/*.png >/dev/null 2>&1; then rm -rf ipad; cp -R "$RUNNER_TEMP/old/ipad" . || true; fi
           git init -q -b iphone-screens
           # Pictures are not a website: no Vercel preview for this branch
           echo '{ "git": { "deploymentEnabled": { "claude/*": false, "*-screens": false } } }' > vercel.json
