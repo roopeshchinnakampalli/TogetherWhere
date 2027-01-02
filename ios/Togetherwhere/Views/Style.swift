@@ -259,6 +259,20 @@ extension EnvironmentValues {
 /// An iPad keeps the panel in place at the left while the map, or the page that is open, changes beside it. So the two are separate there.
 enum Pane { case panel, map }
 
+/// Runs while the view is there and the app is on screen: it's cancelled when the app is left, and starts over when it's back.
+private struct WhileOnScreen: ViewModifier {
+    @Environment(\.scenePhase) private var phase
+    let action: @MainActor () async -> Void
+
+    func body(content: Content) -> some View {
+        content.task(id: phase == .background) { if phase != .background { await action() } }
+    }
+}
+
+extension View {
+    func whileOnScreen(_ action: @escaping @MainActor () async -> Void) -> some View { modifier(WhileOnScreen(action: action)) }
+}
+
 /// The first page beside the panel on an iPad. Closing it shows the map again.
 struct Beside: ViewModifier {
     let on: Bool

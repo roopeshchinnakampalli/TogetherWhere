@@ -36,6 +36,7 @@ import com.roopesh.togetherwhere.data.TripSums
 import com.roopesh.togetherwhere.data.Vote
 import com.roopesh.togetherwhere.data.answer
 import com.roopesh.togetherwhere.data.answered
+import com.roopesh.togetherwhere.data.checkSignIn
 import com.roopesh.togetherwhere.data.money
 import com.roopesh.togetherwhere.data.time
 import com.roopesh.togetherwhere.ui.Loading
@@ -272,6 +273,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (isDemo) return
         val before = changes
         try {
+            Backend.client.checkSignIn()
             coroutineScope {
                 val all = async { Api.trips() }
                 val me = if (knowsMe) null else async { Api.profile(id) }

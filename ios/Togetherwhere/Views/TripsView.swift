@@ -66,7 +66,7 @@ struct TripsView: View {
                         }
                         .modifier(Beside(on: hasPanel && (path.firstIndex(of: route) ?? first) == first && !isTrip(route)) { path = Array(path.prefix(first)) })
                     }
-                    .task { await store.keepFresh() }
+                    .whileOnScreen { await store.keepFresh() }
                     .eachMinute($now)
             }
         }
@@ -306,7 +306,7 @@ private struct WithTrip<Content: View>: View {
         Group {
             if let trip = store.trip(id) { content(trip) } else { LoadingView().background(Color.land) }
         }
-        .task { await store.keepFresh(id) }
+        .whileOnScreen { await store.keepFresh(id) }
         .onChange(of: store.trips != nil && store.trip(id) == nil) { _, gone in if gone { path = [] } }
     }
 }

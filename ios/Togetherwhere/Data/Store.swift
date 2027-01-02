@@ -163,6 +163,7 @@ final class Store {
         guard !isDemo, let userId else { return }
         let before = changes
         do {
+            try await API.checkSignIn()
             // Asked for together, so that opening the app waits for the slowest answer and not for all of them in a row
             let asksMe = !knowsMe, asksHome = !knowsHome && !needsAge
             async let all = API.trips()

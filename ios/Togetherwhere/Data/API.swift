@@ -14,6 +14,10 @@ enum API {
 
     static var userId: String? { client.auth.currentUser?.id.uuidString.lowercased() }
 
+    /// Makes sure there's a sign-in that still counts, and renews it if needed. When that fails, a request would go out
+    /// without one, and the server would turn it away.
+    static func checkSignIn() async throws { _ = try await client.auth.session }
+
     // "places" needs its link named, because a trip also points at the place that was picked.
     private static let tripColumns = "*,members:trip_members(*,free_days(day),look:profiles!trip_members_user_id_fkey(avatar,avatar_color)),places!places_trip_id_fkey(*,votes:place_votes(member_id)),costs(*,shares:cost_shares(member_id,share_cents)),payments(*),"
         + "answers:match_answers(member_id,moods),searches:match_searches(id,kind,place_id,status,created_at),ideas:place_ideas(*),activities(*,votes:activity_votes(member_id)),photos:photo_links(*),bookings(*),packing:packing_items(*)"

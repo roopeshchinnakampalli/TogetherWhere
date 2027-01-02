@@ -9,6 +9,7 @@ import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.serializer.KotlinXSerializer
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 
 /** The one shared Supabase client. Its address and key come from android/local.properties. */
@@ -27,4 +28,13 @@ object Backend {
     }
 
     val userId: String? get() = client.auth.currentUserOrNull()?.id
+}
+
+/**
+ * Waits until the saved sign-in is read again, which happens each time the app comes back. Without one, a request
+ * would go out as nobody's, and the server would turn it away.
+ */
+suspend fun SupabaseClient.checkSignIn() {
+    withTimeoutOrNull(10_000) { auth.awaitInitialization() }
+    checkNotNull(auth.currentAccessTokenOrNull()) { "There's no sign-in to ask with" }
 }
