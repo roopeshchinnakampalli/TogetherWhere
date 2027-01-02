@@ -17,7 +17,7 @@ settings:
   base:
     # The app and its widget always have the same version
     MARKETING_VERSION: "1.1.0"
-    CURRENT_PROJECT_VERSION: "40"
+    CURRENT_PROJECT_VERSION: "41"
 targets:
   Togetherwhere:
     type: application
